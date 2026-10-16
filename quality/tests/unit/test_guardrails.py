@@ -96,3 +96,19 @@ def test_junit_gate_accepts_executed_tests(tmp_path):
     report=tmp_path/'result.xml'
     report.write_text('<testsuites><testsuite tests="2" failures="0" errors="0" skipped="0"/></testsuites>')
     assert require_executed(report)['tests']==2
+
+
+def test_pre_push_clears_git_local_environment_before_reading_sibling_repositories(tmp_path):
+    import os, subprocess
+    repo=tmp_path/'component'
+    subprocess.run(['git','init','-q',str(repo)],check=True)
+    binaries=tmp_path/'bin';binaries.mkdir()
+    python=binaries/'python3'
+    python.write_text('#!/bin/sh\nprintf "%s\\n" "${GIT_DIR-unset}" "${GIT_WORK_TREE-unset}" "${GIT_INDEX_FILE-unset}" "$@"\n')
+    python.chmod(0o755)
+    env={**os.environ,'PATH':str(binaries)+os.pathsep+os.environ['PATH'],
+         'GIT_DIR':str(repo/'.git'),'GIT_WORK_TREE':str(repo),'GIT_INDEX_FILE':str(repo/'.git/index')}
+    result=subprocess.run([str(ROOT/'.githooks/pre-push')],cwd=repo,env=env,
+                          check=True,capture_output=True,text=True)
+    assert result.stdout.splitlines()==['unset','unset','unset',str(ROOT/'quality/pr_gate.py'),
+                                       'pre-push','--repo',str(repo)]
