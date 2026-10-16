@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Ediciones Brújula</title>
+  <desc id="desc">Brújula editorial sobre fondo azul oscuro.</desc>
+  <rect width="720" height="420" rx="34" fill="#14283b"/>
+  <circle cx="160" cy="182" r="92" fill="none" stroke="#e7c66d" stroke-width="10"/>
+  <path d="M160 88l30 94-30 94-30-94z" fill="#e7c66d"/>
+  <circle cx="160" cy="182" r="13" fill="#f4efe4"/>
+  <text x="286" y="174" fill="#f4efe4" font-family="Georgia,serif" font-size="48">EDICIONES</text>
+  <text x="286" y="232" fill="#e7c66d" font-family="Georgia,serif" font-size="58" font-weight="700">BRÚJULA</text>
+</svg>

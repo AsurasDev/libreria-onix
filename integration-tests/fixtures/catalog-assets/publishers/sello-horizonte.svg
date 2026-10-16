@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Sello Horizonte</title>
+  <desc id="desc">Horizonte marino con sol coral.</desc>
+  <rect width="720" height="420" rx="34" fill="#e9f0ed"/>
+  <circle cx="170" cy="170" r="67" fill="#e26d52"/>
+  <path d="M65 205h210M65 235h210M65 265h210" stroke="#173d4f" stroke-width="12" stroke-linecap="round"/>
+  <text x="322" y="178" fill="#173d4f" font-family="Arial,sans-serif" font-size="48" letter-spacing="4">SELLO</text>
+  <text x="322" y="240" fill="#173d4f" font-family="Arial,sans-serif" font-size="54" font-weight="700">HORIZONTE</text>
+</svg>

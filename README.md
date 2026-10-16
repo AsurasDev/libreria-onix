@@ -16,26 +16,26 @@ Si ya lo clonaste sin submódulos: `make clone`.
 
 | Submódulo | Qué es | Proyecto Railway |
 | --- | --- | --- |
-| [`onix-directus`](https://github.com/AsurasDev/onix-directus) | Modelo ONIX (18 colecciones), migraciones y el servicio `onix-sync` que proyecta hacia Akeneo | `directus-onix-books` |
-| [`onix-n8n`](https://github.com/AsurasDev/onix-n8n) | Dockerfile y los dos flujos que mueven la cadena | `directus-onix-books` |
-| [`akeneo-pim`](https://github.com/AsurasDev/pim-community-standard) | Fork de Akeneo PIM Community 2026.3 | `akeneo-pim-community` |
+| [`onix-directus`](https://github.com/AsurasDev/onix-directus) | Modelo ONIX (18 colecciones), migraciones y el servicio `onix-sync` que proyecta hacia Akeneo | `libreria-medusa` |
+| [`onix-n8n`](https://github.com/AsurasDev/onix-n8n) | Dockerfile y el webhook activo Directus → Akeneo; el flujo hacia Medusa está retirado | `libreria-medusa` |
+| [`akeneo-pim`](https://github.com/AsurasDev/pim-community-standard) | Fork de Akeneo PIM Community 2026.3 | `libreria-medusa` |
 | [`libreria-medusa`](https://github.com/AsurasDev/libreria-medusa) | Backend Medusa v2 + storefront Next.js, con el conector que recibe los webhooks | `libreria-medusa` |
 
 ## El flujo
 
 ```
-┌─────────────┐   cron 15 min    ┌─────────────┐   cron 10 min    ┌─────────────┐
-│  Directus   │ ───────────────▶ │   Akeneo    │ ───────────────▶ │   Medusa    │
-│    ONIX     │   onix-sync      │     PIM     │  webhook + HMAC  │   tienda    │
-└─────────────┘                  └─────────────┘                  └─────────────┘
-   autoría          n8n · flujo 01      catálogo      n8n · flujo 02    comercio
- bibliográfica                        comercial
+┌─────────────┐  Event Hook firmado  ┌─────────────┐ /sync/products/async ┌─────────────┐
+│  Directus   │ ───────────────────▶ │    n8n      │ ───────────────▶ │   Akeneo    │
+│ ONIX/MinIO  │      webhook         │  flujo 01   │    onix-sync     │     PIM     │
+└─────────────┘                      └─────────────┘                  └──────┬──────┘
+       ▲                                                                    │
+       └──────── consultas por ISBN ───── Medusa/inventario ────────────────┘
 ```
 
-Un cambio en Directus llega al storefront en **25 minutos como máximo**. Las dos
-ventanas se solapan unos minutos a propósito: es preferible reprocesar que perder un
-cambio. Ninguna etapa borra en la siguiente — un libro inactivo viaja como
-`enabled: false`.
+Cada alta o cambio de catálogo dispara el webhook inmediatamente. El flujo no tiene
+cron: valida su secreto, confirma la recepción con `202` y encola la sincronización.
+`onix-sync` fusiona las ráfagas y las procesa en segundo plano, sin ocupar una
+ejecución de n8n durante cada reconciliación de Akeneo.
 
 ## Quién manda sobre cada dato
 
@@ -67,4 +67,48 @@ make test      # pruebas del modelo ONIX
 make verify    # verificación contra los servicios desplegados
 make sync      # dispara una sincronización Directus → Akeneo a mano
 make status    # estado de los tres proyectos de Railway
+make test-local # E2E local con Docker, sin Docker Compose
+make test-production # E2E Playwright de 5 libros contra Railway production
 ```
+
+## Prueba local repetible
+
+`make test-local` levanta contenedores individuales en una red Docker dedicada. Usa
+Directus y Akeneo reales, dispara el flujo 01 mediante un Event Hook real, completa un campo comercial
+directamente en Akeneo y repite la sincronización para comprobar que ese campo se
+conserva. El flujo 02 permanece retirado; Medusa se reconcilia desde el inventario
+nativo y comprueba todos los campos del producto.
+
+La prueba no usa Docker Compose. Sus nombres empiezan por `libreria-onix-e2e-` y se
+limpian automáticamente. Para conservar el entorno al fallar:
+
+```bash
+KEEP_CONTAINERS=1 make test-local
+make clean-local
+```
+
+La primera ejecución construye una imagen de Akeneo orientada solo a API y puede tardar
+varios minutos. Los detalles y el alcance están en
+[`integration-tests/README.md`](integration-tests/README.md).
+
+## Prueba de producción con Playwright
+
+`make test-production` crea cinco libros activos por la interfaz de Directus con
+título, subtítulo, precio, autor, editorial, materias y descripción; espera y verifica
+el Event Hook de Directus y el webhook publicado de n8n, completa `marketing_copy` en Akeneo y comprueba en
+Medusa los cinco productos publicados, sus descripciones finales y el precio real de
+sus variantes.
+Cada ejecución guarda un manifiesto bajo `.production-integration/` y limpia por
+ISBN, por lo que no depende de datos anteriores ni borra registros ajenos.
+
+La preparación, las variables requeridas y el modo de conservar o limpiar los datos
+están documentados en
+[`integration-tests/production/README.md`](integration-tests/production/README.md).
+La última ejecución se conserva para inspección y se limpia automáticamente justo al
+iniciar la siguiente; use `RETAIN_LAST_RUN=0` para limpieza inmediata.
+
+## Calidad reproducible para cambios locales y PR
+
+La entrada actual es `make qa-up` + `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
+
+Consulta [quality/README.md](quality/README.md) para elegir dos o varias aplicaciones, actualizar referencias visuales, instalar el hook `pre-push` y crear PR mediante `make pr`. El gate conserva recibos ligados a las fuentes; GitHub requiere activar el check obligatorio para bloquear una fusión desde la web.

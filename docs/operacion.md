@@ -52,8 +52,10 @@ Servicio Railway desde el repo `onix-directus`. Variables: las de Akeneo,
 ### 5 · n8n
 
 Servicio desde el repo `onix-n8n`, con volumen persistente. Variables según
-`variables.example.env`. Después, importar y activar los dos flujos por API — ver el
-README de ese repositorio.
+`variables.example.env`. El arranque seguro importa y activa únicamente el flujo 01;
+el flujo 02 queda retirado. Después se ejecuta
+`npm run provision:n8n-webhook` en `onix-directus` para instalar el Event Hook
+`items.create/items.update` que llama a n8n.
 
 ### 6 · Medusa
 
@@ -63,19 +65,17 @@ El conector ya está en `main`. Solo hay que apuntarle `AKENEO_BASE_URL` y compa
 ## Verificación end-to-end
 
 ```bash
-# 1. cargar los dos libros de ejemplo
+# 1. cargar o actualizar los cinco libros de ejemplo; Directus emite el webhook
 cd onix-directus
-railway ssh --service PostGIS -- sh -lc 'psql "$DATABASE_URL" -v ON_ERROR_STOP=1' < schema/seed.sql
+npm run bootstrap
 
-# 2. forzar la sincronización sin esperar al cron
-curl -s -X POST https://onix-sync-production.up.railway.app/sync/products \
-  -H "Authorization: Bearer $SYNC_SECRET" -H 'Content-Type: application/json' -d '{}'
+# 2. verificar en n8n que 01 · ONIX (Directus) → Akeneo terminó correctamente
 
 # 3. comprobar que llegaron a Akeneo
 curl -s -H "Authorization: Bearer $TOKEN" \
   "$AKENEO/api/rest/v1/products?limit=10&with_count=true" | python3 -m json.tool | head
 
-# 4. esperar al flujo 02, o dispararlo desde la interfaz de n8n
+# 4. ingresar inventario SKU=ISBN en Medusa; su workflow nativo reconcilia el producto
 
 # 5. comprobar en Medusa
 curl -s "$MEDUSA/admin/products?limit=5" -H "Authorization: Bearer $MTOK"
@@ -98,10 +98,14 @@ las condiciones dependientes, y que no quede rastro del esquema `onix_legacy`.
 
 ## Cuando algo falla
 
-**El flujo 01 se detiene con error.** Es intencionado: la marca de tiempo solo avanza si
-la pasada fue limpia, así que la siguiente ejecución reintenta el mismo rango. Mira la
-ejecución en n8n y el informe que devolvió `onix-sync`, que trae hasta diez errores con
-su identificador.
+**El flujo 01 se detiene con error.** Mira la ejecución en n8n y el informe que
+devolvió `onix-sync`, que trae hasta diez errores con su identificador. Una nueva
+edición en Directus vuelve a disparar el webhook; para reintentar sin cambiar datos se
+puede guardar otra vez el mismo registro.
+
+**Directus guarda muchas relaciones a la vez.** Cada escritura genera un webhook.
+`onix-sync` serializa las llamadas y fusiona las que llegan mientras hay una pasada en
+curso; una reconciliación completa domina listas parciales de ISBN.
 
 **Akeneo rechaza un valor en silencio.** No falla la llamada: descarta el valor y sigue.
 Por eso conviene comparar recuentos entre los dos sistemas y no fiarse del código de
@@ -128,3 +132,48 @@ TRUNCATE TABLE book_identifiers, book_series, series, book_works, works,
 
 En Akeneo y Medusa hay que borrar por API. En Medusa, **las categorías hijas antes que
 las padres**, o la jerarquía lo impide.
+
+## ERPNext, importación en euros y prueba local
+
+El puente local está documentado en `../../../erpnext-local/README.md`. La regla
+activa es PVP más importación, sin margen adicional. Las observaciones diarias de
+SFC y BCE se guardan en ERPNext junto con sus fechas y fuentes. Medusa recibe el
+precio COP calculado por ERPNext; no aplica una segunda conversión.
+
+Con Docker y los servicios existentes activos, `make test-pool-local` ejecuta
+pruebas de reglas monetarias, consulta de fuentes oficiales, contratos de APIs,
+recorridos de catálogo, compra/reserva/entrega, conservación del precio contratado,
+cancelación y navegador real. Requiere el entorno local inicializado; un servicio
+faltante hace fallar la prueba. Guarda evidencia en `.local-integration/pool/`.
+
+Los servicios de la demo persistente tienen reinicio automático al volver Docker.
+El proceso diario opera desde las 12:15 de Bogotá mientras el equipo está
+encendido. Un error de las fuentes no sobrescribe una cotización válida; el
+registro de `commerce-bridge` indica `fx_error` y reintenta a los 15 minutos.
+
+No ejecutar `integration-tests/cleanup-local.sh` para detener esta demo:
+es un reinicio destructivo del entorno de pruebas. Detener contenedores conserva
+los datos; borrar sus volúmenes no los conserva.
+
+## Despliegue ERPNext de producción
+
+ERPNext está en `https://erpnext-production-4dd6.up.railway.app`. Sus servicios
+`ERPNext`, `ERPNext-DB` y `ERPNext-Redis` pertenecen al proyecto Railway
+`libreria-medusa`, entorno `production`. Base de datos, Redis y archivos tienen
+volúmenes independientes. La aplicación tiene comprobación de salud `/api/method/ping`.
+
+La receta de imagen y arranque está en `../../../erpnext-production/` dentro del
+workspace BooksStores. `prepare.py` sincroniza los módulos usados en local antes
+de publicar la imagen; las credenciales son variables de Railway, nunca archivos
+copiados dentro de la imagen.
+
+`make test-erp-production` crea un grupo con identificador `ERP-PROD-*`, cinco
+libros ficticios e ISBN sintéticos. Verifica APIs reales y precios diarios y
+retira las fichas de publicación al terminar. No toca el lote canónico anterior
+ni ejecuta su limpieza. Los resultados y el manifiesto quedan en
+`.production-integration/ERP-PROD-*/`.
+
+La recuperación de Akeneo usa un snapshot firmado de Debian fechado el
+2026-08-31 porque los paquetes Bullseye desaparecieron del espejo activo.
+MinIO se compila desde la misma versión upstream fijada, conservando su volumen,
+porque las antiguas imágenes del registro ya no se pueden descargar.

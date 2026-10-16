@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Taller Editorial del Norte</title>
+  <desc id="desc">Monograma botánico verde y terracota.</desc>
+  <rect width="720" height="420" rx="34" fill="#f0eadc"/>
+  <path d="M162 305V112m0 60c-52-46-82-28-85-9 5 43 48 57 85 61m0 11c54-52 92-34 94-10-8 42-54 57-94 59" fill="none" stroke="#48644b" stroke-width="13" stroke-linecap="round"/>
+  <circle cx="162" cy="112" r="27" fill="#c56f4f"/>
+  <text x="307" y="155" fill="#33483a" font-family="Georgia,serif" font-size="45">TALLER EDITORIAL</text>
+  <text x="307" y="214" fill="#c56f4f" font-family="Georgia,serif" font-size="54" font-weight="700">DEL NORTE</text>
+  <path d="M307 242h318" stroke="#48644b" stroke-width="5"/>
+</svg>

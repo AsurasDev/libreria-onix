@@ -1,0 +1,59 @@
+{
+  "core": {
+    "services": [
+      "storefront"
+    ],
+    "markers": "not catalog and not erp and not orchestration",
+    "description": "Directus ↔ Medusa ↔ tienda: contenido, citas, videos, navegación y compra local"
+  },
+  "directus-medusa": {
+    "services": [
+      "medusa"
+    ],
+    "markers": "not catalog and not erp and not orchestration",
+    "description": "Texto, citas y recursos guardados en Directus y recuperados desde Medusa"
+  },
+  "medusa-storefront": {
+    "services": [
+      "storefront"
+    ],
+    "markers": "not catalog and not erp and not orchestration",
+    "description": "Producto, búsqueda y bolsa vistos en el frontend real"
+  },
+  "directus-akeneo": {
+    "services": [
+      "akeneo",
+      "onix-sync"
+    ],
+    "markers": "catalog and not erp and not orchestration",
+    "description": "Bibliografía y precio Directus → sincronizador → Akeneo"
+  },
+  "catalog": {
+    "services": [
+      "akeneo",
+      "onix-sync",
+      "storefront"
+    ],
+    "markers": "not erp and not orchestration",
+    "description": "Directus → Akeneo → inventario nativo Medusa → tienda"
+  },
+  "erp-medusa": {
+    "services": [
+      "erpnext",
+      "medusa"
+    ],
+    "markers": "erp and not catalog",
+    "description": "ERPNext real → adaptador → inventario/precio Medusa"
+  },
+  "full": {
+    "services": [
+      "akeneo",
+      "onix-sync",
+      "erpnext",
+      "n8n",
+      "storefront"
+    ],
+    "markers": "contracts or integration or e2e or visual or performance",
+    "description": "Cadena ampliada entre ERPNext, Directus, n8n, Akeneo, Medusa y tienda"
+  }
+}

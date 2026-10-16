@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!enrichment
+!enrichment/**
+!Dockerfile
+**/__pycache__

@@ -1,0 +1,30 @@
+{
+  "origin": "erpnext-production (workspace application source snapshot)",
+  "image": "frappe/erpnext:v16.36.1",
+  "files": {
+    "Dockerfile": "ae819c23379e3768aa99479ee462b5a8d2721527dca1545fbadd47e27f8300c1",
+    "bookstore_imports/MANIFEST.in": "570e573737bc3ce2ad7ab6187e1203086c325c4eaa8bf0fb5ceee38cc95250ef",
+    "bookstore_imports/bookstore_imports/__init__.py": "20c8e430ededc2143396e553a3c67aac4ec483ef54efdfcb18a31cb162ca0646",
+    "bookstore_imports/bookstore_imports/api.py": "1cb4cfa88fb618a571e8b95f5a0fb82da8c7fe0be851ba2f27cff77d30b26b9f",
+    "bookstore_imports/bookstore_imports/catalog.py": "fd1afe3fd3deb5d44c9abb6b0cc9299140858b1aba3c8aa0e4bb12c6cf985e1e",
+    "bookstore_imports/bookstore_imports/costs.py": "2588ddbbdbcf0a32fe72230cae8c3b64ab710199326224ea7aa2d32dfdcce9d8",
+    "bookstore_imports/bookstore_imports/hooks.py": "dfce7293f587433d261cb40a3e2c1e03049752bea9de8f4228ed81bee2195051",
+    "bookstore_imports/bookstore_imports/import_form.js": "ae2eaa5d139706e7b0d74973eb69eb9c26f611b21f3abf3c3bc1d7ffb5fa0c13",
+    "bookstore_imports/bookstore_imports/modules.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bookstore_imports/bookstore_imports/parser.py": "6a23a17c06477fc19834288f3c48949851ac662303a0c38c2cbfd172f366adff",
+    "bookstore_imports/bookstore_imports/setup.py": "877d94b36fcaa99ea8177042f2382e28f4a4d37083d54217a183bb0590a0bc5c",
+    "bookstore_imports/setup.py": "0348c1b04a4715671c8a2e425bd4905a0b55e5c34f037cface9f7595f0148ef1",
+    "entrypoint.sh": "236c783844238053748288fc78dcbb2679fefab77ae012b11739b42c06a35bee",
+    "scripts/commerce_bridge.py": "12bb36077b9f3258706591929cbd613f399cac4f37c4e341271ca9a3c2982086",
+    "scripts/commerce_orders.py": "ad8d92a035da51daa0754fee7565dcd70302fe4d4da554a3e05b1e9ae7bf8711",
+    "scripts/commerce_policy.py": "b9ed882f354931fc0d494cba6fbf284b24c3628317d0e899ab148c942f4a6e6c",
+    "scripts/daily_fx.py": "b56fbef25f25f6249090016523e87daf9ac7468b5387a51562c5c240f4c8ee00",
+    "scripts/fx_sources.py": "0ced7606377e4b00f32e7769fc2287ed2a25cba67025e0f2313b0624e32328a5",
+    "scripts/pending_books.py": "d8811225f36bf1f0112cb953dcc138716bf66dfaee8852d56b1f9a79ae802ade",
+    "scripts/production_config.py": "020c9c1e22418df4bf57a849c5a7627f9a982607b89feb0a9d4f36592e270fa3",
+    "scripts/production_init.py": "20276e2bf9d5ba108cc0a0b1a4584de57a0028f6bc5e8509878247f1c39e38a7",
+    "scripts/setup_commerce.py": "5495d8128c23e8ba33fe088807b00888a2bd2513143b86f1168912d14b957848",
+    "scripts/setup_fx.py": "f4edce417932945487417aab8fb8be55d747857f19de08e6160e4e015267d5ed",
+    "supervisord.conf": "fb689f4f8f543107253cab869aaab167a16b31e7860991a06b231ab712c1d3e1"
+  }
+}

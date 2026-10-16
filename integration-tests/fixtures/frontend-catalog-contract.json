@@ -1,0 +1,222 @@
+[
+  {
+    "isbn13": "9797553066508",
+    "title": "Atlas de la lluvia quieta",
+    "subtitle": "Crónicas de una ciudad que aprende a recordar",
+    "description": "Una archivista recorre barrios cambiantes para reconstruir una memoria colectiva borrada por décadas de silencio. Una novela sobre los mapas, la lluvia y las historias que una ciudad decide conservar.",
+    "author": {
+      "name": "Alma Ríos",
+      "biography": "Novelista colombiana que explora la memoria urbana, los archivos y las geografías afectivas.",
+      "imageUrl": "http://storefront:8000/e2e/catalog/authors/alma-rios.jpg"
+    },
+    "publisher": {
+      "name": "Ediciones Brújula",
+      "logoUrl": "http://storefront:8000/e2e/catalog/publishers/ediciones-brujula.svg"
+    },
+    "coverUrl": "http://storefront:8000/e2e/catalog/covers/atlas-lluvia.jpg",
+    "samplePdfUrl": "http://storefront:8000/e2e/catalog/samples/atlas-lluvia.pdf",
+    "subjects": [
+      {
+        "code": "FBA",
+        "heading": "Ficción moderna y contemporánea"
+      },
+      {
+        "code": "FQ",
+        "heading": "Mitos y leyendas narrados como ficción"
+      }
+    ],
+    "price": {
+      "type": "02",
+      "amount": 14.9,
+      "currency": "EUR",
+      "territory": "ES"
+    },
+    "frontendPriceCop": 56620,
+    "stock": 7,
+    "technical": {
+      "pageCount": 288,
+      "weight": 410,
+      "productForm": "BA",
+      "languageCode": "spa",
+      "originCountry": "CO",
+      "genre": "Ficción",
+      "collectionSlug": "ficcion"
+    }
+  },
+  {
+    "isbn13": "9799514106193",
+    "title": "El archivo de las mareas",
+    "subtitle": "Bitácora de una expedición al borde del tiempo",
+    "description": "Una oceanógrafa descubre que cada marea deposita mensajes enviados desde un futuro posible. La expedición deberá decidir si advertir al presente o proteger una línea temporal que apenas comienza a existir.",
+    "author": {
+      "name": "Tomás Vélez",
+      "biography": "Narrador colombiano y antiguo investigador marino; escribe sobre ciencia, océanos y futuros posibles.",
+      "imageUrl": "http://storefront:8000/e2e/catalog/authors/tomas-velez.jpg"
+    },
+    "publisher": {
+      "name": "Sello Horizonte",
+      "logoUrl": "http://storefront:8000/e2e/catalog/publishers/sello-horizonte.svg"
+    },
+    "coverUrl": "http://storefront:8000/e2e/catalog/covers/archivo-mareas.jpg",
+    "samplePdfUrl": "http://storefront:8000/e2e/catalog/samples/archivo-mareas.pdf",
+    "subjects": [
+      {
+        "code": "FL",
+        "heading": "Ciencia ficción"
+      },
+      {
+        "code": "PDR",
+        "heading": "Impacto social de la ciencia y la tecnología"
+      }
+    ],
+    "price": {
+      "type": "02",
+      "amount": 16.9,
+      "currency": "EUR",
+      "territory": "ES"
+    },
+    "frontendPriceCop": 64220,
+    "stock": 11,
+    "technical": {
+      "pageCount": 336,
+      "weight": 475,
+      "productForm": "BA",
+      "languageCode": "spa",
+      "originCountry": "CO",
+      "genre": "Ficción",
+      "collectionSlug": "ficcion"
+    }
+  },
+  {
+    "isbn13": "9794436873628",
+    "title": "Herbario de ciudades invisibles",
+    "subtitle": "Ensayos sobre naturaleza, arquitectura y memoria",
+    "description": "Doce recorridos leen la ciudad a través de las plantas que crecen en sus grietas. El libro combina crónica, botánica y memoria urbana para revelar los ecosistemas que persisten fuera de los jardines.",
+    "author": {
+      "name": "Vera Cárdenas",
+      "biography": "Ensayista y botánica urbana colombiana; investiga las relaciones entre naturaleza, arquitectura y memoria.",
+      "imageUrl": "http://storefront:8000/e2e/catalog/authors/vera-cardenas.jpg"
+    },
+    "publisher": {
+      "name": "Taller Editorial del Norte",
+      "logoUrl": "http://storefront:8000/e2e/catalog/publishers/taller-norte.svg"
+    },
+    "coverUrl": "http://storefront:8000/e2e/catalog/covers/herbario-ciudades.jpg",
+    "samplePdfUrl": "http://storefront:8000/e2e/catalog/samples/herbario-ciudades.pdf",
+    "subjects": [
+      {
+        "code": "WN",
+        "heading": "Naturaleza y mundo natural"
+      },
+      {
+        "code": "JBF",
+        "heading": "Cuestiones sociales y éticas"
+      }
+    ],
+    "price": {
+      "type": "02",
+      "amount": 13.5,
+      "currency": "EUR",
+      "territory": "ES"
+    },
+    "frontendPriceCop": 51300,
+    "stock": 5,
+    "technical": {
+      "pageCount": 224,
+      "weight": 360,
+      "productForm": "BA",
+      "languageCode": "spa",
+      "originCountry": "CO",
+      "genre": "Ensayo",
+      "collectionSlug": "ensayo"
+    }
+  },
+  {
+    "isbn13": "9794873489222",
+    "title": "Manual para conversar con volcanes",
+    "subtitle": "Ciencia cotidiana para habitantes de territorios vivos",
+    "description": "Un recorrido accesible por la geología de los Andes y por las comunidades que viven junto a sus volcanes. Incluye relatos de campo, ilustraciones conceptuales y herramientas para comprender un territorio en movimiento.",
+    "author": {
+      "name": "Nicolás Salvatierra",
+      "biography": "Geólogo y divulgador colombiano dedicado a contar la vida de los territorios volcánicos andinos.",
+      "imageUrl": "http://storefront:8000/e2e/catalog/authors/nicolas-salvatierra.jpg"
+    },
+    "publisher": {
+      "name": "Casa de la Montaña",
+      "logoUrl": "http://storefront:8000/e2e/catalog/publishers/casa-montana.svg"
+    },
+    "coverUrl": "http://storefront:8000/e2e/catalog/covers/conversar-volcanes.jpg",
+    "samplePdfUrl": "http://storefront:8000/e2e/catalog/samples/conversar-volcanes.pdf",
+    "subjects": [
+      {
+        "code": "PDZ",
+        "heading": "Divulgación científica"
+      },
+      {
+        "code": "WNC",
+        "heading": "Historia natural y vida silvestre"
+      }
+    ],
+    "price": {
+      "type": "02",
+      "amount": 18.9,
+      "currency": "EUR",
+      "territory": "ES"
+    },
+    "frontendPriceCop": 71820,
+    "stock": 9,
+    "technical": {
+      "pageCount": 304,
+      "weight": 520,
+      "productForm": "BA",
+      "languageCode": "spa",
+      "originCountry": "CO",
+      "genre": "Ensayo",
+      "collectionSlug": "ensayo"
+    }
+  },
+  {
+    "isbn13": "9790074582601",
+    "title": "Los días que caben en una maleta",
+    "subtitle": "Memorias de cinco viajes y un regreso",
+    "description": "Cinco viajes y un regreso componen estas memorias sobre migración, amistad y pertenencia. Cada capítulo explora aquello que se pierde, se traduce y finalmente vuelve a nombrarse como hogar.",
+    "author": {
+      "name": "Inés Valdivia",
+      "biography": "Cronista y memorialista colombiana; sus libros recorren migraciones, viajes y maneras de volver a casa.",
+      "imageUrl": "http://storefront:8000/e2e/catalog/authors/ines-valdivia.jpg"
+    },
+    "publisher": {
+      "name": "Editorial Pasaje",
+      "logoUrl": "http://storefront:8000/e2e/catalog/publishers/editorial-pasaje.svg"
+    },
+    "coverUrl": "http://storefront:8000/e2e/catalog/covers/dias-maleta.jpg",
+    "samplePdfUrl": "http://storefront:8000/e2e/catalog/samples/dias-maleta.pdf",
+    "subjects": [
+      {
+        "code": "DNC",
+        "heading": "Memorias"
+      },
+      {
+        "code": "JBS",
+        "heading": "Grupos y comunidades sociales"
+      }
+    ],
+    "price": {
+      "type": "02",
+      "amount": 15.5,
+      "currency": "EUR",
+      "territory": "ES"
+    },
+    "frontendPriceCop": 58900,
+    "stock": 4,
+    "technical": {
+      "pageCount": 256,
+      "weight": 390,
+      "productForm": "BA",
+      "languageCode": "spa",
+      "originCountry": "CO",
+      "genre": "Crónica",
+      "collectionSlug": "cronica"
+    }
+  }
+]

@@ -117,8 +117,8 @@ Consecuencias que hay que asumir:
 
 - **Autores**: no pueden ser entidades ricas con ISNI y biografía. La autoridad se queda
   en Directus y a Akeneo solo va el nombre para mostrar.
-- **Imágenes**: `supporting_resources` guarda URL y Akeneo quiere ficheros. Hay que
-  descargar y subir a `/media-files`.
+- **Imágenes**: `supporting_resources` referencia `directus_files`/MinIO. Akeneo solo
+  conserva `onix_cover_url`; no copia binarios ni perfiles visuales de autor/editorial.
 - **Thema**: va como multiselect, no como árbol de categorías. 9.187 códigos son
   inmanejables como jerarquía.
 - **Permisos**: no hay control por atributo ni por locale, así que la separación de
@@ -140,7 +140,7 @@ en Basic; el cliente cachea el token y lo renueva un minuto antes de caducar.
 | --- | --- |
 | `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` | Sin ella, `$env.X` en expresiones da «access to env vars denied» |
 | `NODE_FUNCTION_ALLOW_BUILTIN=crypto` | El Code node necesita `crypto` para la firma HMAC |
-| `N8N_RUNNERS_ENABLED=false` | Con runners activos, el proceso aislado no hereda la lista blanca anterior |
+| `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` | Permite que el nodo de validación compare la firma con `DIRECTUS_WEBHOOK_SECRET` |
 
 Y el `Dockerfile` existe porque Railway monta el volumen como `root` mientras la imagen
 oficial corre como `node`: sin ajustar el propietario, n8n no puede escribir su

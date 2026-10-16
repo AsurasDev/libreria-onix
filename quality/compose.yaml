@@ -1,0 +1,248 @@
+name: literaria-quality
+x-medusa-env: &medusa-env
+  NODE_ENV: production
+  QUALITY_TEST_ENV: docker-local-only
+  MEDUSA_DISABLE_TELEMETRY: "true"
+  MEDUSA_LOCAL_QEMU_MIGRATION: "${QUALITY_QEMU_MIGRATION:-1}"
+  DATABASE_URL: postgres://quality:quality@medusa-db:5432/quality?sslmode=disable
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: quality-local-jwt-not-production
+  COOKIE_SECRET: quality-local-cookie-not-production
+  STORE_CORS: http://storefront:8000,http://localhost:18000
+  ADMIN_CORS: http://medusa:9000
+  AUTH_CORS: http://storefront:8000,http://medusa:9000
+  DIRECTUS_URL: http://directus:8055
+  DIRECTUS_PUBLIC_URL: https://storefront-tls:8443
+  DIRECTUS_TOKEN: quality-directus-token-local-only
+  EUR_COP_RATE: "3800"
+  AKENEO_BASE_URL: http://akeneo:8080
+  AKENEO_CLIENT_ID: ${QA_AK_CLIENT_ID:-not-configured}
+  AKENEO_CLIENT_SECRET: ${QA_AK_CLIENT_SECRET:-not-configured}
+  AKENEO_USERNAME: admin
+  AKENEO_PASSWORD: Quality-Akeneo-local-2026!
+services:
+  directus-db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_DB: quality, POSTGRES_USER: quality, POSTGRES_PASSWORD: quality}
+    volumes: [directus-db:/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, "pg_isready -U quality -d quality"], interval: 2s, timeout: 3s, retries: 60}
+  directus:
+    image: directus/directus:12.1.1
+    environment:
+      SECRET: quality-directus-secret-local-only
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: Quality-Directus-local-2026!
+      DB_CLIENT: pg
+      DB_HOST: directus-db
+      DB_PORT: "5432"
+      DB_DATABASE: quality
+      DB_USER: quality
+      DB_PASSWORD: quality
+      MAX_PAYLOAD_SIZE: 10mb
+      ACCESS_TOKEN_TTL: 2h
+      PUBLIC_URL: http://directus:8055
+      STORAGE_LOCATIONS: local
+      STORAGE_LOCAL_DRIVER: local
+      STORAGE_LOCAL_ROOT: /directus/uploads
+      TELEMETRY: "false"
+      N8N_DIRECTUS_WEBHOOK_URL: http://n8n:5678/webhook/onix-directus-akeneo-v1
+      DIRECTUS_WEBHOOK_SECRET: quality-local-sync-secret
+      FLOWS_ENV_ALLOW_LIST: N8N_DIRECTUS_WEBHOOK_URL,DIRECTUS_WEBHOOK_SECRET
+    volumes: [uploads:/directus/uploads]
+    ports: ["127.0.0.1:18055:8055"]
+    depends_on: {directus-db: {condition: service_healthy}}
+    healthcheck: {test: [CMD, node, -e, "fetch('http://127.0.0.1:8055/server/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 3s, timeout: 5s, retries: 90}
+  medusa-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: quality, POSTGRES_USER: quality, POSTGRES_PASSWORD: quality}
+    volumes: [medusa-db:/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, "pg_isready -U quality -d quality"], interval: 2s, timeout: 3s, retries: 60}
+  redis:
+    image: redis:7.4-alpine
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 2s, timeout: 3s, retries: 60}
+  medusa:
+    image: libreria-quality-backend:local
+    platform: linux/amd64
+    build: {context: .., dockerfile: quality/docker/backend.Dockerfile, platforms: [linux/amd64], labels: {org.literaria.source-hash: "${QUALITY_SOURCE_HASH:-unverified}"}}
+    environment: *medusa-env
+    volumes: [../quality/scripts:/quality:ro, ../.local-quality:/runtime]
+    ports: ["127.0.0.1:19000:9000"]
+    depends_on:
+      medusa-db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      directus: {condition: service_healthy}
+    healthcheck: {test: [CMD, node, -e, "fetch('http://127.0.0.1:9000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 3s, timeout: 5s, retries: 150}
+  tools:
+    image: libreria-quality-tools:local
+    build: {context: .., dockerfile: integration-tests/docker/onix-tools.Dockerfile, labels: {org.literaria.source-hash: "${QUALITY_SOURCE_HASH:-unverified}"}}
+    profiles: [tools]
+    environment:
+      DIRECTUS_URL: http://directus:8055
+      DIRECTUS_PUBLIC_URL: https://storefront-tls:8443
+      DIRECTUS_EMAIL: admin@example.com
+      DIRECTUS_PASSWORD: Quality-Directus-local-2026!
+      DIRECTUS_DATABASE_URL: postgres://quality:quality@directus-db:5432/quality
+      DIRECTUS_STORAGE_LOCATION: local
+      SEED_SAMPLE_DATA: "0"
+      AKENEO_BASE_URL: http://akeneo:8080
+      AKENEO_CLIENT_ID: ${QA_AK_CLIENT_ID:-not-configured}
+      AKENEO_CLIENT_SECRET: ${QA_AK_CLIENT_SECRET:-not-configured}
+      AKENEO_USERNAME: admin
+      AKENEO_PASSWORD: Quality-Akeneo-local-2026!
+    volumes: [../quality/scripts:/quality:ro, ../.local-quality:/runtime]
+  storefront:
+    image: libreria-quality-storefront:local
+    build: {context: .., dockerfile: quality/docker/storefront.Dockerfile, labels: {org.literaria.source-hash: "${QUALITY_SOURCE_HASH:-unverified}"}}
+    environment:
+      MEDUSA_BACKEND_URL: http://medusa:9000
+      NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://medusa:9000
+      NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: pk_0000000000000000000000000000000000000000000000000000000000000000
+      NEXT_PUBLIC_BASE_URL: http://storefront:8000
+      PORT: "8000"
+    ports: ["127.0.0.1:18000:8000"]
+    depends_on: {medusa: {condition: service_healthy}}
+    healthcheck: {test: [CMD, node, -e, "fetch('http://127.0.0.1:8000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 4s, timeout: 15s, retries: 90}
+  storefront-tls:
+    image: libreria-quality-storefront:local
+    command: [node, /quality/tls-proxy.cjs]
+    volumes: [./scripts:/quality:ro, ../.local-quality/tls:/tls:ro]
+    ports: ["127.0.0.1:18443:8443"]
+    depends_on: {storefront: {condition: service_healthy}}
+    healthcheck: {test: [CMD, node, -e, "require('https').get('https://localhost:8443/',{rejectUnauthorized:false},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"], interval: 4s, timeout: 15s, retries: 90}
+  runner:
+    image: libreria-quality-python:local
+    platform: linux/amd64
+    build: {context: .., dockerfile: quality/docker/runner.Dockerfile, platforms: [linux/amd64], labels: {org.literaria.source-hash: "${QUALITY_SOURCE_HASH:-unverified}"}}
+    profiles: [tests]
+    shm_size: 1gb
+    environment:
+      TEST_TARGET: docker-local-only
+      CI: ${CI:-}
+      STOREFRONT_URL: http://storefront:8000
+      MEDUSA_URL: http://medusa:9000
+      DIRECTUS_URL: http://directus:8055
+      ERPNEXT_URL: http://erpnext:8080
+      AKENEO_URL: http://akeneo:8080
+    volumes: [..:/workspace]
+    working_dir: /workspace
+    entrypoint: [python, -m, pytest, -c, quality/pytest.ini]
+
+  mysql:
+    image: mysql:8.0.34
+    profiles: [catalog]
+    environment: {MYSQL_ROOT_PASSWORD: quality-root, MYSQL_DATABASE: akeneo, MYSQL_USER: akeneo, MYSQL_PASSWORD: akeneo}
+    command: [--innodb-buffer-pool-size=128M, --performance-schema=OFF]
+    volumes: [mysql:/var/lib/mysql]
+    healthcheck: {test: [CMD-SHELL, "mysqladmin ping -h localhost -u root -pquality-root"], interval: 3s, timeout: 5s, retries: 90}
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    profiles: [catalog]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      node.store.allow_mmap: "false"
+      ES_JAVA_OPTS: -Xms256m -Xmx256m -XX:-TieredCompilation
+      CLI_JAVA_OPTS: -XX:-TieredCompilation
+    volumes: [elastic:/usr/share/elasticsearch/data]
+    healthcheck: {test: [CMD-SHELL, "curl -fsS http://localhost:9200/_cluster/health"], interval: 3s, timeout: 10s, retries: 90}
+  akeneo:
+    image: libreria-quality-akeneo:local
+    profiles: [catalog]
+    platform: linux/amd64
+    build: {context: .., dockerfile: integration-tests/docker/akeneo-api.Dockerfile}
+    environment:
+      APP_DATABASE_HOST: mysql
+      APP_DATABASE_PORT: "3306"
+      APP_DATABASE_NAME: akeneo
+      APP_DATABASE_USER: akeneo
+      APP_DATABASE_PASSWORD: akeneo
+      APP_INDEX_HOSTS: http://elasticsearch:9200
+      APP_SECRET: quality-akeneo-local-secret
+      AKENEO_PIM_URL: http://akeneo:8080
+      AKENEO_ADMIN_USERNAME: admin
+      AKENEO_ADMIN_EMAIL: admin@example.com
+      AKENEO_ADMIN_PASSWORD: Quality-Akeneo-local-2026!
+    depends_on: {mysql: {condition: service_healthy}, elasticsearch: {condition: service_healthy}}
+    healthcheck: {test: [CMD-SHELL, "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/oauth/v1/token | grep -qE '^(400|401|405)$$'"], interval: 5s, timeout: 10s, retries: 240}
+  onix-sync:
+    image: libreria-quality-tools:local
+    profiles: [catalog]
+    environment:
+      DIRECTUS_DATABASE_URL: postgres://quality:quality@directus-db:5432/quality
+      DIRECTUS_PUBLIC_URL: https://storefront-tls:8443
+      AKENEO_BASE_URL: http://akeneo:8080
+      AKENEO_CLIENT_ID: ${QA_AK_CLIENT_ID:-not-configured}
+      AKENEO_CLIENT_SECRET: ${QA_AK_CLIENT_SECRET:-not-configured}
+      AKENEO_USERNAME: admin
+      AKENEO_PASSWORD: Quality-Akeneo-local-2026!
+      SYNC_SECRET: quality-local-sync-secret
+    depends_on: {directus-db: {condition: service_healthy}, akeneo: {condition: service_healthy}}
+    healthcheck: {test: [CMD, node, -e, "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1))"], interval: 3s, timeout: 5s, retries: 60}
+  erp-db:
+    image: mariadb:11.8
+    profiles: [erp]
+    environment: {MARIADB_ROOT_PASSWORD: quality-erp-root}
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
+    volumes: [erp-db:/var/lib/mysql]
+    healthcheck: {test: [CMD, healthcheck.sh, --connect, --innodb_initialized], interval: 3s, timeout: 5s, retries: 90}
+  erp-redis:
+    image: redis:6.2-alpine
+    profiles: [erp]
+    command: [redis-server, --requirepass, quality-erp-redis]
+    healthcheck: {test: [CMD, redis-cli, -a, quality-erp-redis, ping], interval: 3s, timeout: 5s, retries: 60}
+  erpnext:
+    image: libreria-quality-erpnext:local
+    profiles: [erp]
+    build: {context: services/erpnext}
+    environment:
+      DB_HOST: erp-db
+      DB_ROOT_PASSWORD: quality-erp-root
+      REDIS_HOST: erp-redis
+      REDIS_PASSWORD: quality-erp-redis
+      ERP_ADMIN_PASSWORD: Quality-ERPNext-local-2026!
+      ERP_COMPANY: Pruebas Integracion Libreria
+      ERP_WAREHOUSE: Pruebas Contrato - PIL
+      ERP_API_KEY: quality-erp-key
+      ERP_API_SECRET: quality-erp-api-secret-local-only
+      MEDUSA_BASE_URL: http://medusa:9000
+      MEDUSA_ADMIN_EMAIL: admin@example.com
+      MEDUSA_ADMIN_PASSWORD: Quality-Medusa-local-2026!
+      DIRECTUS_URL: http://directus:8055
+      DIRECTUS_EMAIL: admin@example.com
+      DIRECTUS_PASSWORD: Quality-Directus-local-2026!
+      COMMERCE_POLL_SECONDS: "2"
+      COMMERCE_SEED_LOCAL: "0"
+      PORT: "8080"
+    entrypoint: [bash, /quality-entrypoint.sh]
+    volumes: [erp-sites:/home/frappe/frappe-bench/sites, erp-logs:/home/frappe/frappe-bench/logs, ./docker/erpnext-entrypoint.sh:/quality-entrypoint.sh:ro]
+    depends_on: {erp-db: {condition: service_healthy}, erp-redis: {condition: service_healthy}}
+    healthcheck: {test: [CMD-SHELL, "curl -fsS -H 'Host: frontend' http://localhost:8080/api/method/ping"], interval: 5s, timeout: 10s, retries: 240}
+  n8n:
+    image: libreria-quality-n8n:local
+    profiles: [orchestration]
+    build: {context: .., dockerfile: integration-tests/docker/n8n.Dockerfile}
+    environment:
+      N8N_ENCRYPTION_KEY: quality-n8n-encryption-local-only
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_HOST: n8n
+      N8N_PROTOCOL: http
+      NODE_OPTIONS: --max-old-space-size=512
+      DIRECTUS_WEBHOOK_SECRET: quality-local-sync-secret
+      ONIX_SYNC_URL: http://onix-sync:3000
+      ONIX_SYNC_SECRET: quality-local-sync-secret
+    volumes: [n8n:/home/node/.n8n, ../.local-quality:/runtime]
+    healthcheck: {test: [CMD, node, -e, "fetch('http://localhost:5678/healthz').then(r=>process.exit(r.ok?0:1))"], interval: 3s, timeout: 5s, retries: 90}
+
+volumes:
+  directus-db:
+  medusa-db:
+  uploads:
+  mysql:
+  elastic:
+  erp-db:
+  erp-sites:
+  erp-logs:
+  n8n:

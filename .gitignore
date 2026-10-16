@@ -1,3 +1,24 @@
 .DS_Store
 *.log
 .env
+.local-integration/
+.production-integration/
+integration-tests/production/.env
+
+# Docker quality suite (local credentials, receipts and generated reports)
+.local-quality/
+quality/__pycache__/
+quality/**/__pycache__/
+quality/.pytest_cache/
+
+# Local dependencies and generated browser artifacts
+node_modules/
+__pycache__/
+.pytest_cache/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Independently published plugin and disposable payment sandbox
+/medusa-payment-mercadopago/
+/mercadopago-railway-sandbox/

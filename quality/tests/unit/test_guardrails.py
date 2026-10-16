@@ -1,0 +1,98 @@
+import importlib.util, json, sys
+from pathlib import Path
+import pytest
+from PIL import Image
+
+ROOT=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(ROOT))
+from quality.visual import compare
+
+
+def test_visual_comparison_rejects_a_real_difference_and_missing_baseline(tmp_path):
+    a,b=tmp_path/'actual.png',tmp_path/'expected.png'
+    Image.new('RGB',(100,100),'white').save(a)
+    with pytest.raises(AssertionError,match='Falta referencia'):compare(a,b,tmp_path/'diff.png')
+    Image.new('RGB',(100,100),'black').save(b)
+    with pytest.raises(AssertionError,match='Regresión visual'):compare(a,b,tmp_path/'diff.png')
+    assert (tmp_path/'diff.png').exists()
+    Image.new('RGB',(100,100),'white').save(b)
+    assert compare(a,b,tmp_path/'diff.png')==0
+    assert not (tmp_path/'diff.png').exists()
+
+from quality.pr_gate import valid_receipt, classify, REQUIRED
+
+
+def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
+    receipt={'source_hash':'abc','path':'core','passed':REQUIRED,'finished_at':100}
+    assert valid_receipt(receipt,'abc','core',now=101)
+    assert not valid_receipt(receipt,'changed','core',now=101)
+    assert not valid_receipt(receipt,'abc','catalog',now=101)
+    assert not valid_receipt(receipt,'abc','core',now=100+86401)
+    assert not valid_receipt({**receipt,'passed':['e2e']},'abc','core',now=101)
+    assert valid_receipt({**receipt,'path':'full'},'abc','catalog',now=101)
+
+
+def test_changed_application_boundaries_expand_the_path():
+    assert classify(['libreria-medusa/apps/storefront/src/app/page.tsx'])=='core'
+    assert classify(['libreria-medusa/apps/backend/src/workflows/inventory-book/sources.ts'])=='catalog'
+    assert classify(['onix-n8n/workflows/01-onix-a-akeneo.json'])=='full'
+    assert classify(['quality/services/erpnext/scripts/commerce_bridge.py'])=='full'
+    assert classify(['quality/tests/integration/test_erp.py'])=='full'
+    assert classify(['.github/workflows/quality.yml'])=='full'
+    assert classify(['onix-directus/src/catalog-fixtures.mjs'])=='catalog'
+
+
+def test_pr_is_not_created_when_validation_fails(monkeypatch):
+    import quality.pr_gate as gate
+    called=[]
+    monkeypatch.setattr(sys,'argv',['pr_gate.py','create-pr'])
+    monkeypatch.setattr(gate,'clean',lambda repo:None)
+    monkeypatch.setattr(gate,'changed_paths',lambda *args:[])
+    def fail(*args,**kwargs):raise RuntimeError('E2E falló')
+    monkeypatch.setattr(gate,'validate_or_run',fail)
+    monkeypatch.setattr(gate.subprocess,'run',lambda *args,**kwargs:called.append(args))
+    with pytest.raises(RuntimeError,match='E2E falló'):gate.main()
+    assert not called
+
+
+def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
+    import yaml
+    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    assert 'pull_request' in workflow['on']
+    assert not workflow['on']['pull_request']
+    job=workflow['jobs']['quality-gate']
+    assert job['name']=='quality-gate'
+    assert not job.get('continue-on-error')
+    mandatory=next(s for s in job['steps'] if s.get('name')=='Mandatory fast suite')
+    assert mandatory['run']=='make qa-ci' and not mandatory.get('if')
+    for step in job['steps']:
+        assert not step.get('continue-on-error')
+
+
+def test_catalog_path_keeps_core_browser_and_contract_suites_selected():
+    import subprocess
+    paths=json.loads((ROOT/'quality/paths.json').read_text())
+    result=subprocess.run([sys.executable,'-m','pytest','-c','quality/pytest.ini','quality/tests',
+        '--collect-only','-q','--integration-path','catalog','-m',paths['catalog']['markers']],
+        cwd=ROOT,check=True,capture_output=True,text=True)
+    assert 'test_visual_page' in result.stdout
+    assert 'test_book_content_json_contract' in result.stdout
+    assert 'test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront' in result.stdout
+    assert 'test_full_chain_to_purchase' not in result.stdout
+
+
+@pytest.mark.parametrize('attributes',[
+    'tests="0"', 'tests="1" skipped="1"', 'tests="1" failures="1"', 'tests="1" errors="1"',
+])
+def test_junit_gate_rejects_empty_skipped_or_failed_selected_tests(tmp_path,attributes):
+    from quality.results import require_executed
+    report=tmp_path/'result.xml'
+    report.write_text(f'<testsuites><testsuite {attributes}/></testsuites>')
+    with pytest.raises(RuntimeError,match='incompletos'):require_executed(report)
+
+
+def test_junit_gate_accepts_executed_tests(tmp_path):
+    from quality.results import require_executed
+    report=tmp_path/'result.xml'
+    report.write_text('<testsuites><testsuite tests="2" failures="0" errors="0" skipped="0"/></testsuites>')
+    assert require_executed(report)['tests']==2

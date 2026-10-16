@@ -1,0 +1,6 @@
+{
+  "http": {"samples": 5, "p95_ms": 5000, "max_errors": 0, "concurrency": 3},
+  "payload": {"catalog_decoded_bytes": 384000, "search_decoded_bytes": 512000, "content_search_bytes": 20000},
+  "browser": {"desktop_lcp_ms": 5000, "mobile_lcp_ms": 8000, "cls": 0.1, "search_response_ms": 2000},
+  "notes": "Regression budgets for local Docker/CI with deterministic fixtures; not a measurement of production Core Web Vitals. Browser timings do not emulate a cellular network."
+}
