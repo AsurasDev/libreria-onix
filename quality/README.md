@@ -100,10 +100,12 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 ### Activar en GitHub
 
-1. Publicar primero los archivos de calidad de `libreria-onix` en `main`; después, los wrappers de cada aplicación. Las workflows de los componentes reutilizan esa revisión del padre y sustituyen únicamente el componente bajo revisión.
-2. Si los submódulos son privados, configurar `SUBMODULES_READ_TOKEN` con lectura de esos repositorios en el contexto que ejecuta el workflow. No se necesitan secretos productivos.
+1. Publicar primero los archivos de calidad de `libreria-onix` en `main`; después, los wrappers de cada aplicación. Las workflows de los componentes privados reutilizan esa revisión del padre y sustituyen únicamente el componente bajo revisión. Akeneo es público: su workflow descarga la infraestructura privada mediante un secreto de lectura y ejecuta los mismos comandos, porque GitHub no permite llamar desde un repositorio público a una workflow reutilizable privada.
+2. Si los submódulos son privados, configurar `SUBMODULES_READ_TOKEN` con lectura de esos repositorios en el contexto que ejecuta el workflow (padre y cada componente; los secretos de repositorio no se heredan entre repositorios). Habilitar el acceso a la workflow reutilizable del padre desde los repositorios privados del mismo propietario. Akeneo necesita además lectura del padre. No se necesitan secretos productivos.
 3. En las reglas de la rama de destino exigir el check **`quality-gate`** (en un workflow reutilizado, seleccionar el nombre que presenta GitHub después de la primera ejecución) y una rama actualizada. **La configuración local de una workflow no activa por sí sola esta protección remota.**
 4. El workflow se ejecuta en cada PR, sin filtros de rutas que puedan dejar el check obligatorio pendiente. Usa caché de imágenes/dependencias, ejecuta el core rápido y añade recorridos afectados. Sube informes siempre y limpia únicamente su proyecto Compose.
+
+Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.
 
 No se cambia la protección de las ramas ni se crea un PR durante la instalación local. Una vez publicados los archivos y activada la regla anterior, una fusión queda condicionada al check remoto; el wrapper/hook ofrece el bloqueo temprano local.
 
