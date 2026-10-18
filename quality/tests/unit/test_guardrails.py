@@ -156,3 +156,20 @@ def test_project_check_accepts_only_its_checkout_under_foreign_docker_ownership(
     # without changing the host filesystem's ownership or global Git settings.
     monkeypatch.setenv('GIT_TEST_ASSUME_DIFFERENT_OWNER','1')
     assert check(tmp_path)==[{'path':'app'}]
+
+
+@pytest.mark.parametrize('github,runner',[('false',''),('true','self-hosted')])
+def test_ci_disk_cleanup_refuses_local_and_self_hosted_machines(tmp_path,github,runner):
+    import os,subprocess
+    binaries=tmp_path/'bin';binaries.mkdir();marker=tmp_path/'mutation'
+    for command in ['sudo','docker']:
+        path=binaries/command
+        path.write_text('#!/bin/sh\necho forbidden >> "$QUALITY_MUTATION_LOG"\n')
+        path.chmod(0o755)
+    env={**os.environ,'PATH':str(binaries)+os.pathsep+os.environ['PATH'],
+         'GITHUB_ACTIONS':github,'QUALITY_HOSTED_RUNNER':runner,'RUNNER_OS':'Linux',
+         'QUALITY_MUTATION_LOG':str(marker)}
+    result=subprocess.run(['bash',str(ROOT/'quality/scripts/prepare-ci.sh')],env=env,capture_output=True,text=True)
+    assert result.returncode==2
+    assert 'solo está permitida' in result.stderr
+    assert not marker.exists()

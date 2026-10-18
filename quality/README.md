@@ -24,6 +24,8 @@ Después de cambiar código de aplicación, ejecutar `qa-up` para reconstruirlo 
 
 La primera construcción descarga imágenes grandes y tarda más que las siguientes; reservar al menos **15 GB libres de disco** y **8 GB de memoria para Docker** para core. La cadena ampliada necesita más memoria/disco; se recomienda un motor con 12 GB y 25 GB libres. No ejecutar a la vez otro stack completo de ERP/PIM en un motor pequeño. Los informes conservan la duración real de cada prueba; no se promete un tiempo de CI que no haya sido medido en el runner.
 
+En GitHub se usa el runner hospedado estándar. `quality/scripts/prepare-ci.sh` libera SDKs preinstalados que no usa esta suite y exige 25 GiB libres antes de construir. Entre grupos de imágenes descarta únicamente la caché del builder Buildx ya exportada a GitHub; conserva las imágenes cargadas que ejecutan las pruebas. El script rechaza máquinas locales y runners propios: no forma parte de `make qa-ci` local.
+
 ## Elegir dos o varias aplicaciones
 
 ```sh

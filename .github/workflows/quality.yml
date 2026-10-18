@@ -20,6 +20,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Prepare hosted runner disk
+        if: runner.environment == 'github-hosted'
+        env:
+          QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
+        run: bash quality/scripts/prepare-ci.sh prepare
       - name: Select affected integration path and source provenance
         id: sources
         env:
@@ -48,6 +53,11 @@ jobs:
           tags: libreria-quality-backend-unit:local
           labels: org.literaria.source-hash=${{ steps.sources.outputs.hash }}
           cache-from: type=gha,scope=quality-backend
+      - name: Discard exported backend builder cache
+        if: runner.environment == 'github-hosted'
+        env:
+          QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
+        run: bash quality/scripts/prepare-ci.sh trim
       - name: Compose local migration adapter
         env:
           QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
@@ -63,6 +73,11 @@ jobs:
           labels: org.literaria.source-hash=${{ steps.sources.outputs.hash }}
           cache-from: type=gha,scope=quality-python
           cache-to: type=gha,mode=max,scope=quality-python
+      - name: Discard exported Python builder cache
+        if: runner.environment == 'github-hosted'
+        env:
+          QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
+        run: bash quality/scripts/prepare-ci.sh trim
       - name: Directus tools and model tests
         uses: docker/build-push-action@v6
         with:
@@ -83,6 +98,11 @@ jobs:
           labels: org.literaria.source-hash=${{ steps.sources.outputs.hash }}
           cache-from: type=gha,scope=quality-storefront
           cache-to: type=gha,mode=max,scope=quality-storefront
+      - name: Discard exported frontend builder cache
+        if: runner.environment == 'github-hosted'
+        env:
+          QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
+        run: bash quality/scripts/prepare-ci.sh trim
       - name: Mandatory fast suite
         env:
           QUALITY_PREBUILT: '1'
