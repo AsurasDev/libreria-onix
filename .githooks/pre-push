@@ -3,6 +3,6 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 REPO=$(git rev-parse --show-toplevel)
 # Git exports repository-local variables to hooks. Clear them before the gate
-# reads the parent and sibling repositories with git -C.
+# reads the monorepo root with git -C.
 unset $(git rev-parse --local-env-vars)
 python3 "$ROOT/quality/pr_gate.py" pre-push --repo "$REPO"

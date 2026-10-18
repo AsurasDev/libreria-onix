@@ -1,4 +1,4 @@
-# Entrada única del sistema. Cada objetivo actúa sobre los submódulos.
+# Entrada única del monorepo. Cada proyecto conserva su propio directorio.
 SHELL := /bin/bash
 ONIX  := onix-directus
 RW    := railway
@@ -8,8 +8,8 @@ RW    := railway
 help: ## Muestra esta ayuda
 	@rg --no-filename '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
-clone: ## Trae o actualiza los cuatro submódulos
-	git submodule update --init --recursive --remote
+clone: ## Comprueba que los proyectos están incluidos en el checkout
+	python3 quality/check_projects.py
 
 test: ## Pruebas del modelo ONIX
 	cd $(ONIX) && npm ci --silent && npm test
@@ -58,7 +58,7 @@ test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa
 .PHONY: test-contracts test-integration-paths test-erp-path
 
 test-pricing: ## PVP más importación y cruce TRM × USD por EUR
-	python3 -m unittest discover -s ../../erpnext-local/scripts -p 'test_*py'
+	python3 -m unittest discover -s erpnext-local/scripts -p 'test_*py'
 
 .PHONY: test-pricing
 
@@ -66,7 +66,7 @@ test-pool-local: ## Contratos y recorridos reales contra los contenedores locale
 	python3 integration-tests/pool/run-local-pool.py all
 
 test-fx-live: ## Contrato de consulta real a SFC y BCE (solo lectura)
-	python3 ../../erpnext-local/scripts/verify_fx_live.py
+	python3 erpnext-local/scripts/verify_fx_live.py
 
 .PHONY: test-pool-local test-fx-live
 
@@ -78,7 +78,6 @@ test-erp-production: ## Contratos reales con cinco libros ficticios y retirada f
 # Suite Docker reproducible. No usa los entornos heredados ni producción.
 QA_PATH ?= core
 QA_SUITE ?= all
-PR_REPO ?= .
 PR_ARGS ?= --draft --fill
 
 qa-up: ## Levanta y prepara el recorrido QA_PATH (core por defecto)
@@ -123,9 +122,9 @@ qa-hooks: ## Instala el gate pre-push en el repositorio y sus submódulos
 	python3 quality/pr_gate.py install
 
 qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
-	python3 quality/pr_gate.py check --repo "$(PR_REPO)"
+	python3 quality/pr_gate.py check
 
-pr: ## Valida antes de crear PR; PR_REPO y PR_ARGS permiten elegir destino y opciones
-	python3 quality/pr_gate.py create-pr --repo "$(PR_REPO)" -- $(PR_ARGS)
+pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
+	python3 quality/pr_gate.py create-pr -- $(PR_ARGS)
 
 .PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr

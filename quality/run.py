@@ -98,6 +98,12 @@ def unit():
     run(['docker','run','--rm','--network','none','libreria-quality-backend-unit:local','pnpm','run','test:unit'])
     compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','node --test test/*.test.mjs')
     compose('run','--rm','-T','--no-deps','tools','sh','-c','cd onix-n8n && npm test')
+    run(['docker','run','--rm','--network','none',
+         '--mount',f'type=bind,src={ROOT / "medusa-payment-mercadopago"},target=/quality-plugin,readonly',
+         '--mount',f'type=bind,src={ROOT / "quality/scripts/test-payment-plugin.sh"},target=/quality-plugin-tests.sh,readonly',
+         'libreria-quality-backend-unit:local','sh','/quality-plugin-tests.sh'])
+    compose('run','--rm','-T','--no-deps','--entrypoint','python','runner',
+            '-m','unittest','discover','-s','erpnext-local/scripts','-p','test_*py')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

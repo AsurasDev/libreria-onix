@@ -4,14 +4,6 @@ name: Quality
   push:
     branches: [main]
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      component_path:
-        type: string
-        default: ''
-      component_ref:
-        type: string
-        default: ''
 permissions:
   contents: read
 concurrency:
@@ -23,33 +15,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Checkout umbrella and pinned applications
+      - name: Checkout monorepo
         uses: actions/checkout@v4
         with:
-          repository: AsurasDev/libreria-onix
-          ref: ${{ inputs.component_path != '' && 'main' || github.sha }}
-          submodules: recursive
           fetch-depth: 0
-          token: ${{ secrets.SUBMODULES_READ_TOKEN || github.token }}
-          persist-credentials: false
-      - name: Checkout component under review
-        if: inputs.component_path != ''
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ github.repository }}
-          ref: ${{ inputs.component_ref || github.sha }}
-          path: ${{ inputs.component_path }}
-          fetch-depth: 0
-          token: ${{ secrets.SUBMODULES_READ_TOKEN || github.token }}
           persist-credentials: false
       - name: Select affected integration path and source provenance
         id: sources
         env:
-          COMPONENT: ${{ inputs.component_path }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
         run: |
           echo "hash=$(python3 quality/pr_gate.py source-hash)" >> "$GITHUB_OUTPUT"
-          echo "path=$(python3 quality/pr_gate.py plan --repo "${COMPONENT:-.}" --base "$BASE")" >> "$GITHUB_OUTPUT"
+          echo "path=$(python3 quality/pr_gate.py plan --base "$BASE")" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - name: Backend production image
         uses: docker/build-push-action@v6

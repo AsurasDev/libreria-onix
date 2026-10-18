@@ -5,7 +5,6 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 STATE=ROOT/'.local-quality'
 RECEIPT=STATE/'pr-receipt.json'
-SUBREPOS=['onix-directus','onix-n8n','akeneo-pim','libreria-medusa']
 REQUIRED=['unit','contracts','integration','e2e','visual','performance']
 
 
@@ -13,31 +12,31 @@ def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args],
 
 
 def fingerprint(root=ROOT):
-    digest=hashlib.sha256()
-    for name in ['.',*SUBREPOS]:
-        repo=root/name
-        if not (repo/'.git').exists():raise RuntimeError(f'Submódulo ausente: {name}')
-        digest.update((name+'\0'+git(repo,'rev-parse','HEAD')).encode())
-        files=subprocess.check_output(['git','-C',str(repo),'ls-files','-z','--cached','--others','--exclude-standard']).split(b'\0')
-        for value in sorted(set(files)):
-            if not value:continue
-            relative=os.fsdecode(value);path=repo/relative
-            # gitlinks are hashed through their actual repositories below.
-            if path.is_dir():continue
-            digest.update((name+'/'+relative+'\0').encode())
-            if path.is_symlink():digest.update(('link:'+os.readlink(path)).encode())
-            elif path.is_file():
-                digest.update(str(path.stat().st_mode & 0o777).encode())
-                with path.open('rb') as source:
-                    for chunk in iter(lambda:source.read(1024*1024),b''):digest.update(chunk)
-            else:digest.update(b'<deleted>')
+    if not (root/'.git').exists():raise RuntimeError('Falta el checkout del monorepo')
+    staged=subprocess.check_output(['git','-C',str(root),'ls-files','--stage','-z']).split(b'\0')
+    if any(row.startswith(b'160000 ') for row in staged):
+        raise RuntimeError('El monorepo no admite submódulos: falta importar su código')
+    digest=hashlib.sha256(git(root,'rev-parse','HEAD').encode())
+    files=subprocess.check_output(['git','-C',str(root),'ls-files','-z','--cached','--others','--exclude-standard']).split(b'\0')
+    for value in sorted(set(files)):
+        if not value:continue
+        relative=os.fsdecode(value);path=root/relative
+        digest.update((relative+'\0').encode())
+        if path.is_symlink():digest.update(('link:'+os.readlink(path)).encode())
+        elif path.is_file():
+            digest.update(str(path.stat().st_mode & 0o777).encode())
+            with path.open('rb') as source:
+                for chunk in iter(lambda:source.read(1024*1024),b''):digest.update(chunk)
+        elif path.is_dir():raise RuntimeError(f'Proyecto sin importar: {relative}')
+        else:digest.update(b'<deleted>')
     return digest.hexdigest()
+
 
 
 def classify(paths):
     normalized=[str(p).replace('\\','/').removeprefix('./') for p in paths]
     full=(
-        'quality/services/erpnext/','quality/extras.py','quality/compose.yaml','quality/run.py',
+        'erpnext-production/','erpnext-local/','medusa-payment-mercadopago/','projects.json','.gitmodules','quality/extras.py','quality/compose.yaml','quality/run.py',
         'quality/pr_gate.py','quality/paths.json','quality/tests/conftest.py',
         'quality/tests/integration/test_erp.py','quality/tests/integration/test_orchestration.py',
         'quality/docker/erpnext-entrypoint.sh','.github/workflows/quality.yml','onix-n8n/',
@@ -64,19 +63,7 @@ def changed_paths(base='origin/main',repo=ROOT):
     # Unknown history is never interpreted as "nothing changed".
     try:
         ancestor=git(repo,'merge-base',base,'HEAD')
-        changed=git(repo,'diff','--name-only',ancestor,'HEAD').splitlines()
-        if repo==ROOT:
-            expanded=[]
-            for path in changed:
-                if path in SUBREPOS:
-                    before=git(repo,'rev-parse',f'{ancestor}:{path}')
-                    after=git(repo/path,'rev-parse','HEAD')
-                    try:expanded.extend(path+'/'+p for p in git(repo/path,'diff','--name-only',before,after).splitlines())
-                    except subprocess.CalledProcessError:return ['quality/run.py']
-                else:expanded.append(path)
-            return expanded
-        prefix=str(repo.relative_to(ROOT))
-        return [prefix+'/'+p for p in changed]
+        return git(repo,'diff','--name-only',ancestor,'HEAD').splitlines()
     except subprocess.CalledProcessError:return ['quality/run.py']
 
 
@@ -108,7 +95,7 @@ def validate_or_run(path='core',force=False):
 
 
 def install_hooks():
-    repositories=[ROOT,*(ROOT/name for name in SUBREPOS)]
+    repositories=[ROOT]
     expected=str(ROOT/'.githooks')
     for repo in repositories:
         current=subprocess.run(['git','-C',str(repo),'config','--get','core.hooksPath'],capture_output=True,text=True).stdout.strip()
@@ -119,7 +106,7 @@ def install_hooks():
         if current and current!=expected:raise RuntimeError(f'{repo.name} tiene hooks propios ({current}); integrar el gate sin sustituirlos.')
     for repo in repositories:
         subprocess.run(['git','-C',str(repo),'config','--local','core.hooksPath',expected],check=True)
-    print('Hook pre-push instalado en el repositorio y sus submódulos.')
+    print('Hook pre-push instalado en la raíz del monorepo.')
 
 
 def main():
@@ -133,7 +120,7 @@ def main():
     if args.command=='install':install_hooks();return
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
-    if repo not in [ROOT,*(ROOT/name for name in SUBREPOS)]:raise RuntimeError('El repositorio no pertenece a esta librería')
+    if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
     path=args.path or classify(changed_paths(args.base,repo))
     if args.command=='plan':print(path);return
     if args.command in ('create-pr','pre-push'):clean(repo)

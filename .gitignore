@@ -12,13 +12,30 @@ quality/**/__pycache__/
 quality/.pytest_cache/
 
 # Local dependencies and generated browser artifacts
-node_modules/
+node_modules
 __pycache__/
 .pytest_cache/
 playwright-report/
 test-results/
 *.tsbuildinfo
 
-# Independently published plugin and disposable payment sandbox
-/medusa-payment-mercadopago/
-/mercadopago-railway-sandbox/
+# Local credentials, state and generated artifacts
+.env.*
+!.env.example
+!.env.template
+.commerce.env
+*.dump
+*.sql.gz
+**/backups/
+**/ACCESO.md
+**/.railway/
+**/.venv/
+**/venv/
+**/dist/
+**/build/
+**/coverage/
+**/.next/
+**/.medusa/
+
+# Historical generated audit sessions remain local
+/libreria-medusa/qa/

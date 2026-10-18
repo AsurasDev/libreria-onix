@@ -1,0 +1,37 @@
+{
+  "name": "02 · RETIRADO · Akeneo → Medusa",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Ejecución manual (retirado)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-220, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flujo retirado: Medusa se enriquece al recibir inventario con SKU=ISBN.\n// Se conserva este marcador versionado para que una importación local nunca\n// reactive por accidente el antiguo sondeo Akeneo → Medusa.\nreturn [{ json: { retired: true, replacement: 'medusa-inventory-enrichment' } }];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Informar retiro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [20, 0]
+    }
+  ],
+  "connections": {
+    "Ejecución manual (retirado)": {
+      "main": [[{
+        "node": "Informar retiro",
+        "type": "main",
+        "index": 0
+      }]]
+    }
+  }
+}

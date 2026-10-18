@@ -194,7 +194,7 @@ services:
   erpnext:
     image: libreria-quality-erpnext:local
     profiles: [erp]
-    build: {context: services/erpnext}
+    build: {context: ../erpnext-production}
     environment:
       DB_HOST: erp-db
       DB_ROOT_PASSWORD: quality-erp-root

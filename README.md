@@ -4,22 +4,33 @@ Cadena de catálogo editorial: los libros se describen en **ONIX for Books** den
 Directus, se proyectan a **Akeneo PIM** como productos, y de ahí llegan a una tienda
 **Medusa**. **n8n** orquesta. Todo corre en Railway.
 
-Este repositorio no contiene código: es el mapa. Los cuatro componentes son submódulos.
+Este **monorepo contiene el código de todos los proyectos**. Cada aplicación conserva su directorio; CI, Docker de pruebas, Make, hooks y documentación compartida viven en la raíz.
 
 ```bash
-git clone --recurse-submodules https://github.com/AsurasDev/libreria-onix.git
+git clone https://github.com/AsurasDev/libreria-onix.git
+cd libreria-onix
+make clone     # comprueba los proyectos incluidos; no descarga otros repositorios
+make qa-ci
 ```
 
-Si ya lo clonaste sin submódulos: `make clone`.
+## Los proyectos
 
-## Los componentes
+| Carpeta | Proyecto |
+| --- | --- |
+| [onix-directus](onix-directus/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
+| [onix-n8n](onix-n8n/) | Orquestación del webhook Directus → Akeneo |
+| [akeneo-pim](akeneo-pim/) | Aplicación Akeneo PIM y extensiones ONIX |
+| [libreria-medusa](libreria-medusa/) | Backend Medusa y tienda Next.js |
+| [medusa-payment-mercadopago](medusa-payment-mercadopago/) | Proveedor de pagos Checkout Pro |
+| [erpnext-production](erpnext-production/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
+| [erpnext-local](erpnext-local/) | Configuración local, scripts y pruebas puras de ERPNext |
+| [odoo-local](odoo-local/) | Proyecto local de evaluación Odoo |
+| [publisher-enrichment](publisher-enrichment/) | Enriquecimiento editorial y extracción de recursos |
+| [mercadopago-railway-sandbox](mercadopago-railway-sandbox/) | Aplicaciones del entorno de pruebas de pagos |
 
-| Submódulo | Qué es | Proyecto Railway |
-| --- | --- | --- |
-| [`onix-directus`](https://github.com/AsurasDev/onix-directus) | Modelo ONIX (18 colecciones), migraciones y el servicio `onix-sync` que proyecta hacia Akeneo | `libreria-medusa` |
-| [`onix-n8n`](https://github.com/AsurasDev/onix-n8n) | Dockerfile y el webhook activo Directus → Akeneo; el flujo hacia Medusa está retirado | `libreria-medusa` |
-| [`akeneo-pim`](https://github.com/AsurasDev/pim-community-standard) | Fork de Akeneo PIM Community 2026.3 | `libreria-medusa` |
-| [`libreria-medusa`](https://github.com/AsurasDev/libreria-medusa) | Backend Medusa v2 + storefront Next.js, con el conector que recibe los webhooks | `libreria-medusa` |
+[projects.json](projects.json) conserva las revisiones de origen de los proyectos importados. [docs/monorepo.md](docs/monorepo.md) documenta la migración y los límites con los entornos existentes.
+
+GitHub Actions hace un único checkout con su credencial automática. No necesita un token para leer otros repositorios. Los cambios entre aplicaciones se revisan en un solo PR.
 
 ## El flujo
 
@@ -62,7 +73,7 @@ es una convención de equipo: los campos de origen ONIX llevan prefijo `onix_`.
 ## Comandos
 
 ```bash
-make clone     # trae o actualiza los cuatro submódulos
+make clone     # comprueba que el checkout incluye todos los proyectos
 make test      # pruebas del modelo ONIX
 make verify    # verificación contra los servicios desplegados
 make sync      # dispara una sincronización Directus → Akeneo a mano

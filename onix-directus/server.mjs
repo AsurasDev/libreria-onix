@@ -1,0 +1,115 @@
+import { createServer } from 'node:http';
+import { syncProducts } from './scripts/sync-akeneo-products.mjs';
+import { createCoalescingSyncQueue } from './src/sync-queue.mjs';
+
+/**
+ * Disparador HTTP del sincronizador ONIX → Akeneo.
+ *
+ * Existe para que n8n orqueste sin tener que saber nada del modelo: llama a un
+ * endpoint, recibe un informe en JSON y decide qué hacer con el resultado.
+ */
+
+const PORT = Number(process.env.PORT ?? 3000);
+const SECRET = process.env.SYNC_SECRET;
+
+const json = (response, status, body) => {
+  const payload = JSON.stringify(body, null, 2);
+  response.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload)
+  });
+  response.end(payload);
+};
+
+const authorized = (request) => {
+  if (!SECRET) return true;
+  const header = request.headers.authorization ?? '';
+  return header === `Bearer ${SECRET}`;
+};
+
+const readBody = async (request) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    return {};
+  }
+};
+
+// Directus guarda un libro y sus relaciones en varias escrituras. Los webhooks
+// que llegan durante una sincronización se fusionan en una única pasada
+// siguiente, evitando 409 y manteniendo la última versión completa del libro.
+const syncQueue = createCoalescingSyncQueue(syncProducts);
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, `http://${request.headers.host}`);
+
+  if (url.pathname === '/health') {
+    return json(response, 200, {
+      ok: true,
+      service: 'onix-akeneo-sync',
+      queue: syncQueue.state()
+    });
+  }
+
+  const asyncSync = url.pathname === '/sync/products/async';
+  if (!asyncSync && url.pathname !== '/sync/products') {
+    return json(response, 404, { error: 'Ruta no encontrada.' });
+  }
+  if (request.method !== 'POST') {
+    return json(response, 405, { error: 'Usa POST.' });
+  }
+  if (!authorized(request)) {
+    return json(response, 401, { error: 'Falta o no coincide el bearer de SYNC_SECRET.' });
+  }
+  const body = await readBody(request);
+  const options = {
+    since: body.since ?? url.searchParams.get('since') ?? null,
+    isbns: body.isbns ?? (url.searchParams.get('isbn')?.split(',') ?? null)
+  };
+
+  const startedAt = new Date().toISOString();
+  if (asyncSync) {
+    syncQueue.enqueue(options).then(({ report, queue }) => {
+      const failed = report.products.failed + report.associations.failed;
+      console.log(JSON.stringify({
+        event: 'async-sync-completed',
+        startedAt,
+        failed,
+        queue,
+        products: report.products.ok,
+        associations: report.associations.ok
+      }));
+    }).catch((error) => {
+      console.error('Sincronización asíncrona fallida:', error);
+    });
+    return json(response, 202, {
+      accepted: true,
+      startedAt,
+      options,
+      queue: syncQueue.state()
+    });
+  }
+
+  try {
+    const result = await syncQueue.enqueue(options);
+    const { report } = result;
+    const failed = report.products.failed + report.associations.failed;
+    json(response, failed ? 207 : 200, {
+      startedAt,
+      options: result.options,
+      queue: result.queue,
+      report
+    });
+  } catch (error) {
+    console.error('Sincronización fallida:', error);
+    json(response, 500, { startedAt, options, error: error.message });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`Sincronizador ONIX → Akeneo escuchando en :${PORT}`);
+  if (!SECRET) console.warn('AVISO: SYNC_SECRET no está definido, el endpoint queda abierto.');
+});

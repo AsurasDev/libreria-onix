@@ -1,0 +1,5 @@
+.env
+ACCESO.md
+config/odoo.conf
+*.log
+backups/

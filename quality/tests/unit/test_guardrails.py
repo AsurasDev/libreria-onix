@@ -36,7 +36,7 @@ def test_changed_application_boundaries_expand_the_path():
     assert classify(['libreria-medusa/apps/storefront/src/app/page.tsx'])=='core'
     assert classify(['libreria-medusa/apps/backend/src/workflows/inventory-book/sources.ts'])=='catalog'
     assert classify(['onix-n8n/workflows/01-onix-a-akeneo.json'])=='full'
-    assert classify(['quality/services/erpnext/scripts/commerce_bridge.py'])=='full'
+    assert classify(['erpnext-production/scripts/commerce_bridge.py'])=='full'
     assert classify(['quality/tests/integration/test_erp.py'])=='full'
     assert classify(['.github/workflows/quality.yml'])=='full'
     assert classify(['onix-directus/src/catalog-fixtures.mjs'])=='catalog'
@@ -98,7 +98,7 @@ def test_junit_gate_accepts_executed_tests(tmp_path):
     assert require_executed(report)['tests']==2
 
 
-def test_pre_push_clears_git_local_environment_before_reading_sibling_repositories(tmp_path):
+def test_pre_push_clears_git_local_environment_before_reading_monorepo(tmp_path):
     import os, subprocess
     repo=tmp_path/'component'
     subprocess.run(['git','init','-q',str(repo)],check=True)
@@ -112,3 +112,35 @@ def test_pre_push_clears_git_local_environment_before_reading_sibling_repositori
                           check=True,capture_output=True,text=True)
     assert result.stdout.splitlines()==['unset','unset','unset',str(ROOT/'quality/pr_gate.py'),
                                        'pre-push','--repo',str(repo)]
+
+
+def test_ci_uses_one_checkout_without_cross_repository_credentials():
+    import yaml
+    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    assert 'workflow_call' not in workflow['on']
+    checkouts=[s for s in workflow['jobs']['quality-gate']['steps'] if s.get('uses','').startswith('actions/checkout@')]
+    assert len(checkouts)==1
+    assert not {'repository','token','submodules'} & set(checkouts[0].get('with',{}))
+    assert 'SUBMODULES_READ_TOKEN' not in (ROOT/'.github/workflows/quality.yml').read_text()
+    from quality.check_projects import check
+    assert len(check())>=5
+
+
+def test_monorepo_fingerprint_covers_nested_sources_and_ignores_local_credentials(tmp_path):
+    import subprocess
+    from quality.pr_gate import fingerprint
+    def git(*args):return subprocess.check_output(['git','-C',str(tmp_path),*args],text=True).strip()
+    git('init','-q');git('config','user.name','Quality');git('config','user.email','quality@example.com')
+    (tmp_path/'.gitignore').write_text('.env\n')
+    project=tmp_path/'app';project.mkdir();source=project/'file.txt';source.write_text('first')
+    git('add','.');git('commit','-qm','initial')
+    original=fingerprint(tmp_path)
+    (tmp_path/'.env').write_text('LOCAL_ONLY=ignored')
+    assert fingerprint(tmp_path)==original
+    source.write_text('changed');assert fingerprint(tmp_path)!=original
+    source.write_text('first');assert fingerprint(tmp_path)==original
+    git('commit','--allow-empty','-qm','new revision')
+    assert fingerprint(tmp_path)!=original
+    head=git('rev-parse','HEAD')
+    git('update-index','--add','--cacheinfo','160000,'+head+',legacy')
+    with pytest.raises(RuntimeError,match='submódulos'):fingerprint(tmp_path)
