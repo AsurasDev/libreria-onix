@@ -21,7 +21,8 @@ def test_catalog_search_product_cart_and_checkout_guard(page,fixture):
     expect(image).to_be_visible()
     assert image.evaluate('(image)=>image.complete && image.naturalWidth>0')
     page.get_by_role('button',name=re.compile('Añadir')).click()
-    expect(page.get_by_role('button',name=re.compile('Añadido a tu bolsa'))).to_be_visible()
+    # The success label lasts 1.6s; verify the persisted cart instead of a transient toast.
+    expect(page.get_by_role('link',name='Ver bolsa, 1 artículo',exact=True)).to_have_count(1,timeout=15000)
     page.get_by_role('link',name=re.compile('Ver bolsa')).click()
     expect(page).to_have_url(re.compile(r'/bolsa$'))
     expect(page.locator('main')).to_contain_text(b['title'])
