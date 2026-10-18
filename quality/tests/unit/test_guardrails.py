@@ -144,3 +144,15 @@ def test_monorepo_fingerprint_covers_nested_sources_and_ignores_local_credential
     head=git('rev-parse','HEAD')
     git('update-index','--add','--cacheinfo','160000,'+head+',legacy')
     with pytest.raises(RuntimeError,match='submódulos'):fingerprint(tmp_path)
+
+
+def test_project_check_accepts_only_its_checkout_under_foreign_docker_ownership(tmp_path,monkeypatch):
+    import subprocess
+    from quality.check_projects import check
+    subprocess.run(['git','init','-q',str(tmp_path)],check=True)
+    project=tmp_path/'app';project.mkdir();(project/'source.txt').write_text('application source')
+    (tmp_path/'projects.json').write_text(json.dumps({'projects':[{'path':'app'}]}))
+    # Git's ownership test switch reproduces the Linux runner bind-mount case,
+    # without changing the host filesystem's ownership or global Git settings.
+    monkeypatch.setenv('GIT_TEST_ASSUME_DIFFERENT_OWNER','1')
+    assert check(tmp_path)==[{'path':'app'}]

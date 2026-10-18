@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def check(root=ROOT):
     manifest=json.loads((root/'projects.json').read_text())
     if (root/'.gitmodules').exists():raise RuntimeError('El monorepo no debe contener .gitmodules')
-    entries=subprocess.check_output(['git','-C',str(root),'ls-files','--stage','-z']).split(b'\0')
+    entries=subprocess.check_output(['git','-c','safe.directory='+str(root),'-C',str(root),'ls-files','--stage','-z']).split(b'\0')
     if any(entry.startswith(b'160000 ') for entry in entries):raise RuntimeError('Hay proyectos registrados como submódulos')
     for project in manifest['projects']:
         path=root/project['path']
