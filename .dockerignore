@@ -20,3 +20,7 @@
 **/var/cache
 **/var/logs
 **/*.pyc
+
+**/*.tsbuildinfo
+.production-integration
+libreria-medusa/qa
