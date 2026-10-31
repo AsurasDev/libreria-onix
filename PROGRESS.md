@@ -225,3 +225,5 @@ Añadidos setup-local (Colima VZ/Rosetta, 4 CPU, 12 GiB, 100 GiB) y qa-local-ful
 Gate Rosetta: compilaciones backend y tiendas correctas; falla Jest por setupFiles apuntando a test/integracion en vez de integration-tests interno del backend. Corregida configuración y guía del backend; se repite gate completo.
 
 Gate con Jest corregido: backend 24 suites/194 pruebas aprobadas. Falla comando n8n por cd onix-n8n antiguo dentro de tools. Alineado a /app/integraciones/n8n (ruta interna Docker). Se repite gate.
+
+Gate: backend 194, catálogo 51, n8n 8, pagos 20 e inventario 28 pruebas pasan. Runner falla recolección de integración por paquete quality ausente del sys.path. Añadido pythonpath=.. en pytest.ini (test/ contiene quality/). Se verifica en Docker y repite gate integral.
