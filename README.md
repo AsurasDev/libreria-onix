@@ -128,9 +128,9 @@ Consulta [test/quality/README.md](test/quality/README.md) para elegir dos o vari
 
 ## Segundazo Libros
 
-[Segundazo Libros](segundazo/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
+[Segundazo Libros](libreria/frontends/segundazo/configuracion/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
 
-[Filosófica y cargas por librería](filosofica/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
+[Filosófica y cargas por librería](libreria/frontends/filosofica/configuracion/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
 
 
 ## Aplicaciones de tienda
