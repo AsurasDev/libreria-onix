@@ -215,3 +215,6 @@ Verificación apps: manifiesto correcto; 17 guardrails y 5 contratos Node aproba
 Se prepara commit de la estructura final apps/ y retiradas autorizadas de Odoo, sandbox y archive. Docker responde (29.2.1), host con 63 GiB libres. Siguiente paso: ejecutar make qa-pr-check sobre commit limpio y hacer push de codex/quality-gate si pasa.
 
 Resultado de publicación solicitada: commit c5690fd guardado. make qa-pr-check falla durante limpieza QA: containerd no puede escribir /var/lib/containerd/io.containerd.metadata.v1.bolt/meta.db (input/output error) al retirar contenedores. Hay 63 GiB libres, pero Docker sigue con almacenamiento dañado. No se omitió hook ni se hizo push. Log: .local-quality/reorganizacion/push-gate.log. Siguiente paso: recuperar Docker/Colima manualmente, repetir gate y publicar codex/quality-gate.
+
+## Validación desde cero autorizada — 31 oct 2026
+Usuario autoriza eliminar todos los datos Colima, incluidos otros procesos. Instancia default eliminada con --force --data; sin otras instancias ni discos en _disks. Se recrea default con 4 CPU, 12 GiB RAM y 100 GiB disco. Se ejecutará make qa-pr-check desde cero sin credenciales de producción; aprobación solo si pasa completo.
