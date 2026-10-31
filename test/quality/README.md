@@ -117,3 +117,9 @@ Referencias: [Playwright Python en Docker](https://playwright.dev/python/docs/do
 Los JUnit XML, capturas, diferencias, trazas y métricas quedan en `.local-quality/reports/`. Los tokens del comprador ficticio y credenciales OAuth locales se guardan fuera de Git en `.local-quality/fixture.json` y `runtime.json`; no se incluyen como artefactos de CI. `make qa-down` elimina únicamente contenedores, redes y volúmenes del proyecto `literaria-quality`, conservando referencias e informes.
 
 Validación inicial y mediciones locales: [VALIDATION.md](VALIDATION.md).
+
+## Colima en Apple Silicon
+
+`make setup-local` reinicia Colima conservando datos y aplica Docker, Virtualization.Framework y Rosetta, con 4 CPU, 12 GiB de RAM y 100 GiB de disco. Requiere Colima, Docker CLI y Rosetta disponibles. El reinicio detiene temporalmente otros contenedores de Colima. Los recursos se ajustan con `COLIMA_CPU`, `COLIMA_MEMORY` y `COLIMA_DISK`.
+
+`make qa-local-full` prepara ese entorno y ejecuta el mismo gate de PR con alcance `full`, forzando una validación nueva. CI conserva `make qa-ci` sin depender de Colima.

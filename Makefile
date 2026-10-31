@@ -128,3 +128,23 @@ pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
 	python3 test/quality/pr_gate.py create-pr -- $(PR_ARGS)
 
 .PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
+
+# Entorno de pruebas reproducible en macOS Apple Silicon.
+COLIMA_CPU ?= 4
+COLIMA_MEMORY ?= 12
+COLIMA_DISK ?= 100
+
+setup-local: ## Configura Colima y Rosetta, y comprueba Docker
+	@command -v colima >/dev/null || { echo "Instala Colima antes de continuar."; exit 1; }
+	@command -v docker >/dev/null || { echo "Instala Docker CLI antes de continuar."; exit 1; }
+	@uname -s | rg -qx Darwin && uname -m | rg -qx arm64 || { echo "Este setup requiere macOS Apple Silicon."; exit 1; }
+	@if colima status >/dev/null 2>&1; then colima stop; fi
+	colima start --runtime docker --vm-type vz --vz-rosetta --cpu $(COLIMA_CPU) --memory $(COLIMA_MEMORY) --disk $(COLIMA_DISK)
+	docker --context colima info >/dev/null
+	colima ssh -- test -f /proc/sys/fs/binfmt_misc/rosetta
+	colima ssh -- cat /proc/sys/fs/binfmt_misc/rosetta
+
+qa-local-full: setup-local ## Configura Colima y ejecuta el gate completo
+	DOCKER_CONTEXT=colima python3 test/quality/pr_gate.py check --path full --force
+
+.PHONY: setup-local qa-local-full

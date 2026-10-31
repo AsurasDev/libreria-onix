@@ -218,3 +218,6 @@ Resultado de publicación solicitada: commit c5690fd guardado. make qa-pr-check 
 
 ## Validación desde cero autorizada — 31 oct 2026
 Usuario autoriza eliminar todos los datos Colima, incluidos otros procesos. Instancia default eliminada con --force --data; sin otras instancias ni discos en _disks. Se recrea default con 4 CPU, 12 GiB RAM y 100 GiB disco. Se ejecutará make qa-pr-check desde cero sin credenciales de producción; aprobación solo si pasa completo.
+
+## Setup Colima en Make — 31 oct 2026
+Añadidos setup-local (Colima VZ/Rosetta, 4 CPU, 12 GiB, 100 GiB) y qa-local-full (setup + gate full forzado). Rosetta registrado en binfmt_misc. Primera reconstrucción limpia falló por aserción libuv bajo QEMU; se reintenta con Rosetta. No se aprueba sin completar todas las suites.
