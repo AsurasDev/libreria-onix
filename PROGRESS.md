@@ -170,3 +170,5 @@ Verificación reorganización: make clone y make help correctos; sintaxis Python
 
 ## Auditoría de rutas y preparación Git/Railway — 31 oct 2026
 Corregidas 13 referencias relativas de scripts de integración y 2 symlinks de dependencias del sandbox. Inventario de componentes correcto; 17 guardrails y 5 contratos estáticos Node aprobados. Railway: rutas corregidas de 9 servicios preparadas con --stage, no aplicadas (sin redeploy). Mapa versionable en docs/railway-componentes.json. Docker 29.2.1 accesible con permisos elevados; el fallo anterior era de acceso al socket. Siguiente paso: guardar commit, ejecutar make qa-pr-check y solo publicar/aplicar Railway si pasa. El commit también conservará los cambios funcionales previos pendientes que ahora residen en las rutas nuevas.
+
+Gate del commit 34d61ee bloqueado al instalar frontend: la migración alteró URL del tarball @algolia/monitoring en package-lock.json. URL corregida; enlaces README adicionales guardados en e678b90. Se repite gate sobre commit corregido; Railway no aplicado y sin push.
