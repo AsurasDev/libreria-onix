@@ -1,0 +1,17 @@
+**/.DS_Store
+**/.git
+**/.cache
+**/.medusa
+**/.next
+**/build
+**/coverage
+**/dist
+**/node_modules
+**/playwright-report
+**/test-results
+**/tsconfig.tsbuildinfo
+**/vendor
+frontends/literaria/public/e2e
+.env
+**/.env
+**/.env.local

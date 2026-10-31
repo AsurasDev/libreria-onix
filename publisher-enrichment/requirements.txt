@@ -1,2 +1,0 @@
-Scrapy==2.13.4
-requests==2.32.5

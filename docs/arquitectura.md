@@ -10,7 +10,7 @@ cuanto el proyecto llega al límite. El modelo llegó a ocuparlas todas y quedó
 no se podía ni añadir ni migrar.
 
 La salida es el patrón de cuatro pasos que usan todas las migraciones de
-`onix-directus/schema/`:
+`catalogo-onix/schema/`:
 
 ```
 park     ALTER TABLE ... SET SCHEMA onix_legacy   ← mover, no borrar
@@ -66,7 +66,7 @@ revirtió: cada uno tiene tabla propia.
 
 El coste de agrupar es que las etiquetas de esos campos genéricos son fijas — Directus
 puede cambiar opciones y visibilidad por condición, pero no el nombre del campo. La
-tabla de correspondencias está en el README de `onix-directus`.
+tabla de correspondencias está en el README de `catalogo-onix`.
 
 ## Catálogo separado del vínculo
 

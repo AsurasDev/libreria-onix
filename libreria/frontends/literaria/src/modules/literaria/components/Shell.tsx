@@ -1,0 +1,106 @@
+"use client"
+
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { createOpenerTracker } from "../lib/opener-tracker"
+import { usePathname } from "next/navigation"
+import Nav from "./Nav"
+import { SearchBoundary, SearchNotice } from "./SearchNotice"
+import CustomCursor from "./CustomCursor"
+import { WishlistProvider } from "../lib/wishlist-store"
+import type { WishlistIds } from "@lib/data/wishlist"
+
+// Loaded on demand; the notice keeps the dialog usable while loading or if the chunk fails.
+const SearchOverlay = lazy(() => import("./SearchOverlay"))
+
+type Props = {
+  cartCount: number
+  /** Signed-in reader (with an account), or null. */
+  customer?: { firstName: string | null } | null
+  wishlistIds?: WishlistIds | null
+  children: React.ReactNode
+}
+
+const Shell = ({ cartCount, customer = null, wishlistIds = null, children }: Props) => {
+  const [open, setOpen] = useState(false)
+  const [searchSeed, setSearchSeed] = useState("")
+  const pathname = usePathname()
+  // The opener is captured here, before any lazy UI mounts, and survives the
+  // fallback -> real dialog swap. Focus goes back only when `open` turns false.
+  const openerRef = useRef(createOpenerTracker())
+  const openSearch = useCallback((seed = "", opener?: HTMLElement | null) => {
+    openerRef.current.capture(opener, document.activeElement as HTMLElement | null, document.body)
+    setSearchSeed(seed)
+    setOpen(true)
+  }, [])
+  const closeSearch = useCallback(() => setOpen(false), [])
+
+  useEffect(() => {
+    // Runs after the dialog's cleanup (inert, scroll lock) has already been undone.
+    if (!open) openerRef.current.restore()
+  }, [open])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        openSearch("")
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [openSearch])
+
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const detail = (e as CustomEvent).detail || ""
+      openSearch(typeof detail === "string" ? detail : "")
+    }
+    window.addEventListener("literaria:open-search", onOpen)
+    return () => window.removeEventListener("literaria:open-search", onOpen)
+  }, [openSearch])
+
+  // Re-run on every route change: Shell is the persistent layout, so on a
+  // client-side navigation only `children` remounts. With an empty dep array the
+  // observer set up on first mount never sees the new page's reveal elements,
+  // leaving them stuck in their pre-animation state (e.g. hero split-chars
+  // translated down, overlapping the marquee). Keying on pathname re-attaches it.
+  useEffect(() => {
+    const reveals = document.querySelectorAll(".reveal, .reveal-chars, .manifesto")
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add("is-visible")
+            io.unobserve(e.target)
+          }
+        }),
+      { threshold: 0.15, rootMargin: "0px 0px -10% 0px" }
+    )
+    reveals.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [pathname])
+
+  // The wishlist provider also hosts its dialog and toast region, like the search here.
+  return (
+    <WishlistProvider customer={customer} ids={wishlistIds}>
+      <Nav cartCount={cartCount} onSearch={(opener) => openSearch("", opener)} />
+      {open && (
+        <SearchBoundary onClose={closeSearch}>
+          <Suspense
+            fallback={<SearchNotice message="Cargando buscador…" onClose={closeSearch} />}
+          >
+            <SearchOverlay
+              open={open}
+              initialQuery={searchSeed}
+              onClose={closeSearch}
+            />
+          </Suspense>
+        </SearchBoundary>
+      )}
+      <CustomCursor />
+      {children}
+    </WishlistProvider>
+  )
+}
+
+export default Shell

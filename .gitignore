@@ -3,13 +3,13 @@
 .env
 .local-integration/
 .production-integration/
-integration-tests/production/.env
+test/integracion/production/.env
 
 # Docker quality suite (local credentials, receipts and generated reports)
 .local-quality/
-quality/__pycache__/
-quality/**/__pycache__/
-quality/.pytest_cache/
+test/quality/__pycache__/
+test/quality/**/__pycache__/
+test/quality/.pytest_cache/
 
 # Local dependencies and generated browser artifacts
 node_modules
@@ -38,4 +38,10 @@ test-results/
 **/.medusa/
 
 # Historical generated audit sessions remain local
-/libreria-medusa/qa/
+/libreria/qa/
+
+/archive/
+.pnpm-store/
+telemetry/
+*.pem
+*.key

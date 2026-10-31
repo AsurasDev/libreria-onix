@@ -1,0 +1,197 @@
+"""Single local worker: poll source of truth, ensure draft, reconcile current snapshot.
+No HTTP write is replayed as a quantity delta. ERP and remote operations are
+separately idempotent so that a network failure can safely retry the next pass.
+"""
+import os,json,time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from urllib.parse import urlencode
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError
+import frappe
+from commerce_policy import isbn13,projected_stock,suggested_price
+from daily_fx import daily_fx
+from commerce_orders import sync_orders
+from pending_books import sync_pending
+
+
+class API:
+    def __init__(self,url): self.url=url.rstrip('/');self.token=None
+    def call(self,path,method='GET',data=None):
+        headers={'Accept':'application/json'}
+        if self.token: headers['Authorization']='Bearer '+self.token
+        if data is not None: headers['Content-Type']='application/json'
+        try:
+            with urlopen(Request(self.url+path,data=None if data is None else json.dumps(data).encode(),method=method,headers=headers),timeout=40) as r:
+                return json.loads(r.read())
+        except HTTPError as e: raise RuntimeError(f'{method} {path.split("?")[0]} HTTP {e.code}') from None
+    def login(self,path,email,password):
+        body=self.call(path,'POST',{'email':email,'password':password})
+        self.token=body.get('token') or body['data']['access_token']
+
+
+def ensure_book(api,isbn):
+    path='/items/books?'+urlencode({'filter[isbn13][_eq]':isbn,'fields':'id,isbn13,catalog_status'})
+    result=api.call(path)['data']
+    if result:
+        if len(result)!=1: raise ValueError('ISBN duplicado en Directus')
+        return result[0]
+    try:
+        return api.call('/items/books','POST',{'isbn13':isbn,'identity_key':'erpnext:'+isbn,'record_reference':isbn,'catalog_status':'draft','active':False})['data']
+    except RuntimeError:
+        # A competing create may have committed the unique ISBN.
+        rows=api.call(path)['data']
+        if len(rows)==1:return rows[0]
+        raise
+
+
+def price_for(item):
+    today=frappe.utils.nowdate()
+    if item.custom_daily_import_price:
+        rates=frappe.get_all('Book Daily FX',filters={'run_date':['<=',today]},fields=['name','run_date','eur_cop'],order_by='run_date desc',limit=1)
+        if not rates or frappe.utils.date_diff(today,rates[0].run_date)>1: return None,None
+        _,amount=suggested_price(item.custom_pvp_eur,rates[0].eur_cop,item.custom_import_cop or 0,import_eur=item.custom_import_eur or 0)
+        filters={'item_code':item.name,'price_list':'Ecommerce COP','currency':'COP','valid_from':str(rates[0].run_date)}
+        name=frappe.db.get_value('Item Price',filters,'name')
+        doc=frappe.get_doc('Item Price',name) if name else frappe.new_doc('Item Price')
+        if not name or float(doc.price_list_rate)!=amount:
+            doc.update({**filters,'price_list_rate':amount,'selling':1});doc.save()
+        return amount,'daily:'+rates[0].name
+    prices=frappe.get_all('Book Commerce Price',filters={'item_code':item.name,'docstatus':1,'valid_until':['>=',today]},fields=['name','suggested_price'],order_by='modified desc',limit=1)
+    return (float(prices[0].suggested_price),prices[0].name) if prices else (None,None)
+
+
+def supplier_available(item):
+    supplier=item.custom_commerce_supplier
+    if not supplier:return False
+    offers=frappe.get_all('Book Supplier Offer',filters={'item_code':item.name,'supplier':supplier},fields=['availability'])
+    if offers:return any(o.availability=='Disponible' for o in offers)
+    # Preserve existing manually managed suppliers; Celesa always needs a current offer.
+    return supplier!='Celesa'
+
+
+def stock_projection(item,warehouse):
+    bin=frappe.db.get_value('Bin',{'item_code':item.name,'warehouse':warehouse},['actual_qty','reserved_stock','reserved_qty'],as_dict=True) or frappe._dict(actual_qty=0,reserved_stock=0,reserved_qty=0)
+    # Web orders are reserved again by Medusa itself. Deduct only other orders.
+    web=frappe.db.sql('''SELECT COALESCE(SUM(sre.reserved_qty-sre.delivered_qty),0)
+      FROM `tabStock Reservation Entry` sre JOIN `tabSales Order` so ON sre.voucher_no=so.name
+      WHERE sre.docstatus=1 AND sre.voucher_type='Sales Order' AND sre.item_code=%s
+      AND sre.warehouse=%s AND COALESCE(so.custom_medusa_order_id,'')!='' ''',(item.name,warehouse))[0][0] or 0
+    web_pending=frappe.db.sql("""SELECT COALESCE(SUM((i.qty-i.delivered_qty)*i.conversion_factor),0)
+      FROM `tabSales Order Item` i JOIN `tabSales Order` so ON i.parent=so.name
+      WHERE so.docstatus=1 AND so.status NOT IN ('Closed','Completed') AND i.item_code=%s
+      AND i.warehouse=%s AND COALESCE(so.custom_medusa_order_id,'')!='' """,(item.name,warehouse))[0][0] or 0
+    others=max(0,float(bin.reserved_stock or 0)-float(web),float(bin.reserved_qty or 0)-float(web_pending))
+    return projected_stock(bin.actual_qty,others,item.custom_commerce_safety or 0)
+
+
+def snapshot(item,location):
+    from bookstore_imports.secondhand import STORE, images
+    used=item.get('custom_bookstore_id')==STORE
+    copy_data=({'bookstore_id':STORE,'book_condition':'used','sku':item.custom_copy_sku,
+      'condition_description':item.custom_condition_description,'inventory_images':images(item)} if used else {'bookstore_id':item.get('custom_bookstore_id') or 'literaria','book_condition':'new','sku':item.get('custom_store_sku') if item.get('custom_bookstore_id')=='filosofica' else item.custom_commerce_isbn})
+    warehouse=os.environ.get('ERP_WAREHOUSE','Estanteria Demo - LAD')
+    quantity=stock_projection(item,warehouse)
+    supplier_country=frappe.db.get_value('Supplier',item.custom_commerce_supplier,'country') if item.custom_commerce_supplier else None
+    company=frappe.db.get_value('Warehouse',warehouse,'company')
+    company_country=frappe.db.get_value('Company',company,'country') if company else None
+    supply_origin=('import' if supplier_country!=company_country else 'domestic') if supplier_country and company_country else 'unknown'
+    price,approval=price_for(item)
+    reference=None
+    if approval and approval.startswith('daily:') and item.custom_daily_import_price:
+        fx=frappe.get_doc('Book Daily FX',approval.removeprefix('daily:'))
+        reference={'amount':float(item.custom_pvp_eur),'currency':'EUR','cop_per_unit':float(fx.eur_cop),'rate_date':str(fx.run_date)}
+    return {**copy_data,'original_price_reference':reference,'isbn':isbn13(item.custom_copy_isbn if used else item.custom_store_isbn if item.get('custom_bookstore_id')=='filosofica' else item.custom_commerce_isbn),'item_code':item.name,'location_id':location,
+      'stocked_quantity':0 if item.get('custom_local_inventory_import') and not used else quantity,
+      'approved_price':price,'price_approval':approval,'mode':'on_demand' if item.get('custom_local_inventory_import') and not used else item.custom_commerce_mode or 'stock',
+      'metadata_workflow':'publisher' if frappe.db.exists('Book Supplier Offer',{'item_code':item.name,'supplier':'Celesa'}) else None,
+      'supply_origin':supply_origin,'lead_days':int(item.custom_commerce_lead_days or 0),'supplier_available':supplier_available(item)}
+
+
+def local_snapshot(item,locations):
+    from decimal import Decimal
+    if not item.get('custom_local_inventory_import'): return None
+    if item.get('custom_bookstore_id') not in (None,'','literaria') or item.get('custom_book_condition')=='used':
+        raise ValueError('Inventario local reservado a libros nuevos Literaria')
+    approval=frappe.get_doc('Local Inventory Import',item.custom_local_inventory_import)
+    warehouse=item.get('custom_local_inventory_warehouse')
+    if approval.status!='Importado' or approval.warehouse!=warehouse:
+        raise ValueError('Falta aprobación de inventario local para esta bodega')
+    matches=[location for location in locations if location.get('metadata',{}).get('supply_type')=='local' and location.get('metadata',{}).get('erpnext_warehouse')==warehouse]
+    if len(matches)!=1:raise ValueError('Configura una ubicación Medusa local única para '+str(warehouse))
+    price=Decimal(str(item.get('custom_local_price_cop') or 0))
+    if not price.is_finite() or price<=0 or price!=price.quantize(Decimal('0.01')):
+        raise ValueError('Precio local COP inválido')
+    if not item.get('custom_local_delivery_baseline_set'):
+        raise ValueError('Falta base explícita de entregas locales')
+    from bookstore_imports.local_stock_ledger import delivered_total
+    from bookstore_imports.local_inventory_policy import acknowledged_deliveries
+    before=delivered_total(item.name,warehouse)
+    quantity=stock_projection(item,warehouse)
+    after=delivered_total(item.name,warehouse)
+    if before!=after:raise ValueError('Las entregas cambiaron al leer stock local; reintentar tras sincronizar pedidos')
+    if not float(quantity).is_integer():raise ValueError('Existencias locales deben ser enteras')
+    acknowledged=acknowledged_deliveries(after,item.custom_local_delivery_baseline)
+    return {'isbn':isbn13(item.custom_commerce_isbn),'item_code':item.name,
+      'location_id':matches[0]['id'],'warehouse':warehouse,'stocked_quantity':int(quantity),
+      'approved_price_cop':float(price),'approval':approval.name,'acknowledged_fulfilled_quantity':acknowledged}
+
+
+_next_fx_attempt=0
+
+def cycle():
+    global _next_fx_attempt
+    now=datetime.now(ZoneInfo('America/Bogota'))
+    if (now.hour,now.minute)>=(12,15) and time.monotonic()>=_next_fx_attempt:
+        try: daily_fx()
+        except Exception as error:
+            frappe.db.rollback()
+            print(json.dumps({'status':'fx_error','message':str(error)[:160]}),flush=True)
+        _next_fx_attempt=time.monotonic()+900
+    directus=API(os.environ['DIRECTUS_URL']);directus.login('/auth/login',os.environ['DIRECTUS_EMAIL'],os.environ['DIRECTUS_PASSWORD'])
+    try:
+        pending_count=sync_pending(directus)
+        if pending_count:print(json.dumps({'pending_books_sent':pending_count}),flush=True)
+    except Exception as error:
+        frappe.db.rollback()
+        print(json.dumps({'status':'pending_books_retry','message':str(error)[:160]}),flush=True)
+    medusa=API(os.environ['MEDUSA_BASE_URL']);medusa.login('/auth/user/emailpass',os.environ['MEDUSA_ADMIN_EMAIL'],os.environ['MEDUSA_ADMIN_PASSWORD'])
+    sync_orders(medusa)
+    # Publish acknowledgments only after native deliveries are durable. Otherwise
+    # a later HTTP failure rolls back ERP stock after Medusa accepted its balance.
+    frappe.db.commit()
+    locations=medusa.call('/admin/stock-locations')['stock_locations']
+    location=next(x['id'] for x in locations if x['name']=='warehouse-co')
+    codes=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},pluck='name')
+    for processed,code in enumerate(codes,1):
+        try:
+            item=frappe.get_doc('Item',code);isbn=isbn13(item.custom_commerce_isbn)
+            ensure_book(directus,isbn)
+            result=medusa.call('/admin/erpnext/snapshot','POST',snapshot(item,location))
+            if result['result']['status']=='error': raise RuntimeError('Medusa rechazó reconciliación de '+code)
+            local=local_snapshot(item,locations)
+            if local:
+                local_result=medusa.call('/admin/erpnext/local-snapshot','POST',local)
+                if local_result['result']['status']=='error': raise RuntimeError('Medusa rechazó variante local de '+code)
+        except Exception as error:
+            # Log the original failure before an expired lock can mask it on exit.
+            print(json.dumps({'status':'commerce_item_error','item_code':code,'processed':processed-1,'total':len(codes),'type':type(error).__name__,'message':str(error)[:240]}),flush=True)
+            raise
+        if processed%50==0 or processed==len(codes):
+            print(json.dumps({'status':'commerce_progress','processed':processed,'total':len(codes),'item_code':code}),flush=True)
+    frappe.db.commit()
+
+
+if __name__=='__main__':
+    os.chdir('/home/frappe/frappe-bench/sites')
+    while True:
+        try:
+            frappe.init(site='frontend');frappe.connect();frappe.set_user('Administrator')
+            with frappe.cache.lock('bookstore-commerce-worker',timeout=900,blocking_timeout=1): cycle()
+            print(json.dumps({'status':'ok','at':datetime.now().isoformat()}),flush=True)
+        except Exception as error:
+            if frappe.db: frappe.db.rollback()
+            print(json.dumps({'status':'error','type':type(error).__name__,'message':str(error)[:240]}),flush=True)
+        finally: frappe.destroy()
+        if '--once' in __import__('sys').argv: break
+        time.sleep(int(os.environ.get('COMMERCE_POLL_SECONDS','30')))

@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""PR wrapper and pre-push policy. A receipt is valid only for these exact sources."""
+import argparse, hashlib, json, os, subprocess, sys, time
+from pathlib import Path
+ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
+STATE=ROOT/'.local-quality'
+RECEIPT=STATE/'pr-receipt.json'
+REQUIRED=['unit','contracts','integration','e2e','visual','performance']
+
+
+def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
+
+
+def fingerprint(root=ROOT):
+    if not (root/'.git').exists():raise RuntimeError('Falta el checkout del monorepo')
+    staged=subprocess.check_output(['git','-C',str(root),'ls-files','--stage','-z']).split(b'\0')
+    if any(row.startswith(b'160000 ') for row in staged):
+        raise RuntimeError('El monorepo no admite submódulos: falta importar su código')
+    digest=hashlib.sha256(git(root,'rev-parse','HEAD').encode())
+    files=subprocess.check_output(['git','-C',str(root),'ls-files','-z','--cached','--others','--exclude-standard']).split(b'\0')
+    for value in sorted(set(files)):
+        if not value:continue
+        relative=os.fsdecode(value);path=root/relative
+        digest.update((relative+'\0').encode())
+        if path.is_symlink():digest.update(('link:'+os.readlink(path)).encode())
+        elif path.is_file():
+            digest.update(str(path.stat().st_mode & 0o777).encode())
+            with path.open('rb') as source:
+                for chunk in iter(lambda:source.read(1024*1024),b''):digest.update(chunk)
+        elif path.is_dir():raise RuntimeError(f'Proyecto sin importar: {relative}')
+        else:digest.update(b'<deleted>')
+    return digest.hexdigest()
+
+
+
+def classify(paths):
+    normalized=[str(p).replace('\\','/').removeprefix('./') for p in paths]
+    full=(
+        'integraciones/erpnext/','integraciones/erpnext/','integraciones/mercadopago/','projects.json','.gitmodules','test/quality/extras.py','test/quality/compose.yaml','test/quality/run.py',
+        'test/quality/pr_gate.py','test/quality/paths.json','test/quality/tests/conftest.py',
+        'test/quality/tests/integration/test_erp.py','test/quality/tests/integration/test_orchestration.py',
+        'test/quality/docker/erpnext-entrypoint.sh','.github/workflows/quality.yml','integraciones/n8n/',
+        'catalogo-onix/src/n8n-webhook-flow.mjs','catalogo-onix/scripts/provision-n8n-webhook-flow.mjs',
+        'libreria/backend/src/api/admin/erpnext/',
+        'libreria/backend/src/workflows/inventory-book/reconcile-policy.ts',
+        'libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+        'libreria/backend/medusa-config.ts',
+    )
+    catalog=(
+        'pim/','catalogo-onix/src/','catalogo-onix/schema/',
+        'catalogo-onix/scripts/bootstrap-directus.mjs','catalogo-onix/scripts/sync-akeneo',
+        'catalogo-onix/server.mjs','catalogo-onix/package',
+        'test/quality/tests/integration/test_catalog.py','test/quality/catalog.py',
+        'libreria/backend/src/workflows/inventory-book/',
+        'libreria/backend/src/subscribers/reconcile-inventory-book.ts',
+    )
+    if any(p.startswith(full) for p in normalized):return 'full'
+    if any(p.startswith(catalog) for p in normalized):return 'catalog'
+    return 'core'
+
+
+def changed_paths(base='origin/main',repo=ROOT):
+    # Unknown history is never interpreted as "nothing changed".
+    try:
+        ancestor=git(repo,'merge-base',base,'HEAD')
+        return git(repo,'diff','--name-only',ancestor,'HEAD').splitlines()
+    except subprocess.CalledProcessError:return ['test/quality/run.py']
+
+
+def clean(repo):
+    if git(repo,'status','--porcelain','--untracked-files=all'):
+        raise RuntimeError(f'Antes de crear un PR o hacer push, guarda los cambios en commits: {repo.name}')
+
+
+def valid_receipt(receipt,source_hash,required_path='core',now=None):
+    now=time.time() if now is None else now
+    covers={'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
+    return (receipt.get('source_hash')==source_hash and set(REQUIRED)<=set(receipt.get('passed',[]))
+            and required_path in covers.get(receipt.get('path'),set())
+            and 0<=now-receipt.get('finished_at',0)<=24*3600)
+
+
+def validate_or_run(path='core',force=False):
+    start_hash=fingerprint()
+    previous=json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
+    if not force and valid_receipt(previous,start_hash,path):
+        print('PR gate: pruebas vigentes para estas fuentes exactas.');return
+    RECEIPT.unlink(missing_ok=True)
+    # CI is the small, mandatory core suite; changed integration boundaries add a real path.
+    subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),'ci'],cwd=ROOT,check=True)
+    if path!='core':subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),'all','--path',path],cwd=ROOT,check=True)
+    if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
+    STATE.mkdir(exist_ok=True)
+    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'finished_at':time.time()},indent=2))
+
+
+def install_hooks():
+    repositories=[ROOT]
+    expected=str(ROOT/'.githooks')
+    for repo in repositories:
+        current=subprocess.run(['git','-C',str(repo),'config','--get','core.hooksPath'],capture_output=True,text=True).stdout.strip()
+        if not current:
+            hooks=Path(git(repo,'rev-parse','--path-format=absolute','--git-path','hooks'))
+            active=[p.name for p in hooks.glob('*') if p.is_file() and not p.name.endswith('.sample') and os.access(p,os.X_OK)]
+            if active:raise RuntimeError(f'{repo.name} tiene hooks Git propios ({active}); integrar el gate sin desactivarlos.')
+        if current and current!=expected:raise RuntimeError(f'{repo.name} tiene hooks propios ({current}); integrar el gate sin sustituirlos.')
+    for repo in repositories:
+        subprocess.run(['git','-C',str(repo),'config','--local','core.hooksPath',expected],check=True)
+    print('Hook pre-push instalado en la raíz del monorepo.')
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash'])
+    parser.add_argument('--repo',type=Path,default=ROOT)
+    parser.add_argument('--base',default='origin/main')
+    parser.add_argument('--path',choices=['core','catalog','full'])
+    parser.add_argument('--force',action='store_true')
+    args,forward=parser.parse_known_args()
+    if args.command=='install':install_hooks();return
+    if args.command=='source-hash':print(fingerprint());return
+    repo=args.repo.resolve()
+    if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
+    path=args.path or classify(changed_paths(args.base,repo))
+    if args.command=='plan':print(path);return
+    if args.command in ('create-pr','pre-push'):clean(repo)
+    validate_or_run(path,args.force)
+    if args.command=='create-pr':
+        if forward and forward[0]=='--':forward=forward[1:]
+        subprocess.run(['gh','pr','create',*forward],cwd=repo,check=True)
+
+if __name__=='__main__':
+    try:main()
+    except (RuntimeError,subprocess.CalledProcessError,ValueError) as error:
+        print(f'PR bloqueado: {error}',file=sys.stderr);raise SystemExit(1)

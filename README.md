@@ -4,7 +4,9 @@ Cadena de catálogo editorial: los libros se describen en **ONIX for Books** den
 Directus, se proyectan a **Akeneo PIM** como productos, y de ahí llegan a una tienda
 **Medusa**. **n8n** orquesta. Todo corre en Railway.
 
-Este **monorepo contiene el código de todos los proyectos**. Cada aplicación conserva su directorio; CI, Docker de pruebas, Make, hooks y documentación compartida viven en la raíz.
+Este **monorepo contiene el código de todos los proyectos**. Los componentes se agrupan en `pim/`, `catalogo-onix/`, `libreria/`, `integraciones/` y `test/`. CI, Make, hooks y documentación compartida viven en la raíz.
+
+La estructura detallada está en [docs/organizacion-proyecto.md](docs/organizacion-proyecto.md).
 
 ```bash
 git clone https://github.com/AsurasDev/libreria-onix.git
@@ -17,16 +19,16 @@ make qa-ci
 
 | Carpeta | Proyecto |
 | --- | --- |
-| [onix-directus](onix-directus/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
-| [onix-n8n](onix-n8n/) | Orquestación del webhook Directus → Akeneo |
-| [akeneo-pim](akeneo-pim/) | Aplicación Akeneo PIM y extensiones ONIX |
-| [libreria-medusa](libreria-medusa/) | Backend Medusa y tienda Next.js |
-| [medusa-payment-mercadopago](medusa-payment-mercadopago/) | Proveedor de pagos Checkout Pro |
-| [erpnext-production](erpnext-production/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
-| [erpnext-local](erpnext-local/) | Configuración local, scripts y pruebas puras de ERPNext |
-| [odoo-local](odoo-local/) | Proyecto local de evaluación Odoo |
-| [publisher-enrichment](publisher-enrichment/) | Enriquecimiento editorial y extracción de recursos |
-| [mercadopago-railway-sandbox](mercadopago-railway-sandbox/) | Aplicaciones del entorno de pruebas de pagos |
+| [onix-directus](catalogo-onix/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
+| [onix-n8n](integraciones/n8n/) | Orquestación del webhook Directus → Akeneo |
+| [akeneo-pim](pim/) | Aplicación Akeneo PIM y extensiones ONIX |
+| [libreria-medusa](libreria/) | Backend Medusa y tienda Next.js |
+| [medusa-payment-mercadopago](integraciones/mercadopago/) | Proveedor de pagos Checkout Pro |
+| [erpnext-production](integraciones/erpnext/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
+| [erpnext-local](integraciones/erpnext/) | Configuración local, scripts y pruebas puras de ERPNext |
+| [odoo-local](integraciones/odoo/) | Proyecto local de evaluación Odoo |
+| [publisher-enrichment](integraciones/enriquecimiento-editorial/) | Enriquecimiento editorial y extracción de recursos |
+| [mercadopago-railway-sandbox](integraciones/sandbox-pagos/) | Aplicaciones del entorno de pruebas de pagos |
 
 [projects.json](projects.json) conserva las revisiones de origen de los proyectos importados. [docs/monorepo.md](docs/monorepo.md) documenta la migración y los límites con los entornos existentes.
 
@@ -100,7 +102,7 @@ make clean-local
 
 La primera ejecución construye una imagen de Akeneo orientada solo a API y puede tardar
 varios minutos. Los detalles y el alcance están en
-[`integration-tests/README.md`](integration-tests/README.md).
+[`test/integracion/README.md`](test/integracion/README.md).
 
 ## Prueba de producción con Playwright
 
@@ -114,7 +116,7 @@ ISBN, por lo que no depende de datos anteriores ni borra registros ajenos.
 
 La preparación, las variables requeridas y el modo de conservar o limpiar los datos
 están documentados en
-[`integration-tests/production/README.md`](integration-tests/production/README.md).
+[`test/integracion/production/README.md`](test/integracion/production/README.md).
 La última ejecución se conserva para inspección y se limpia automáticamente justo al
 iniciar la siguiente; use `RETAIN_LAST_RUN=0` para limpieza inmediata.
 
@@ -122,4 +124,15 @@ iniciar la siguiente; use `RETAIN_LAST_RUN=0` para limpieza inmediata.
 
 La entrada actual es `make qa-up` + `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
 
-Consulta [quality/README.md](quality/README.md) para elegir dos o varias aplicaciones, actualizar referencias visuales, instalar el hook `pre-push` y crear PR mediante `make pr`. El gate conserva recibos ligados a las fuentes; GitHub requiere activar el check obligatorio para bloquear una fusión desde la web.
+Consulta [test/quality/README.md](test/quality/README.md) para elegir dos o varias aplicaciones, actualizar referencias visuales, instalar el hook `pre-push` y crear PR mediante `make pr`. El gate conserva recibos ligados a las fuentes; GitHub requiere activar el check obligatorio para bloquear una fusión desde la web.
+
+## Segundazo Libros
+
+[Segundazo Libros](segundazo/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
+
+[Filosófica y cargas por librería](filosofica/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
+
+
+## Aplicaciones de tienda
+
+Los tres frontends tienen código fuente independiente dentro del mismo repositorio: `libreria/frontends/literaria` (Literaria), `libreria/frontends/segundazo` y `libreria/frontends/filosofica`. Cada uno tiene sus propias rutas, componentes, estilos y Dockerfile. Ver [mapa y desarrollo de los frontends](libreria/FRONTENDS.md).

@@ -2,51 +2,48 @@
   "repository": "AsurasDev/libreria-onix",
   "projects": [
     {
-      "path": "onix-directus",
+      "path": "catalogo-onix",
       "remote": "https://github.com/AsurasDev/onix-directus.git",
       "revision": "c8ba3eead88ee15d8350c82f88bfdb9c86cd2836"
     },
     {
-      "path": "onix-n8n",
+      "path": "integraciones/n8n",
       "remote": "https://github.com/AsurasDev/onix-n8n.git",
       "revision": "4ca0d94d59448a1d1409943129ef3a59df01bb2f"
     },
     {
-      "path": "akeneo-pim",
+      "path": "pim",
       "remote": "https://github.com/AsurasDev/pim-community-standard.git",
       "revision": "7bcf914fc39fa615ad58c6a70fc9f28a0dbb4008"
     },
     {
-      "path": "libreria-medusa",
+      "path": "libreria",
       "remote": "https://github.com/AsurasDev/libreria-medusa.git",
       "revision": "3704be5bcf3e7d0e9cacbbe0a7661aa0b6dbe4f8"
     },
     {
-      "path": "medusa-payment-mercadopago",
+      "path": "integraciones/mercadopago",
       "remote": "https://github.com/AsurasDev/medusa-payment-mercadopago.git",
       "revision": "7c6a843c356440a15aca8ad4ae18aabf54a5142d"
     },
     {
-      "path": "erpnext-production"
+      "path": "integraciones/erpnext"
     },
     {
-      "path": "erpnext-local"
+      "path": "integraciones/odoo"
     },
     {
-      "path": "odoo-local"
+      "path": "integraciones/enriquecimiento-editorial"
     },
     {
-      "path": "publisher-enrichment"
-    },
-    {
-      "path": "mercadopago-railway-sandbox"
+      "path": "integraciones/sandbox-pagos"
     }
   ],
   "shared": [
     ".github",
     ".githooks",
-    "quality",
-    "integration-tests",
+    "test/quality",
+    "test/integracion",
     "docs",
     "Makefile"
   ]

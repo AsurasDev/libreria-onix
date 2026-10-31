@@ -1,0 +1,41 @@
+{
+  "name": "libreria",
+  "private": false,
+  "packageManager": "npm@11.11.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "start": "turbo start",
+    "lint": "turbo lint",
+    "test": "turbo test",
+    "backend:seed": "turbo seed --filter=@dtc/backend",
+    "backend:dev": "turbo dev --filter=@dtc/backend",
+    "storefront:dev": "turbo dev --filter=@dtc/storefront",
+    "segundazo:dev": "turbo dev --filter=@dtc/storefront-segundazo",
+    "filosofica:dev": "turbo dev --filter=@dtc/storefront-filosofica",
+    "literaria:dev": "turbo dev --filter=@dtc/storefront"
+  },
+  "pnpm": {
+    "overrides": {
+      "@types/react": "19.0.5",
+      "@types/react-dom": "19.0.5"
+    }
+  },
+  "devDependencies": {
+    "turbo": "^2.0.14",
+    "prettier": "^3.2.5"
+  },
+  "workspaces": [
+    "backend",
+    "frontends/literaria",
+    "frontends/segundazo",
+    "frontends/filosofica",
+    "test/e2e"
+  ],
+  "overrides": {
+    "ajv": "^8.0.0"
+  }
+}

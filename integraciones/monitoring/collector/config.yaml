@@ -1,0 +1,33 @@
+extensions:
+  health_check:
+    endpoint: '[::]:13133'
+  bearertokenauth:
+    token: ${env:TELEMETRY_TOKEN}
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: '[::]:4318'
+        auth:
+          authenticator: bearertokenauth
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 192
+    spike_limit_mib: 48
+  batch:
+    timeout: 5s
+exporters:
+  prometheus:
+    endpoint: '[::]:9464'
+    send_timestamps: true
+    resource_to_telemetry_conversion:
+      enabled: true
+    metric_expiration: 5m
+service:
+  extensions: [health_check, bearertokenauth]
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]

@@ -1,0 +1,154 @@
+import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { verifyAkeneoWebhookSignature } from "./verify-signature"
+import {
+  AkeneoCategoryResource,
+  AkeneoEventOutcome,
+  AkeneoProductResource,
+  AkeneoWebhookEvent,
+  AkeneoWebhookPayload,
+} from "../../../../workflows/akeneo-sync/types"
+import { unpublishProduct } from "../../../../workflows/akeneo-sync/sync-product"
+import { syncCategory, unpublishCategory } from "../../../../workflows/akeneo-sync/sync-category"
+import { DependencyTimeoutError } from "../../../../workflows/akeneo-sync/retry-until-dependency"
+import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-book"
+
+async function reconcileExistingInventoryBook(
+  container: MedusaRequest["scope"],
+  resource: AkeneoProductResource
+): Promise<void> {
+  const inventory = container.resolve(Modules.INVENTORY) as any
+  const take = 500
+  for (let skip = 0; ; skip += take) {
+    const items = await inventory.listInventoryItems({}, { take, skip })
+    for (const item of items) {
+      if (item.sku !== resource.identifier && item.metadata?.isbn !== resource.identifier) continue
+      await reconcileInventoryBookWorkflow(container).run({ input: { inventoryItemId: item.id } })
+    }
+    if (items.length < take) break
+  }
+}
+
+// Receptor de webhooks de Akeneo Connect (contracts/akeneo-webhook.md).
+// Cada evento del lote se procesa y confirma de forma independiente (FR-012): un fallo en
+// un evento no revierte ni bloquea la aplicación de los demás eventos del mismo lote.
+
+// Akeneo llama esta ruta sin JWT de admin: la autenticación es la firma HMAC del
+// payload (verify-signature.ts, contracts/akeneo-webhook.md § Autenticación). Sin esta
+// exención, el middleware admin de Medusa responde 401 antes de verificar la firma.
+export const AUTHENTICATE = false
+
+async function applyEvent(
+  container: MedusaRequest["scope"],
+  event: AkeneoWebhookEvent
+): Promise<AkeneoEventOutcome> {
+  try {
+    switch (event.event_type) {
+      case "product.created":
+      case "product.updated":
+        await reconcileExistingInventoryBook(
+          container,
+          event.data.resource as unknown as AkeneoProductResource
+        )
+        return { event_id: event.event_id, status: "applied" }
+
+      case "product.removed":
+        await unpublishProduct(
+          container,
+          (event.data.resource as unknown as AkeneoProductResource).identifier
+        )
+        return { event_id: event.event_id, status: "applied" }
+
+      case "category.created":
+      case "category.updated":
+        await syncCategory(container, event.data.resource as unknown as AkeneoCategoryResource)
+        return { event_id: event.event_id, status: "applied" }
+
+      case "category.removed":
+        await unpublishCategory(
+          container,
+          (event.data.resource as unknown as AkeneoCategoryResource).code
+        )
+        return { event_id: event.event_id, status: "applied" }
+
+      case "reference_entity_record.created":
+      case "reference_entity_record.updated":
+      case "reference_entity_record.removed":
+        // Autores y editoriales son autoridad exclusiva de Directus.
+        return { event_id: event.event_id, status: "applied" }
+
+      default:
+        return {
+          event_id: event.event_id,
+          status: "failed",
+          reason: `Unsupported event_type: ${event.event_type}`,
+        }
+    }
+  } catch (error) {
+    if (error instanceof DependencyTimeoutError) {
+      return { event_id: event.event_id, status: "retrying" }
+    }
+    return {
+      event_id: event.event_id,
+      status: "failed",
+      reason: error instanceof Error ? error.message : "Unknown error",
+    }
+  }
+}
+
+export async function POST(req: MedusaRequest, res: MedusaResponse) {
+  const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
+
+  const rawBody = JSON.stringify(req.body)
+  const signature = req.headers["x-akeneo-webhook-signature"] as string | undefined
+
+  if (!verifyAkeneoWebhookSignature(rawBody, signature)) {
+    logger.warn("[akeneo-sync] Rejected webhook with invalid signature.")
+    res.status(401).json({ message: "Invalid signature" })
+    return
+  }
+
+  const payload = req.body as AkeneoWebhookPayload
+  if (!payload?.events || !Array.isArray(payload.events) || payload.events.length === 0) {
+    res.status(422).json({ message: "Missing or empty 'events' array" })
+    return
+  }
+
+  // FR-012: cada evento se procesa de forma independiente, sin rollback conjunto del lote.
+  // Se conserva el orden del lote. Los productos se reconcilian únicamente si
+  // ya existe su SKU en inventario; autores y editoriales se leen de Directus.
+  const outcomes: AkeneoEventOutcome[] = []
+  for (const event of payload.events) {
+    outcomes.push(await applyEvent(req.scope, event))
+  }
+
+  const hasFailed = outcomes.some((o) => o.status === "failed")
+  const hasRetrying = outcomes.some((o) => o.status === "retrying")
+  const allApplied = outcomes.every((o) => o.status === "applied")
+
+  for (const outcome of outcomes) {
+    if (outcome.status === "failed") {
+      logger.error(
+        `[akeneo-sync] Event ${outcome.event_id} failed: ${outcome.reason}`
+      )
+    }
+  }
+
+  if (allApplied) {
+    res.status(200).json({ outcomes })
+    return
+  }
+
+  if (hasFailed && !hasRetrying) {
+    res.status(422).json({ outcomes })
+    return
+  }
+
+  if (hasFailed || hasRetrying) {
+    // Resultado mixto dentro del lote (FR-012) o reintentos pendientes (FR-011).
+    res.status(207).json({ outcomes })
+    return
+  }
+
+  res.status(202).json({ outcomes })
+}

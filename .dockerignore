@@ -23,4 +23,7 @@
 
 **/*.tsbuildinfo
 .production-integration
-libreria-medusa/qa
+libreria/qa
+
+archive
+.pnpm-store

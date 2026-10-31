@@ -1,0 +1,89 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+
+const allowedName = process.env.N8N_ALLOWED_WORKFLOW_NAME;
+if (!allowedName) {
+  throw new Error('N8N_SAFE_START requiere N8N_ALLOWED_WORKFLOW_NAME.');
+}
+
+const exportedPath = '/tmp/libreria-onix-safe-start-workflows.json';
+const desiredPath = process.env.N8N_ALLOWED_WORKFLOW_PATH
+  ?? '/opt/libreria-onix/01-onix-a-akeneo.json';
+const importPath = '/tmp/libreria-onix-safe-start-import.json';
+const run = (args) => {
+  const result = spawnSync('n8n', args, { encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error(`n8n ${args.join(' ')}: ${result.stderr || result.stdout}`);
+  }
+  return result.stdout;
+};
+
+run(['export:workflow', '--all', `--output=${exportedPath}`]);
+const workflows = JSON.parse(readFileSync(exportedPath, 'utf8'));
+const segundazoEnabled = process.env.SEGUNDAZO_WORKFLOW_ENABLED === 'true';
+const segundazoName = '03 · Segundazo · inventario ERPNext a Medusa';
+const retired = workflows.filter((workflow) => workflow.name !== allowedName
+  && !(segundazoEnabled && workflow.name === segundazoName));
+const matches = workflows.filter((workflow) => workflow.name === allowedName);
+
+for (const workflow of retired) {
+  run(['update:workflow', `--id=${workflow.id}`, '--active=false']);
+}
+for (const duplicate of matches.slice(1)) {
+  run(['update:workflow', `--id=${duplicate.id}`, '--active=false']);
+}
+
+const desired = JSON.parse(readFileSync(desiredPath, 'utf8'));
+if (desired.name !== allowedName) {
+  throw new Error(`El workflow versionado no coincide con ${allowedName}.`);
+}
+const targetId = matches[0]?.id || 'LibreriaOnixDirectusAkeneo';
+desired.id = targetId;
+desired.active = true;
+delete desired.versionId;
+delete desired.activeVersionId;
+delete desired.versionCounter;
+writeFileSync(importPath, JSON.stringify(desired));
+// En modo regular n8n 2.x no admite --activeState=fromJson. Se importa el
+// contenido y se activa de forma explícita con el comando estable siguiente.
+run(['import:workflow', `--input=${importPath}`]);
+run(['update:workflow', `--id=${targetId}`, '--active=true']);
+run(['export:workflow', `--id=${targetId}`, `--output=${exportedPath}`]);
+const verified = JSON.parse(readFileSync(exportedPath, 'utf8'))[0];
+if (!verified || verified.name !== allowedName || verified.nodes.length !== desired.nodes.length) {
+  throw new Error('La verificación del workflow importado no coincide con el artefacto versionado.');
+}
+
+if (segundazoEnabled) {
+  for (const key of ['SEGUNDAZO_WEBHOOK_TOKEN', 'SEGUNDAZO_MEDUSA_API_KEY', 'MEDUSA_BASE_URL']) {
+    if (!process.env[key]) throw new Error(`Segundazo requiere ${key}.`);
+  }
+  const credentialPath = '/tmp/segundazo-credentials.json';
+  writeFileSync(credentialPath, JSON.stringify([
+    { id: 'SegundazoErpHeader', name: 'ERPNext Segundazo webhook', type: 'httpHeaderAuth',
+      data: { name: 'Authorization', value: `Bearer ${process.env.SEGUNDAZO_WEBHOOK_TOKEN}` } },
+    { id: 'SegundazoMedusaHeader', name: 'Medusa Admin Segundazo', type: 'httpHeaderAuth',
+      data: { name: 'Authorization', value: `Basic ${Buffer.from(`${process.env.SEGUNDAZO_MEDUSA_API_KEY}:`).toString('base64')}` } },
+  ]), { mode: 0o600 });
+  try { run(['import:credentials', `--input=${credentialPath}`]); }
+  finally { unlinkSync(credentialPath); }
+  const secondhand = JSON.parse(readFileSync('/opt/libreria-onix/03-segundazo-inventory.json', 'utf8'));
+  const existing = workflows.filter(w => w.name === segundazoName);
+  for (const duplicate of existing.slice(1)) run(['update:workflow', `--id=${duplicate.id}`, '--active=false']);
+  secondhand.id = existing[0]?.id || 'LibreriaSegundazoInventory';
+  secondhand.nodes.find(n => n.id === 'segundazo-in').credentials.httpHeaderAuth.id = 'SegundazoErpHeader';
+  secondhand.nodes.find(n => n.id === 'segundazo-out').credentials.httpHeaderAuth.id = 'SegundazoMedusaHeader';
+  const secondhandPath = '/tmp/segundazo-workflow.json';
+  writeFileSync(secondhandPath, JSON.stringify(secondhand));
+  run(['import:workflow', `--input=${secondhandPath}`]);
+  run(['update:workflow', `--id=${secondhand.id}`, '--active=true']);
+}
+
+process.stdout.write(JSON.stringify({
+  safeStart: true,
+  allowedWorkflow: allowedName,
+  workflowId: targetId,
+  nodes: verified.nodes.length,
+  retiredDisabled: retired.length,
+  duplicatesDisabled: Math.max(0, matches.length - 1)
+}) + '\n');

@@ -1,0 +1,35 @@
+# Carga de inventario local
+
+**Estado: implementación en desarrollo, sin desplegar. No usar todavía para cargar existencias reales.** En la última comprobación del 26 de octubre no estaba disponible el socket Docker. La recuperación del entorno queda a cargo del usuario. Las pruebas integrales siguen pendientes; el recorrido completo recomienda 25 GB de disco y 12 GB de memoria. Esta guía describe el flujo preparado; se verificará contra ERP y tienda antes de habilitarlo.
+
+## Archivo
+
+Descarga [inventario-local.csv](plantillas/inventario-local.csv). Está vacío a propósito: no incluye cantidades ni precios ficticios.
+
+Las columnas, en ese orden, son `isbn,cantidad,precio_cop`. Guarda CSV UTF-8, separado por comas. El ISBN debe ser de 13 dígitos y tener dígito de control válido. Cantidad es un entero no negativo. Precio COP es positivo, sin separadores de miles, con punto decimal opcional y hasta dos decimales. No se convierte desde euros. No repitas un ISBN en el mismo archivo: ambas filas se marcarán como error.
+
+Cada cantidad representa el **saldo absoluto** de ese libro en la bodega seleccionada, no una entrada adicional. Repetir la misma carga aplicada devuelve su conciliación original. Para cambiar una cantidad, crea otra carga y vuelve a revisar. Si un libro no aparece en el archivo, su stock se conserva. Para agotar un libro, inclúyelo con cantidad cero y precio COP válido. Esta política es distinta del catálogo completo de Celesa.
+
+## Flujo previsto en ERPNext
+
+Después de desplegar y validar, abre `/desk/local-inventory-import` en el ERP de la librería y crea una carga. Elige empresa y bodega local, guarda y adjunta el CSV a esa misma carga. Usa **Revisar archivo** y comprueba cantidades actuales, cantidades nuevas, precios y errores por fila. No se aplicará ninguna fila mientras existan errores. Si cambian el archivo, la bodega o las existencias revisadas, será necesario revisar de nuevo.
+
+Al elegir **Aplicar inventario**, ERPNext creará una conciliación de stock nativa y conservará su enlace. Una carga aplicada es inmutable. Los libros deben existir previamente en el catálogo: este archivo no crea títulos, autores ni otros metadatos. La cuenta necesita permisos de inventario/compras y permisos sobre los documentos utilizados.
+
+Si falta el costo de valoración de un saldo positivo, registra el costo real en ERP antes de cargar. El precio de venta no se usa como costo. Si hay reservas activas, resuélvelas antes de conciliar; no reduzcas saldos comprometidos. Un libro ya vinculado a una bodega local requiere traslado explícito para cambiarla, no una carga que deje existencias en dos lugares sin revisión.
+
+## Disponibilidad y entrega
+
+Local y Celesa serán variantes del mismo libro, con precios y existencias independientes. Local se preseleccionará cuando tenga stock. La elección conservará su variante y precio al añadir a bolsa; agotar local no autoriza pedidos bajo demanda ni cambia silenciosamente a Celesa.
+
+Antes de conocer ciudad, la ficha informa ambos plazos locales. Bogotá: aproximadamente **1 día hábil**; otras ciudades de Colombia: aproximadamente **5 días hábiles**. Celesa: **15 días hábiles**. Bolsa y checkout usan la ciudad de la dirección de entrega y la variante de cada línea; un pedido puede contener ambos orígenes.
+
+## Configuración operativa pendiente de validar
+
+La bodega ERP local debe corresponder a una única ubicación Medusa marcada `supply_type=local` y `erpnext_warehouse` igual al nombre real. No reutilices el inventario de Celesa. Configura un calendario de feriados y días hábiles en la empresa ERP. Las entregas Celesa deben usar una bodega distinta de la local; el adaptador dispone de `ERP_CELESA_WAREHOUSE`. Esta configuración no crea recepciones del proveedor ni existencias automáticamente.
+
+El flujo preparado separa precio local de la tasa diaria y de los costos de importación. Los snapshots son saldos absolutos. No habilitar hasta probar concurrencia de reservas, reposición/agotamiento, rollback, repetición sin duplicados, precio elegido y propagación completa. Ninguna prueba debe inventar stock en producción ni realizar compras reales.
+
+## Validaciones actuales y límites
+
+Pasaron pruebas unitarias de parser/transiciones ERP, política de variantes, disponibilidad y plazos, además de comprobaciones TypeScript. Siguen pendientes pruebas reales de ERPNext → Medusa → tienda, carreras con reservas, capturas/revisión visual, despliegue y verificación. Esas comprobaciones pendientes no están sustituidas por mocks ni por las pruebas unitarias.

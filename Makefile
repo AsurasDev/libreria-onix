@@ -9,7 +9,7 @@ help: ## Muestra esta ayuda
 	@rg --no-filename '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
 clone: ## Comprueba que los proyectos están incluidos en el checkout
-	python3 quality/check_projects.py
+	python3 test/quality/check_projects.py
 
 test: ## Pruebas del modelo ONIX
 	cd $(ONIX) && npm ci --silent && npm test
@@ -32,46 +32,46 @@ status: ## Estado de los tres proyectos de Railway
 	done
 
 test-local: ## Prueba local Directus → n8n → Akeneo → frontera Medusa
-	./integration-tests/run-local.sh
+	./test/integracion/run-local.sh
 
 clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba local
-	./integration-tests/cleanup-local.sh
+	./test/integracion/cleanup-local.sh
 
 test-production: ## E2E Playwright de cinco libros contra Railway production
-	./integration-tests/production/run-production.sh
+	./test/integracion/production/run-production.sh
 
 clean-production: ## Elimina los libros del manifiesto de la prueba de producción
-	./integration-tests/production/cleanup-production.sh
+	./test/integracion/production/cleanup-production.sh
 
 .PHONY: help clone test verify sync status test-local clean-local test-production clean-production
 
 # Requieren variables del entorno local de pruebas, nunca las de producción.
 test-contracts: ## Contratos reales de las APIs de la librería
-	node integration-tests/pool/run.mjs contracts
+	node test/integracion/pool/run.mjs contracts
 
 test-integration-paths: ## Recorrido de catálogo entre Directus, Akeneo y Medusa
-	node integration-tests/pool/run.mjs paths
+	node test/integracion/pool/run.mjs paths
 
 test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa
-	node integration-tests/pool/run.mjs erp
+	node test/integracion/pool/run.mjs erp
 
 .PHONY: test-contracts test-integration-paths test-erp-path
 
 test-pricing: ## PVP más importación y cruce TRM × USD por EUR
-	python3 -m unittest discover -s erpnext-local/scripts -p 'test_*py'
+	python3 -m unittest discover -s integraciones/erpnext/scripts -p 'test_*py'
 
 .PHONY: test-pricing
 
 test-pool-local: ## Contratos y recorridos reales contra los contenedores locales existentes
-	python3 integration-tests/pool/run-local-pool.py all
+	python3 test/integracion/pool/run-local-pool.py all
 
 test-fx-live: ## Contrato de consulta real a SFC y BCE (solo lectura)
-	python3 erpnext-local/scripts/verify_fx_live.py
+	python3 integraciones/erpnext/scripts/verify_fx_live.py
 
 .PHONY: test-pool-local test-fx-live
 
 test-erp-production: ## Contratos reales con cinco libros ficticios y retirada final de publicación
-	node --env-file=integration-tests/production/.env integration-tests/production/scripts/run-erp-contracts.mjs
+	node --env-file=test/integracion/production/.env test/integracion/production/scripts/run-erp-contracts.mjs
 
 .PHONY: test-erp-production
 
@@ -81,50 +81,50 @@ QA_SUITE ?= all
 PR_ARGS ?= --draft --fill
 
 qa-up: ## Levanta y prepara el recorrido QA_PATH (core por defecto)
-	python3 quality/run.py up --path $(QA_PATH)
+	python3 test/quality/run.py up --path $(QA_PATH)
 
 qa-test: ## Ejecuta QA_SUITE en el entorno preparado, sin reconstruir
-	python3 quality/run.py test --suite $(QA_SUITE) --path $(QA_PATH)
+	python3 test/quality/run.py test --suite $(QA_SUITE) --path $(QA_PATH)
 
 qa: ## Prepara Docker y ejecuta todas las suites del recorrido elegido
-	python3 quality/run.py all --path $(QA_PATH)
+	python3 test/quality/run.py all --path $(QA_PATH)
 
 qa-all: qa ## Alias de qa; QA_PATH=full incluye todas las aplicaciones
 
 qa-full: ## Recorre todas las aplicaciones y ejecuta todas las suites
-	python3 quality/run.py all --path full
+	python3 test/quality/run.py all --path full
 
 qa-ci: ## Conjunto rápido obligatorio: contratos, integración, E2E, visual y rendimiento
-	python3 quality/run.py ci
+	python3 test/quality/run.py ci
 
 qa-contracts: ## Contratos Python contra los servicios locales preparados
-	python3 quality/run.py test --suite contracts --path $(QA_PATH)
+	python3 test/quality/run.py test --suite contracts --path $(QA_PATH)
 
 qa-integration: ## Integración real del recorrido elegido con QA_PATH
-	python3 quality/run.py test --suite integration --path $(QA_PATH)
+	python3 test/quality/run.py test --suite integration --path $(QA_PATH)
 
 qa-e2e: ## E2E de la tienda con Playwright Python y Chromium
-	python3 quality/run.py test --suite e2e
+	python3 test/quality/run.py test --suite e2e
 
 qa-visual: ## Compara la tienda con las capturas aprobadas
-	python3 quality/run.py test --suite visual
+	python3 test/quality/run.py test --suite visual
 
 qa-performance: ## Valida presupuestos HTTP, carga y uso del navegador
-	python3 quality/run.py test --suite performance
+	python3 test/quality/run.py test --suite performance
 
 qa-baselines: ## Genera referencias visuales para revisión explícita, nunca en CI
-	python3 quality/run.py baseline
+	python3 test/quality/run.py baseline
 
 qa-down: ## Elimina solo los contenedores y volúmenes literaria-quality
-	python3 quality/run.py down
+	python3 test/quality/run.py down
 
 qa-hooks: ## Instala el gate pre-push en el repositorio y sus submódulos
-	python3 quality/pr_gate.py install
+	python3 test/quality/pr_gate.py install
 
 qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
-	python3 quality/pr_gate.py check
+	python3 test/quality/pr_gate.py check
 
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
-	python3 quality/pr_gate.py create-pr -- $(PR_ARGS)
+	python3 test/quality/pr_gate.py create-pr -- $(PR_ARGS)
 
 .PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr

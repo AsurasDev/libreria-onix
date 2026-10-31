@@ -1,0 +1,41 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    project: literaria
+    environment: production
+rule_files: [/etc/prometheus/alerts.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager.railway.internal:9093']
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+  - job_name: store-telemetry
+    static_configs:
+      - targets: ['collector.railway.internal:9464']
+  - job_name: store-synthetic
+    static_configs:
+      - targets: ['synthetic.railway.internal:9100']
+  - job_name: blackbox
+    metrics_path: /probe
+    scrape_interval: 60s
+    scrape_timeout: 20s
+    params:
+      module: [http_store]
+    static_configs:
+      - targets: ['https://literaria.com.co/']
+        labels: {check: home}
+      - targets: ['https://literaria.com.co/coleccion/todos']
+        labels: {check: catalog}
+      - targets: ['https://backend-production-c60ba.up.railway.app/health']
+        labels: {check: medusa}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox.railway.internal:9115

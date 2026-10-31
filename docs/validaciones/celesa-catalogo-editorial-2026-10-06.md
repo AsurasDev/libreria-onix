@@ -24,7 +24,7 @@ Limpieza inicial comprobada: cero libros en ERPNext, Directus, Akeneo y Medusa. 
 - CELESA-IMP-00007, archivo recortado de dos filas: dos ofertas disponibles y 1.295 no disponibles. Koljós conservó sus metadatos, quedó draft/awaiting_availability y allow_backorder=false; API pública y catálogo mostraron únicamente los dos ISBN incluidos. Su página individual mostró «Libro no encontrado».
 - CELESA-IMP-00008: restauración completada, 1.297 ofertas disponibles y cero Items duplicados. Koljós volvió a publicarse; API pública y navegador confirmaron de nuevo los tres libros. Se reanudó el proceso automático de comercio y el extractor de Anagrama quedó habilitado.
 
-Evidencias privadas operativas: `.production-integration/editorial-e2e/`, con resultados de importación y aserciones. No contiene respaldos para restauración. Capturas del catálogo completo y recortado en `erpnext-local/editorial-frontend-*.png` del workspace.
+Evidencias privadas operativas: `.production-integration/editorial-e2e/`, con resultados de importación y aserciones. No contiene respaldos para restauración. Capturas del catálogo completo y recortado en `integraciones/erpnext/editorial-frontend-*.png` del workspace.
 
 Directus recibió 1.297 pendientes para 1.297 ISBN únicos. Corte de avance 2026-10-06 18:40 Colombia: seis extracciones completadas, una con error y 1.290 pendientes; la cola sigue activa.
 

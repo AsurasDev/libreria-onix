@@ -1,0 +1,66 @@
+groups:
+  - name: store-sre
+    rules:
+      - alert: StoreUnavailable
+        expr: probe_success{job="blackbox"} == 0
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: 'La comprobación {{ $labels.check }} de la tienda está fallando'
+          description: 'Revisar probe_http_status_code, DNS y el despliegue. Confirmar acceso desde otra red.'
+      - alert: StoreHighErrorRate
+        expr: |
+          (sum by(service) (rate(store_http_requests_total{traffic="real",status=~"5.."}[5m]))
+          / sum by(service) (rate(store_http_requests_total{traffic="real"}[5m]))) > 0.05
+          and on(service) sum by(service) (increase(store_http_requests_total{traffic="real"}[5m])) >= 20
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Más del 5% de errores 5xx en {{ $labels.service }}'
+          description: 'Revisar rutas afectadas, último despliegue y dependencias antes de reintentar operaciones comerciales.'
+      - alert: StoreHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by(le,service) (rate(store_http_duration_seconds_bucket{traffic="real"}[5m]))) > 2
+          and on(service) sum by(service) (increase(store_http_requests_total{traffic="real"}[5m])) >= 20
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Latencia p95 mayor de 2 segundos en {{ $labels.service }}'
+          description: 'Comparar por ruta, solicitudes activas y tiempo de dependencia Medusa.'
+      - alert: StoreTelemetryMissing
+        expr: absent(store_process_uptime_seconds{service="storefront"}) or absent(store_process_uptime_seconds{service="medusa"})
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Falta telemetría de la tienda o Medusa'
+          description: 'Verificar agente, credencial OTLP y collector; la ausencia de datos no significa disponibilidad.'
+      - alert: StoreCertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox"} - time()) < 14 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: 'Certificado próximo a caducar: {{ $labels.check }}'
+      - alert: StoreMonitoringTargetDown
+        expr: up{job=~"store-telemetry|blackbox|store-synthetic"} == 0
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Un componente del monitoreo dejó de responder'
+      - alert: StorePurchaseJourneyFailed
+        expr: store_synthetic_success == 0
+        for: 7m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Falló el recorrido de búsqueda, ficha y bolsa'
+          description: 'Revisar store_synthetic_failed_step y la captura privada del servicio synthetic. No se ejecutan pagos.'
+      - alert: StoreSyntheticStale
+        expr: absent(store_synthetic_last_run_timestamp_seconds) or (time() - store_synthetic_last_run_timestamp_seconds > 4500)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'El navegador de monitoreo dejó de ejecutar recorridos'
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none}
+        annotations:
+          summary: 'Señal permanente para verificar el canal externo de vigilancia'

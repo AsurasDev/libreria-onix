@@ -6,15 +6,15 @@
 
 - `.github/workflows/quality.yml`: único CI, un checkout, token automático de GitHub Actions.
 - `Makefile`, `.githooks/`, `AGENTS.md`: comandos y política compartida de cambios y PR.
-- `quality/`: Docker aislado, contratos Python, integración entre aplicaciones, Playwright Python, referencias visuales y presupuestos.
-- `integration-tests/`: recorridos auxiliares y herramientas de integración.
+- `test/quality/`: Docker aislado, contratos Python, integración entre aplicaciones, Playwright Python, referencias visuales y presupuestos.
+- `test/integracion/`: recorridos auxiliares y herramientas de integración.
 - `docs/` y `projects.json`: documentación y procedencia de cada proyecto importado.
 
-Los antiguos wrappers de CI de cada componente fueron retirados de este árbol. El gate calcula una huella de HEAD y de los archivos del único repositorio; rechaza gitlinks y exige reconstruir/validar cuando las fuentes cambian. `make clone` verifica que todos los proyectos estén presentes, sin descargar nada. Las pruebas ERP usan directamente `erpnext-production/`, evitando mantener una segunda copia de la aplicación en QA.
+Los antiguos wrappers de CI de cada componente fueron retirados de este árbol. El gate calcula una huella de HEAD y de los archivos del único repositorio; rechaza gitlinks y exige reconstruir/validar cuando las fuentes cambian. `make clone` verifica que todos los proyectos estén presentes, sin descargar nada. Las pruebas ERP usan directamente `integraciones/erpnext/`, evitando mantener una segunda copia de la aplicación en QA.
 
 ## Historial y recuperación
 
-El historial del repositorio principal se conserva. `projects.json` registra la URL y revisión exactas de los proyectos importados; sus repositorios históricos siguen disponibles. En esta estación de trabajo los metadatos Git anteriores se conservaron bajo `.local-quality/monorepo-migration/` y `.git/modules/`, fuera del código publicado. La migración incorpora sus fuentes normales, sin reescribir ramas remotas históricas. Se excluyen dependencias generadas que estaban versionadas antiguamente (`node_modules`) y sesiones históricas de auditoría (`libreria-medusa/qa/`); sus archivos locales se conservan.
+El historial del repositorio principal se conserva. `projects.json` registra la URL y revisión exactas de los proyectos importados; sus repositorios históricos siguen disponibles. En esta estación de trabajo los metadatos Git anteriores se conservaron bajo `.local-quality/monorepo-migration/` y `.git/modules/`, fuera del código publicado. La migración incorpora sus fuentes normales, sin reescribir ramas remotas históricas. Se excluyen dependencias generadas que estaban versionadas antiguamente (`node_modules`) y sesiones históricas de auditoría (`libreria/qa/`); sus archivos locales se conservan.
 
 ## Entornos y publicación
 
