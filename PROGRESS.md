@@ -13,20 +13,20 @@ Cerrar el **inventario local** (carga CSV en ERPNext → variantes local/Celesa 
 - **Dónde quedó:** rama `codex/quality-gate`, **sin commit**. Archivos nuevos principales:
   - `erpnext-{local,production}/bookstore_imports/bookstore_imports/local_inventory*.py`, `local_stock_ledger.py`, `local_inventory_form.js`
   - `erpnext-{local,production}/scripts/local_order_policy.py`
-  - `libreria/backend/src/api/admin/erpnext/local-snapshot/`
+  - `apps/libreria/backend/src/api/admin/erpnext/local-snapshot/`
   - Docs: [docs/inventario-local.md](docs/inventario-local.md), [casos de integración](docs/validaciones/inventario-local-casos-integracion.md)
 - **Estado de pruebas:** unitarias y TypeScript documentadas como aprobadas (no re-ejecutadas en esta sesión). Integración real: **sin ejecutar**.
 - **Hecho cuando:** el caso *snapshot atrasado* esté resuelto en código; los 24 casos de `inventario-local-casos-integracion.md` pasen contra servicios reales (`make qa QA_PATH=erp-medusa` o `full`); revisión visual aprobada; cambios en commit.
 
 ### 2. Tiendas independientes (Literaria, Filosófica, Segundazo)
-- **Qué es:** tres storefronts separados (`libreria/frontends/literaria*`), mismo backend con canal y clave propios; auth propia, Mercado Pago return, wishlist-demand, acceso de usados.
-- **Dónde quedó:** código local sin commit (`filosofica/`, `segundazo/`, `libreria/FRONTENDS.md`, `api/store/bookstore-auth/`, `api/hooks/…`). El despliegue del 21-oct fue rechazado por la incidencia de Railway (`Deploys have been paused temporarily`).
-- **Hecho cuando:** los tres servicios Railway están en `SUCCESS` con la fuente separada y cada URL muestra su marca. Comando en [FRONTENDS.md](libreria/FRONTENDS.md#L32).
+- **Qué es:** tres storefronts separados (`apps/libreria/frontends/literaria*`), mismo backend con canal y clave propios; auth propia, Mercado Pago return, wishlist-demand, acceso de usados.
+- **Dónde quedó:** código local sin commit (`filosofica/`, `segundazo/`, `apps/libreria/FRONTENDS.md`, `api/store/bookstore-auth/`, `api/hooks/…`). El despliegue del 21-oct fue rechazado por la incidencia de Railway (`Deploys have been paused temporarily`).
+- **Hecho cuando:** los tres servicios Railway están en `SUCCESS` con la fuente separada y cada URL muestra su marca. Comando en [FRONTENDS.md](apps/libreria/FRONTENDS.md#L32).
 - 31-oct: no se ha publicado nada después del 21-oct. Los servicios `filosofica` y `segundazo-libros` existen en Railway, pero aún no tienen despliegues (ver *Bloqueado*).
 
 ### 3. Enriquecimiento editorial / Celesa
 - **Qué es:** extractores (Anagrama, Asteroide, Periférica, Acantilado, Impedimenta, Seix Barral), carga secuencial y selector editorial.
-- **Dónde quedó:** informes en `docs/validaciones/celesa-*-2026-10-1x.md` sin commit; `integraciones/erpnext/scripts/load_celesa_catalog.py` nuevo. Corte del 22-oct: 1.605 publicados, 367 incidencias.
+- **Dónde quedó:** informes en `docs/validaciones/celesa-*-2026-10-1x.md` sin commit; `apps/inventario/scripts/load_celesa_catalog.py` nuevo. Corte del 22-oct: 1.605 publicados, 367 incidencias.
 - **Hecho cuando:** (?) no hay un criterio documentado. ¿Incidencias en cero? ¿Ajustes locales desplegados?
 
 ### 5. Guardados (♡) + «Me interesa que lo traigan»
@@ -108,7 +108,7 @@ Prioridad de mayor a menor:
    ```sh
    docker info >/dev/null && echo OK; df -h /
    ```
-2. Implementa la protección contra el snapshot atrasado en `libreria/backend/src/api/admin/erpnext/local-snapshot/` y en `local_stock_ledger.py`, y ejecuta:
+2. Implementa la protección contra el snapshot atrasado en `apps/libreria/backend/src/api/admin/erpnext/local-snapshot/` y en `local_stock_ledger.py`, y ejecuta:
    ```sh
    make qa QA_PATH=erp-medusa
    ```
@@ -152,7 +152,7 @@ Monorepo trasladado a BooksStores conservando historial y cambios. Documentació
 **Seguimiento 2026-10-31 10:38 Colombia:** Se confirmó el traslado a la raíz BooksStores y se actualizó el seguimiento automático para usarla y leer este archivo primero. La ejecución full PID 30849 ya no aparece. Directus, Medusa, ERPNext, Akeneo, n8n y bases responden healthy en Compose, pero no existe ready.json y los reportes de integración siguen siendo de una sola prueba ERP; no afirmar full aprobado. Siguiente: revisar resultado/causa de fin de la preparación full antes de reconstruir, completarla si hace falta y añadir/ejecutar los casos específicos del inventario local. No repetir importaciones editoriales ni sobrescribir evidencia histórica.
 
 ## Reorganización por componentes — 31 oct 2026
-Fuentes agrupadas en pim, catalogo-onix, libreria, integraciones y test. ERPNext unificado sin duplicar código por entorno. Workspaces, rutas de CI, Docker y Make actualizados. Validación de estructura y sintaxis en curso; integración Docker pendiente.
+Fuentes agrupadas en pim, catalogo-libros, libreria, integraciones y test. ERPNext unificado sin duplicar código por entorno. Workspaces, rutas de CI, Docker y Make actualizados. Validación de estructura y sintaxis en curso; integración Docker pendiente.
 
 Verificación reorganización: make clone y make help correctos; sintaxis Python correcta. Gate unitario: 16 pasan, 1 falla por Pillow sin get_flattened_data (comparador visual existente). Docker no responde; integración real pendiente. No publicado.
 
@@ -166,9 +166,50 @@ Verificación reorganización: make clone y make help correctos; sintaxis Python
 **Seguimiento 2026-10-31 13:40 Colombia:** Sesión 98389 terminó con MODULE_NOT_FOUND para /test/quality/install-content-index.mjs. Se corrigieron en run.py/extras.py las rutas internas de los scripts a /quality, coherentes con el montaje (sin alterar rutas del repo). Un tools real verificó tres scripts presentes; 17 guardrails aprobados. Nueva preparación única full sesión 56740, log `.local-quality/celesa-full-prepare-20261031-retry2.log`. Recoger antes de otra ejecución. Se observó test-local-stock-guard.cjs añadido al runner por la sesión compartida; no se sobrescribió ni se contabiliza aprobado sin ejecutarlo.
 
 
-**Seguimiento 2026-10-31 14:43 Colombia:** Sesión 56740 finalizó por import roto de setup-akeneo: buscaba /app/test/src/akeneo-client.mjs. Se alinearon imports de scripts con catalogo-onix/src y su ubicación test/integracion/scripts tanto en host como imagen tools, conservando aliases internos del servidor y fixtures. Extras usa las rutas nuevas. Sintaxis setup-akeneo y 17 guardrails OK. Reintento full único sesión 85042, log `.local-quality/celesa-full-prepare-20261031-retry3.log`; recoger antes de iniciar otro QA. No hubo integración local aprobada ni despliegue.
+**Seguimiento 2026-10-31 14:43 Colombia:** Sesión 56740 finalizó por import roto de setup-akeneo: buscaba /app/test/src/akeneo-client.mjs. Se alinearon imports de scripts con apps/catalogo-libros/src y su ubicación test/integracion/scripts tanto en host como imagen tools, conservando aliases internos del servidor y fixtures. Extras usa las rutas nuevas. Sintaxis setup-akeneo y 17 guardrails OK. Reintento full único sesión 85042, log `.local-quality/celesa-full-prepare-20261031-retry3.log`; recoger antes de iniciar otro QA. No hubo integración local aprobada ni despliegue.
 
 ## Auditoría de rutas y preparación Git/Railway — 31 oct 2026
 Corregidas 13 referencias relativas de scripts de integración y 2 symlinks de dependencias del sandbox. Inventario de componentes correcto; 17 guardrails y 5 contratos estáticos Node aprobados. Railway: rutas corregidas de 9 servicios preparadas con --stage, no aplicadas (sin redeploy). Mapa versionable en docs/railway-componentes.json. Docker 29.2.1 accesible con permisos elevados; el fallo anterior era de acceso al socket. Siguiente paso: guardar commit, ejecutar make qa-pr-check y solo publicar/aplicar Railway si pasa. El commit también conservará los cambios funcionales previos pendientes que ahora residen en las rutas nuevas.
 
 Gate del commit 34d61ee bloqueado al instalar frontend: la migración alteró URL del tarball @algolia/monitoring en package-lock.json. URL corregida; enlaces README adicionales guardados en e678b90. Se repite gate sobre commit corregido; Railway no aplicado y sin push.
+
+## ERPNext como componente propio — 31 oct 2026
+Movido a apps/inventario/ en la raíz. Actualizadas rutas de Make, QA, manifiesto, documentación y mapa esperado Railway. Sin cambios remotos; el cambio Railway preparado anteriormente requiere regenerarse antes de aplicarse.
+
+## Monitoring como componente propio — 31 oct 2026
+Movido apps/integraciones/monitoring a apps/monitoring/ en raíz. Referencias de scripts/documentación actualizadas e incorporado al manifiesto de componentes. Sin cambios remotos ni despliegues.
+Validación monitoring: 2 pruebas Node y 17 guardrails aprobados; sync-agent.py --check correcto para backend y las tres tiendas. Corregido sync-agent.py para las rutas nuevas.
+
+## Enriquecimiento editorial como componente propio — 31 oct 2026
+Movido a apps/enriquecimiento-editorial/ en raíz. Actualizadas referencias de QA, manifiesto, documentación y mapa esperado Railway. No se aplicaron cambios remotos ni despliegues; configuración Railway pendiente de regenerar/aplicar tras el gate.
+Verificación: manifiesto correcto, 17 guardrails aprobados, sintaxis Python y ruta Dockerfile Railway correctas. Suite específica intentada: no aprobada; 9 errores de importación por dependencias ausentes en Python host (incluye pypdf). No se ejecutó integración Docker.
+
+## Ubicación de pagos — 31 oct 2026
+Proveedor Mercado Pago movido a apps/libreria/mercadopago; sandbox de pagos a test/sandbox-pagos. Referencias actualizadas y symlinks locales de dependencias del sandbox reparados. Sin despliegues ni cambios remotos.
+Verificación de pagos: manifiesto correcto, 17 guardrails aprobados y build + 20 pruebas del proveedor Mercado Pago aprobados. Dependencias enlazadas del sandbox accesibles; diff sin errores de espacios. Integración real completa pendiente.
+
+## Retirada del sandbox de pagos — 31 oct 2026
+Eliminado test/sandbox-pagos por petición del usuario. Retirado del manifiesto y documentación de estructura. El proveedor apps/libreria/mercadopago se conserva. Sin eliminación de servicios remotos.
+
+## Retirada de Odoo — 31 oct 2026
+Eliminado apps/integraciones/odoo por petición del usuario y retirado del manifiesto y documentación de estructura. Las copias históricas en archive no se modificaron.
+
+## Inventario — 31 oct 2026
+Carpeta erpnext renombrada a inventario por petición del usuario. Actualizadas rutas de código, QA, manifiesto y mapa esperado Railway. Los nombres de servicios, endpoints ERPNext y dominios conservan sus identificadores técnicos. Sin cambios remotos.
+
+## Catálogo de libros — 31 oct 2026
+Renombrado catalogo-onix a catalogo-libros. Actualizadas referencias de código, documentación, Make, QA, manifiesto y mapa esperado Railway. Sin cambios remotos ni despliegues.
+Validación: manifiesto de proyectos correcto; 17 guardrails y 4 contratos estáticos de workflows aprobados; diff sin errores.
+
+
+**Seguimiento 2026-10-31 17:51 Colombia:** El gate compartido ya no está activo. Su log `.local-quality/reorganizacion/qa-pr-check-final.log` termina con fallo al extraer la imagen de Medusa: `read-only file system` en el almacenamiento containerd; `reports/docker.log` registra además `input/output error`. No es una aprobación de integración ni un fallo funcional demostrado del inventario. No se reinició Docker (el usuario indicó recuperación manual), no se repitió la suite ni se desplegó. Las nuevas reorganizaciones sitúan ERP en `apps/inventario/`, catálogo en `apps/catalogo-libros/` y extractor en `apps/enriquecimiento-editorial/`; se conservaron los cambios de la otra sesión. Siguiente paso exacto: una vez recuperado el almacenamiento Docker, comprobar que no haya otro QA activo, guardar las rutas actuales en commits y ejecutar la integración específica pendiente y el gate sobre esas fuentes. Mantener inventario local sin habilitar hasta verificar los 24 casos.
+
+## Eliminación de archivo histórico — 31 oct 2026
+Eliminada archive y su contenido por solicitud explícita del usuario. Retirada su descripción de la documentación de estructura. Comprobado que la carpeta ya no existe.
+
+## Componentes agrupados en apps — 31 oct 2026
+Movidos catálogo, PIM, inventario, librería, enriquecimiento, monitoring e integraciones a apps/. Actualizados manifiesto, mapa esperado Railway y referencias del repositorio. Sin cambios remotos ni despliegues. Validación rápida en curso; integración completa mantiene el bloqueo de almacenamiento Docker documentado.
+Verificación apps: manifiesto correcto; 17 guardrails y 5 contratos Node aprobados; agente monitoring sincronizado; fuentes COPY Docker compartidas y rutas esperadas Railway comprobadas. Corregida también variable ONIX de Make que conservaba onix-directus. No se ejecutó suite Docker por el bloqueo de almacenamiento pendiente.
+
+## Publicación solicitada — 31 oct 2026
+Se prepara commit de la estructura final apps/ y retiradas autorizadas de Odoo, sandbox y archive. Docker responde (29.2.1), host con 63 GiB libres. Siguiente paso: ejecutar make qa-pr-check sobre commit limpio y hacer push de codex/quality-gate si pasa.

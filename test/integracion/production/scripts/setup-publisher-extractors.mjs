@@ -1,5 +1,5 @@
 import fs from 'node:fs';import crypto from 'node:crypto';
-import {clientFromEnvironment} from '../../../../catalogo-onix/src/directus-client.mjs';
+import {clientFromEnvironment} from '../../../../apps/catalogo-libros/src/directus-client.mjs';
 process.env.DIRECTUS_EMAIL=process.env.DIRECTUS_ADMIN_EMAIL;process.env.DIRECTUS_PASSWORD=process.env.DIRECTUS_ADMIN_PASSWORD;
 const c=clientFromEnvironment();await c.login();
 const f=(field,type,label,extra={})=>({field,type,meta:{interface:type==='boolean'?'boolean':type==='json'?'input-code':'input',translations:[{language:'es-ES',translation:label}],...extra.meta},schema:extra.schema||{}});

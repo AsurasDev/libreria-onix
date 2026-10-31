@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const workflowPath = new URL(
-  '../../../../integraciones/n8n/workflows/02-akeneo-a-medusa.json',
+  '../../../../apps/integraciones/n8n/workflows/02-akeneo-a-medusa.json',
   import.meta.url
 );
 const activeWorkflowPath = new URL(
-  '../../../../integraciones/n8n/workflows/01-onix-a-akeneo.json',
+  '../../../../apps/integraciones/n8n/workflows/01-onix-a-akeneo.json',
   import.meta.url
 );
 
@@ -32,7 +32,7 @@ test('el flujo 02 está retirado y no puede escribir catálogo o inventario Medu
 test('el despliegue instala el flujo 01 antes del arranque con la CLI estable de n8n', async () => {
   const deployer = await readFile(new URL('./deploy-n8n-workflow.mjs', import.meta.url), 'utf8');
   const safeStart = await readFile(
-    new URL('../../../../integraciones/n8n/safe-start.mjs', import.meta.url),
+    new URL('../../../../apps/integraciones/n8n/safe-start.mjs', import.meta.url),
     'utf8'
   );
   assert.match(deployer, /railway.+up/s);

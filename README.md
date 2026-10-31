@@ -4,7 +4,7 @@ Cadena de catálogo editorial: los libros se describen en **ONIX for Books** den
 Directus, se proyectan a **Akeneo PIM** como productos, y de ahí llegan a una tienda
 **Medusa**. **n8n** orquesta. Todo corre en Railway.
 
-Este **monorepo contiene el código de todos los proyectos**. Los componentes se agrupan en `pim/`, `catalogo-onix/`, `libreria/`, `integraciones/` y `test/`. CI, Make, hooks y documentación compartida viven en la raíz.
+Este **monorepo contiene el código de todos los proyectos**. Los componentes se agrupan en `apps/`; las pruebas permanecen en `test/` y la documentación en `docs/`. CI, Make, hooks y documentación compartida viven en la raíz.
 
 La estructura detallada está en [docs/organizacion-proyecto.md](docs/organizacion-proyecto.md).
 
@@ -19,16 +19,14 @@ make qa-ci
 
 | Carpeta | Proyecto |
 | --- | --- |
-| [onix-directus](catalogo-onix/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
-| [onix-n8n](integraciones/n8n/) | Orquestación del webhook Directus → Akeneo |
-| [akeneo-pim](pim/) | Aplicación Akeneo PIM y extensiones ONIX |
-| [libreria-medusa](libreria/) | Backend Medusa y tienda Next.js |
-| [medusa-payment-mercadopago](integraciones/mercadopago/) | Proveedor de pagos Checkout Pro |
-| [erpnext-production](integraciones/erpnext/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
-| [erpnext-local](integraciones/erpnext/) | Configuración local, scripts y pruebas puras de ERPNext |
-| [odoo-local](integraciones/odoo/) | Proyecto local de evaluación Odoo |
-| [publisher-enrichment](integraciones/enriquecimiento-editorial/) | Enriquecimiento editorial y extracción de recursos |
-| [mercadopago-railway-sandbox](integraciones/sandbox-pagos/) | Aplicaciones del entorno de pruebas de pagos |
+| [onix-directus](apps/catalogo-libros/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
+| [onix-n8n](apps/integraciones/n8n/) | Orquestación del webhook Directus → Akeneo |
+| [akeneo-pim](apps/pim/) | Aplicación Akeneo PIM y extensiones ONIX |
+| [libreria-medusa](apps/libreria/) | Backend Medusa y tienda Next.js |
+| [medusa-payment-mercadopago](apps/libreria/mercadopago/) | Proveedor de pagos Checkout Pro |
+| [erpnext-production](apps/inventario/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
+| [erpnext-local](apps/inventario/) | Configuración local, scripts y pruebas puras de ERPNext |
+| [publisher-enrichment](apps/enriquecimiento-editorial/) | Enriquecimiento editorial y extracción de recursos |
 
 [projects.json](projects.json) conserva las revisiones de origen de los proyectos importados. [docs/monorepo.md](docs/monorepo.md) documenta la migración y los límites con los entornos existentes.
 
@@ -128,11 +126,11 @@ Consulta [test/quality/README.md](test/quality/README.md) para elegir dos o vari
 
 ## Segundazo Libros
 
-[Segundazo Libros](libreria/frontends/segundazo/configuracion/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
+[Segundazo Libros](apps/libreria/frontends/segundazo/configuracion/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
 
-[Filosófica y cargas por librería](libreria/frontends/filosofica/configuracion/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
+[Filosófica y cargas por librería](apps/libreria/frontends/filosofica/configuracion/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
 
 
 ## Aplicaciones de tienda
 
-Los tres frontends tienen código fuente independiente dentro del mismo repositorio: `libreria/frontends/literaria` (Literaria), `libreria/frontends/segundazo` y `libreria/frontends/filosofica`. Cada uno tiene sus propias rutas, componentes, estilos y Dockerfile. Ver [mapa y desarrollo de los frontends](libreria/FRONTENDS.md).
+Los tres frontends tienen código fuente independiente dentro del mismo repositorio: `apps/libreria/frontends/literaria` (Literaria), `apps/libreria/frontends/segundazo` y `apps/libreria/frontends/filosofica`. Cada uno tiene sus propias rutas, componentes, estilos y Dockerfile. Ver [mapa y desarrollo de los frontends](apps/libreria/FRONTENDS.md).

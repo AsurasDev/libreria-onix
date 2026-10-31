@@ -43,7 +43,7 @@
       "medusa"
     ],
     "markers": "erp and not catalog",
-    "description": "ERPNext real → adaptador → inventario/precio Medusa"
+    "description": "ERPNext real → adaptador → apps/inventario/precio Medusa"
   },
   "full": {
     "services": [

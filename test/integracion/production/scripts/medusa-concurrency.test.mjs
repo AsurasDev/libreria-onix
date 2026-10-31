@@ -4,11 +4,11 @@ import test from 'node:test';
 
 test('la reconciliación del inventario serializa ejecuciones por inventory item', async () => {
   const workflow = await readFile(new URL(
-    '../../../../libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+    '../../../../apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
     import.meta.url
   ), 'utf8');
   const config = await readFile(new URL(
-    '../../../../libreria/backend/medusa-config.ts',
+    '../../../../apps/libreria/backend/medusa-config.ts',
     import.meta.url
   ), 'utf8');
 

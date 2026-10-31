@@ -4,7 +4,7 @@ import {
   n8nWebhookFlowId,
   n8nWebhookOperation,
   n8nWebhookOperationId
-} from '../../../../catalogo-onix/src/n8n-webhook-flow.mjs';
+} from '../../../../apps/catalogo-libros/src/n8n-webhook-flow.mjs';
 import { railway, railwayCommand, requireEnvironment } from '../lib/runtime.mjs';
 
 requireEnvironment([

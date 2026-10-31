@@ -1,6 +1,6 @@
 import {readFile,writeFile} from 'node:fs/promises';
-import {clientFromEnvironment} from '../../../../catalogo-onix/src/directus-client.mjs';
-import {collections} from '../../../../catalogo-onix/src/schema.mjs';
+import {clientFromEnvironment} from '../../../../apps/catalogo-libros/src/directus-client.mjs';
+import {collections} from '../../../../apps/catalogo-libros/src/schema.mjs';
 process.env.DIRECTUS_EMAIL=process.env.DIRECTUS_ADMIN_EMAIL;
 process.env.DIRECTUS_PASSWORD=process.env.DIRECTUS_ADMIN_PASSWORD;
 const client=clientFromEnvironment();await client.login();

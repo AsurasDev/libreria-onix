@@ -33,13 +33,13 @@ def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
 
 
 def test_changed_application_boundaries_expand_the_path():
-    assert classify(['libreria/frontends/literaria/src/app/page.tsx'])=='core'
-    assert classify(['libreria/backend/src/workflows/inventory-book/sources.ts'])=='catalog'
-    assert classify(['integraciones/n8n/workflows/01-onix-a-akeneo.json'])=='full'
-    assert classify(['integraciones/erpnext/scripts/commerce_bridge.py'])=='full'
+    assert classify(['apps/libreria/frontends/literaria/src/app/page.tsx'])=='core'
+    assert classify(['apps/libreria/backend/src/workflows/inventory-book/sources.ts'])=='catalog'
+    assert classify(['apps/integraciones/n8n/workflows/01-onix-a-akeneo.json'])=='full'
+    assert classify(['apps/inventario/scripts/commerce_bridge.py'])=='full'
     assert classify(['test/quality/tests/integration/test_erp.py'])=='full'
     assert classify(['.github/workflows/quality.yml'])=='full'
-    assert classify(['catalogo-onix/src/catalog-fixtures.mjs'])=='catalog'
+    assert classify(['apps/catalogo-libros/src/catalog-fixtures.mjs'])=='catalog'
 
 
 def test_pr_is_not_created_when_validation_fails(monkeypatch):

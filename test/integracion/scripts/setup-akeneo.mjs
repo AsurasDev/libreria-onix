@@ -1,4 +1,4 @@
-import { akeneoClientFromEnvironment } from '../../../catalogo-onix/src/akeneo-client.mjs';
+import { akeneoClientFromEnvironment } from '../../../apps/catalogo-libros/src/akeneo-client.mjs';
 
 const client = akeneoClientFromEnvironment();
 

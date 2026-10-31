@@ -1,6 +1,6 @@
 # Entrada única del monorepo. Cada proyecto conserva su propio directorio.
 SHELL := /bin/bash
-ONIX  := onix-directus
+ONIX  := apps/catalogo-libros
 RW    := railway
 
 .DEFAULT_GOAL := help
@@ -58,7 +58,7 @@ test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa
 .PHONY: test-contracts test-integration-paths test-erp-path
 
 test-pricing: ## PVP más importación y cruce TRM × USD por EUR
-	python3 -m unittest discover -s integraciones/erpnext/scripts -p 'test_*py'
+	python3 -m unittest discover -s apps/inventario/scripts -p 'test_*py'
 
 .PHONY: test-pricing
 
@@ -66,7 +66,7 @@ test-pool-local: ## Contratos y recorridos reales contra los contenedores locale
 	python3 test/integracion/pool/run-local-pool.py all
 
 test-fx-live: ## Contrato de consulta real a SFC y BCE (solo lectura)
-	python3 integraciones/erpnext/scripts/verify_fx_live.py
+	python3 apps/inventario/scripts/verify_fx_live.py
 
 .PHONY: test-pool-local test-fx-live
 

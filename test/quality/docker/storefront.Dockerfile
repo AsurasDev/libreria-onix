@@ -1,14 +1,14 @@
 FROM node:22.22.2-alpine AS dependencies
 WORKDIR /app
-COPY libreria/package.json libreria/package-lock.json ./
-COPY libreria/frontends/literaria/package.json ./frontends/literaria/package.json
-COPY libreria/frontends/segundazo/package.json ./frontends/segundazo/package.json
-COPY libreria/frontends/filosofica/package.json ./frontends/filosofica/package.json
+COPY apps/libreria/package.json apps/libreria/package-lock.json ./
+COPY apps/libreria/frontends/literaria/package.json ./frontends/literaria/package.json
+COPY apps/libreria/frontends/segundazo/package.json ./frontends/segundazo/package.json
+COPY apps/libreria/frontends/filosofica/package.json ./frontends/filosofica/package.json
 RUN npm ci --workspace=@dtc/storefront --workspace=@dtc/storefront-segundazo --workspace=@dtc/storefront-filosofica --include-workspace-root
 FROM dependencies AS build
-COPY libreria/frontends/literaria/ ./frontends/literaria/
-COPY libreria/frontends/segundazo/ ./frontends/segundazo/
-COPY libreria/frontends/filosofica/ ./frontends/filosofica/
+COPY apps/libreria/frontends/literaria/ ./frontends/literaria/
+COPY apps/libreria/frontends/segundazo/ ./frontends/segundazo/
+COPY apps/libreria/frontends/filosofica/ ./frontends/filosofica/
 ENV NEXT_PUBLIC_MEDUSA_BACKEND_URL=http://medusa:9000 \
     NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=pk_0000000000000000000000000000000000000000000000000000000000000000 \
     NEXT_PUBLIC_BASE_URL=http://storefront:8000 NEXT_PUBLIC_DEFAULT_REGION=co \

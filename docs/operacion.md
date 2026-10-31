@@ -46,15 +46,15 @@ minutos y es idempotente.
 
 ### 4 · onix-sync
 
-Servicio Railway desde el repo `catalogo-onix`. Variables: las de Akeneo,
+Servicio Railway desde el repo `catalogo-libros`. Variables: las de Akeneo,
 `DIRECTUS_DATABASE_URL` (referenciando `${{PostGIS.DATABASE_URL}}`) y `SYNC_SECRET`.
 
 ### 5 · n8n
 
-Servicio desde el repo `integraciones/n8n`, con volumen persistente. Variables según
+Servicio desde el repo `apps/integraciones/n8n`, con volumen persistente. Variables según
 `variables.example.env`. El arranque seguro importa y activa únicamente el flujo 01;
 el flujo 02 queda retirado. Después se ejecuta
-`npm run provision:n8n-webhook` en `catalogo-onix` para instalar el Event Hook
+`npm run provision:n8n-webhook` en `catalogo-libros` para instalar el Event Hook
 `items.create/items.update` que llama a n8n.
 
 ### 6 · Medusa
@@ -135,7 +135,7 @@ las padres**, o la jerarquía lo impide.
 
 ## ERPNext, importación en euros y prueba local
 
-El puente local está documentado en `../integraciones/erpnext/README.md`. La regla
+El puente local está documentado en `../apps/inventario/README.md`. La regla
 activa es PVP más importación, sin margen adicional. Las observaciones diarias de
 SFC y BCE se guardan en ERPNext junto con sus fechas y fuentes. Medusa recibe el
 precio COP calculado por ERPNext; no aplica una segunda conversión.
@@ -162,7 +162,7 @@ ERPNext está en `https://erpnext-production-4dd6.up.railway.app`. Sus servicios
 `libreria`, entorno `production`. Base de datos, Redis y archivos tienen
 volúmenes independientes. La aplicación tiene comprobación de salud `/api/method/ping`.
 
-La receta de imagen y arranque está en `../integraciones/erpnext/` dentro del
+La receta de imagen y arranque está en `../apps/inventario/` dentro del
 workspace BooksStores. `prepare.py` sincroniza los módulos usados en local antes
 de publicar la imagen; las credenciales son variables de Railway, nunca archivos
 copiados dentro de la imagen.

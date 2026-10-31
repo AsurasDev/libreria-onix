@@ -10,7 +10,7 @@ Los dos sistemas contienen el mismo caso, añadido a los nueve libros originales
 | Precios por proveedor y moneda | [Comparar proveedores](http://127.0.0.1:8088/desk/query-report/Proveedores%20Libros%20DEMO) | [Precios de proveedores](http://127.0.0.1:8069/odoo/action-486) |
 | Costos de importación aplicados | [MAT-LCV-2026-00001](http://127.0.0.1:8088/desk/landed-cost-voucher/MAT-LCV-2026-00001) | [Costos de importación](http://127.0.0.1:8069/odoo/action-487) |
 
-Las credenciales siguen en `integraciones/erpnext/ACCESO.md` y `integraciones/odoo/ACCESO.md`.
+Las credenciales siguen en `apps/inventario/ACCESO.md` y `apps/integraciones/odoo/ACCESO.md`.
 
 ## Un mismo libro, dos proveedores
 
@@ -86,4 +86,4 @@ Scripts y resultados en cada proyecto:
 - `scripts/verify_imports.py`: comprueba esta foto inicial; sus expectativas cambiarán si realizas nuevas operaciones.
 - `verification-import.log`: resultado de la comprobación.
 
-Se realizó una copia de la base de datos de cada sistema antes de agregar el ejemplo. En Odoo está en `integraciones/odoo/backups/before-import-demo.dump`; en ERPNext se utilizó el respaldo nativo del sitio, registrado en `integraciones/erpnext/backup-import.log`.
+Se realizó una copia de la base de datos de cada sistema antes de agregar el ejemplo. En Odoo está en `apps/integraciones/odoo/backups/before-import-demo.dump`; en ERPNext se utilizó el respaldo nativo del sitio, registrado en `apps/inventario/backup-import.log`.

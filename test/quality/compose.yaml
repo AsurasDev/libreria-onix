@@ -195,7 +195,7 @@ services:
   erpnext:
     image: libreria-quality-erpnext:local
     profiles: [erp]
-    build: {context: ../../integraciones/erpnext}
+    build: {context: ../../apps/inventario}
     environment:
       DB_HOST: erp-db
       DB_ROOT_PASSWORD: quality-erp-root

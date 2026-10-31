@@ -36,23 +36,23 @@ def fingerprint(root=ROOT):
 def classify(paths):
     normalized=[str(p).replace('\\','/').removeprefix('./') for p in paths]
     full=(
-        'integraciones/erpnext/','integraciones/erpnext/','integraciones/mercadopago/','projects.json','.gitmodules','test/quality/extras.py','test/quality/compose.yaml','test/quality/run.py',
+        'apps/inventario/','apps/inventario/','apps/libreria/mercadopago/','projects.json','.gitmodules','test/quality/extras.py','test/quality/compose.yaml','test/quality/run.py',
         'test/quality/pr_gate.py','test/quality/paths.json','test/quality/tests/conftest.py',
         'test/quality/tests/integration/test_erp.py','test/quality/tests/integration/test_orchestration.py',
-        'test/quality/docker/erpnext-entrypoint.sh','.github/workflows/quality.yml','integraciones/n8n/',
-        'catalogo-onix/src/n8n-webhook-flow.mjs','catalogo-onix/scripts/provision-n8n-webhook-flow.mjs',
-        'libreria/backend/src/api/admin/erpnext/',
-        'libreria/backend/src/workflows/inventory-book/reconcile-policy.ts',
-        'libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
-        'libreria/backend/medusa-config.ts',
+        'test/quality/docker/erpnext-entrypoint.sh','.github/workflows/quality.yml','apps/integraciones/n8n/',
+        'apps/catalogo-libros/src/n8n-webhook-flow.mjs','apps/catalogo-libros/scripts/provision-n8n-webhook-flow.mjs',
+        'apps/libreria/backend/src/api/admin/erpnext/',
+        'apps/libreria/backend/src/workflows/inventory-book/reconcile-policy.ts',
+        'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+        'apps/libreria/backend/medusa-config.ts',
     )
     catalog=(
-        'pim/','catalogo-onix/src/','catalogo-onix/schema/',
-        'catalogo-onix/scripts/bootstrap-directus.mjs','catalogo-onix/scripts/sync-akeneo',
-        'catalogo-onix/server.mjs','catalogo-onix/package',
+        'apps/pim/','apps/catalogo-libros/src/','apps/catalogo-libros/schema/',
+        'apps/catalogo-libros/scripts/bootstrap-directus.mjs','apps/catalogo-libros/scripts/sync-akeneo',
+        'apps/catalogo-libros/server.mjs','apps/catalogo-libros/package',
         'test/quality/tests/integration/test_catalog.py','test/quality/catalog.py',
-        'libreria/backend/src/workflows/inventory-book/',
-        'libreria/backend/src/subscribers/reconcile-inventory-book.ts',
+        'apps/libreria/backend/src/workflows/inventory-book/',
+        'apps/libreria/backend/src/subscribers/reconcile-inventory-book.ts',
     )
     if any(p.startswith(full) for p in normalized):return 'full'
     if any(p.startswith(catalog) for p in normalized):return 'catalog'

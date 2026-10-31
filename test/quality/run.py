@@ -46,7 +46,7 @@ def prepare(path='core'):
             if actual!=ENV['QUALITY_SOURCE_HASH']:raise RuntimeError(f'Imagen {image} de otras fuentes: reconstruir antes de validar')
     else:
         if path!='directus-akeneo':
-            run(['docker','build','--platform','linux/amd64','--label','org.literaria.source-hash='+ENV['QUALITY_SOURCE_HASH'],'-t','libreria-quality-backend-base:local','libreria/backend'])
+            run(['docker','build','--platform','linux/amd64','--label','org.literaria.source-hash='+ENV['QUALITY_SOURCE_HASH'],'-t','libreria-quality-backend-base:local','apps/libreria/backend'])
         compose('build',*(['tools','runner'] if path=='directus-akeneo' else ['tools','medusa','runner']))
     (STATE/'tls').mkdir(exist_ok=True)
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
@@ -96,16 +96,16 @@ def tests(suite,path,smoke=False,update=False):
 
 def unit():
     if os.environ.get('QUALITY_PREBUILT')!='1':
-        run(['docker','build','--platform','linux/amd64','--target','builder','-t','libreria-quality-backend-unit:local','libreria/backend'])
+        run(['docker','build','--platform','linux/amd64','--target','builder','-t','libreria-quality-backend-unit:local','apps/libreria/backend'])
     run(['docker','run','--rm','--network','none','libreria-quality-backend-unit:local','pnpm','run','test:unit'])
     compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','node --test test/*.test.mjs')
     compose('run','--rm','-T','--no-deps','tools','sh','-c','cd onix-n8n && npm test')
     run(['docker','run','--rm','--network','none',
-         '--mount',f'type=bind,src={ROOT / "integraciones/mercadopago"},target=/quality-plugin,readonly',
+         '--mount',f'type=bind,src={ROOT / "apps/libreria/mercadopago"},target=/quality-plugin,readonly',
          '--mount',f'type=bind,src={ROOT / "test/quality/scripts/test-payment-plugin.sh"},target=/quality-plugin-tests.sh,readonly',
          'libreria-quality-backend-unit:local','sh','/quality-plugin-tests.sh'])
     compose('run','--rm','-T','--no-deps','--entrypoint','python','runner',
-            '-m','unittest','discover','-s','integraciones/erpnext/scripts','-p','test_*py')
+            '-m','unittest','discover','-s','apps/inventario/scripts','-p','test_*py')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

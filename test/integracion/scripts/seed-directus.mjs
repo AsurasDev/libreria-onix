@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { clientFromEnvironment } from '../../../catalogo-onix/src/directus-client.mjs';
+import { clientFromEnvironment } from '../../../apps/catalogo-libros/src/directus-client.mjs';
 import { catalogFixtures } from '../fixtures/catalog.mjs';
 
 const client = clientFromEnvironment();

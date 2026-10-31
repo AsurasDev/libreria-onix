@@ -18,7 +18,7 @@ const workflowName = process.env.N8N_WORKFLOW_NAME
   ?? required('N8N_DIRECTUS_TO_AKENEO_WORKFLOW_NAME');
 required('N8N_AKENEO_TO_MEDUSA_WORKFLOW_NAME');
 const workflowPath = new URL(
-  '../../../../integraciones/n8n/workflows/01-onix-a-akeneo.json',
+  '../../../../apps/integraciones/n8n/workflows/01-onix-a-akeneo.json',
   import.meta.url
 );
 const workflow = JSON.parse(await readFile(workflowPath, 'utf8'));
@@ -38,7 +38,7 @@ async function resolveProject(project) {
 }
 
 const projectId = await resolveProject(required('RAILWAY_PROJECT'));
-const n8nRoot = fileURLToPath(new URL('../../../../integraciones/n8n/', import.meta.url));
+const n8nRoot = fileURLToPath(new URL('../../../../apps/integraciones/n8n/', import.meta.url));
 const { stdout, stderr } = await execFileAsync('railway', [
   'up', n8nRoot,
   '--path-as-root',

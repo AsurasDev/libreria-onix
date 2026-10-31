@@ -190,7 +190,7 @@ docker build -f "$ROOT_DIR/test/integracion/docker/n8n.Dockerfile" \
 # El migrador de Medusa 2.x se bloquea en Linux ARM64 antes de la primera
 # migración. Railway usa x86_64 y la prueba local replica esa arquitectura.
 docker build --platform linux/amd64 --load \
-  -t "$MEDUSA_BASE_IMAGE" "$ROOT_DIR/libreria/backend"
+  -t "$MEDUSA_BASE_IMAGE" "$ROOT_DIR/apps/libreria/backend"
 docker build --platform linux/amd64 --load \
   -f "$ROOT_DIR/test/integracion/docker/medusa-local.Dockerfile" \
   --build-arg MEDUSA_BASE_IMAGE="$MEDUSA_BASE_IMAGE" \
@@ -620,5 +620,5 @@ docker network connect "$CONTRACT_NETWORK" libreria-onix-e2e-playwright
 docker start -a libreria-onix-e2e-playwright
 
 echo
-echo "✓ Prueba completa: Directus → n8n → Akeneo → inventario/Medusa real funciona."
+echo "✓ Prueba completa: Directus → n8n → Akeneo → apps/inventario/Medusa real funciona."
 echo "  Informe: $RUNTIME_DIR/report.json"

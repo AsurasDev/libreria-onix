@@ -4,47 +4,47 @@
   "services": {
     "backend": {
       "serviceId": "140d4e57-31bb-4eef-b9e9-00073f3d0c79",
-      "rootDirectory": "libreria/backend",
+      "rootDirectory": "apps/libreria/backend",
       "dockerfilePath": "Dockerfile"
     },
     "storefront": {
       "serviceId": "dc43d355-7bcf-432c-b6c9-c8662e778e54",
-      "rootDirectory": "libreria",
+      "rootDirectory": "apps/libreria",
       "dockerfilePath": "frontends/literaria/Dockerfile"
     },
     "filosofica": {
       "serviceId": "522ced06-ef43-41f0-9694-d615894adda8",
-      "rootDirectory": "libreria",
+      "rootDirectory": "apps/libreria",
       "dockerfilePath": "frontends/filosofica/Dockerfile"
     },
     "segundazo-libros": {
       "serviceId": "3f0fb54f-7b7b-4205-ac9c-98e544c781c1",
-      "rootDirectory": "libreria",
+      "rootDirectory": "apps/libreria",
       "dockerfilePath": "frontends/segundazo/Dockerfile"
     },
     "ERPNext": {
       "serviceId": "db2be324-a4d5-4255-8732-965316134b7d",
-      "rootDirectory": "integraciones/erpnext",
+      "rootDirectory": "apps/inventario",
       "dockerfilePath": "Dockerfile"
     },
     "Akeneo": {
       "serviceId": "62073004-48e4-4c90-9b33-f42327e7ec99",
-      "rootDirectory": "pim",
+      "rootDirectory": "apps/pim",
       "dockerfilePath": "Dockerfile"
     },
     "n8n": {
       "serviceId": "e92fadc2-18f9-4b10-9759-c3ee5bbf6bcf",
-      "rootDirectory": "integraciones/n8n",
+      "rootDirectory": "apps/integraciones/n8n",
       "dockerfilePath": "Dockerfile"
     },
     "Publisher-Enrichment": {
       "serviceId": "6b8bd6aa-1b40-4259-9e34-b7bb2a53a028",
-      "rootDirectory": "integraciones/enriquecimiento-editorial",
+      "rootDirectory": "apps/enriquecimiento-editorial",
       "dockerfilePath": "Dockerfile"
     },
     "onix-sync": {
       "serviceId": "c57e4350-89a5-48d9-8d12-4bb4294267cb",
-      "rootDirectory": "catalogo-onix",
+      "rootDirectory": "apps/catalogo-libros",
       "dockerfilePath": null
     }
   }

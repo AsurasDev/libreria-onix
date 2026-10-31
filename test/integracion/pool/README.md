@@ -50,7 +50,7 @@ también la propagación de esa restauración.
 
 ## Regla comercial vigente
 
-Las pruebas puras en `../../integraciones/erpnext/scripts/test_commerce_policy.py`
+Las pruebas puras en `../../apps/inventario/scripts/test_commerce_policy.py`
 verifican la regla solicitada, sin margen adicional:
 
 `EUR/COP = TRM (COP/USD) × USD por EUR`

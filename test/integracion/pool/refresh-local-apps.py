@@ -19,7 +19,7 @@ def replace(name,image,info):
     finally:os.unlink(envpath)
 
 medusa=inspect('libreria-onix-e2e-medusa');storefront=inspect('libreria-onix-e2e-storefront')
-run('docker','build','--platform','linux/amd64','-t','libreria-onix-e2e-medusa-base:local','libreria/backend')
+run('docker','build','--platform','linux/amd64','-t','libreria-onix-e2e-medusa-base:local','apps/libreria/backend')
 run('docker','build','--platform','linux/amd64','-f','test/integracion/docker/medusa-local.Dockerfile','-t','libreria-onix-e2e-medusa:local','.')
 env=dict(v.split('=',1) for v in storefront['Config']['Env'] if '=' in v)
 args=['docker','build','-f','test/integracion/docker/storefront.Dockerfile']

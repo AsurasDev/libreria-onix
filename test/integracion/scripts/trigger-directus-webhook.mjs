@@ -1,4 +1,4 @@
-import { clientFromEnvironment } from '../../../catalogo-onix/src/directus-client.mjs';
+import { clientFromEnvironment } from '../../../apps/catalogo-libros/src/directus-client.mjs';
 import { fixedIsbns } from '../fixtures/catalog.mjs';
 
 const isbns = [process.env.TRIGGER_ISBN ?? fixedIsbns[0]];

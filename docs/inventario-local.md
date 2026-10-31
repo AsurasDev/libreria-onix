@@ -14,7 +14,7 @@ Cada cantidad representa el **saldo absoluto** de ese libro en la bodega selecci
 
 Después de desplegar y validar, abre `/desk/local-inventory-import` en el ERP de la librería y crea una carga. Elige empresa y bodega local, guarda y adjunta el CSV a esa misma carga. Usa **Revisar archivo** y comprueba cantidades actuales, cantidades nuevas, precios y errores por fila. No se aplicará ninguna fila mientras existan errores. Si cambian el archivo, la bodega o las existencias revisadas, será necesario revisar de nuevo.
 
-Al elegir **Aplicar inventario**, ERPNext creará una conciliación de stock nativa y conservará su enlace. Una carga aplicada es inmutable. Los libros deben existir previamente en el catálogo: este archivo no crea títulos, autores ni otros metadatos. La cuenta necesita permisos de inventario/compras y permisos sobre los documentos utilizados.
+Al elegir **Aplicar inventario**, ERPNext creará una conciliación de stock nativa y conservará su enlace. Una carga aplicada es inmutable. Los libros deben existir previamente en el catálogo: este archivo no crea títulos, autores ni otros metadatos. La cuenta necesita permisos de apps/inventario/compras y permisos sobre los documentos utilizados.
 
 Si falta el costo de valoración de un saldo positivo, registra el costo real en ERP antes de cargar. El precio de venta no se usa como costo. Si hay reservas activas, resuélvelas antes de conciliar; no reduzcas saldos comprometidos. Un libro ya vinculado a una bodega local requiere traslado explícito para cambiarla, no una carga que deje existencias en dos lugares sin revisión.
 

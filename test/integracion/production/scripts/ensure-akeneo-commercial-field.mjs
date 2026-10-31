@@ -1,5 +1,5 @@
-import { akeneoClientFromEnvironment } from '../../../../catalogo-onix/src/akeneo-client.mjs';
-import { CHANNEL, CURRENCY, LOCALE } from '../../../../catalogo-onix/src/akeneo-catalog.mjs';
+import { akeneoClientFromEnvironment } from '../../../../apps/catalogo-libros/src/akeneo-client.mjs';
+import { CHANNEL, CURRENCY, LOCALE } from '../../../../apps/catalogo-libros/src/akeneo-catalog.mjs';
 
 const client = akeneoClientFromEnvironment();
 

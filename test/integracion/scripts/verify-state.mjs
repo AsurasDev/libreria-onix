@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import pg from 'pg';
-import { akeneoClientFromEnvironment } from '../../../catalogo-onix/src/akeneo-client.mjs';
-import { poolFromEnvironment, readBooks } from '../../../catalogo-onix/src/directus-read.mjs';
+import { akeneoClientFromEnvironment } from '../../../apps/catalogo-libros/src/akeneo-client.mjs';
+import { poolFromEnvironment, readBooks } from '../../../apps/catalogo-libros/src/directus-read.mjs';
 import {
   catalogFixtures,
   EUR_TO_COP_RATE,

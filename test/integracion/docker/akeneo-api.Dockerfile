@@ -10,7 +10,7 @@ ENV APP_ENV=prod \
     PHP_CONF_MEMORY_LIMIT=2G \
     XDEBUG_MODE=off
 
-COPY pim/composer.json pim/composer.lock ./
+COPY apps/pim/composer.json apps/pim/composer.lock ./
 RUN composer install \
     --no-dev \
     --no-interaction \
@@ -18,7 +18,7 @@ RUN composer install \
     --prefer-dist \
     --optimize-autoloader
 
-COPY pim/ ./
+COPY apps/pim/ ./
 COPY test/integracion/docker/akeneo-api-entrypoint.sh /usr/local/bin/akeneo-api-entrypoint
 RUN chmod +x /usr/local/bin/akeneo-api-entrypoint \
     && mkdir -p /srv/pim/var \

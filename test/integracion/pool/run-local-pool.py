@@ -2,7 +2,7 @@
 import json,os,subprocess,sys
 from pathlib import Path
 root=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
-erp=root/'integraciones/erpnext'
+erp=root/'apps/inventario'
 
 def command(args,**kwargs): return subprocess.check_output(args,text=True,**kwargs)
 def env_of(name):

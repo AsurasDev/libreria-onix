@@ -23,7 +23,7 @@
 
 **/*.tsbuildinfo
 .production-integration
-libreria/qa
+apps/apps/libreria/qa
 
 archive
 .pnpm-store

@@ -1,4 +1,4 @@
-import {clientFromEnvironment} from '../../../../catalogo-onix/src/directus-client.mjs';
+import {clientFromEnvironment} from '../../../../apps/catalogo-libros/src/directus-client.mjs';
 process.env.DIRECTUS_EMAIL=process.env.DIRECTUS_ADMIN_EMAIL;process.env.DIRECTUS_PASSWORD=process.env.DIRECTUS_ADMIN_PASSWORD;
 const c=clientFromEnvironment();await c.login();
 const name='pending_books';

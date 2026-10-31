@@ -56,7 +56,7 @@ Está preparado en el código, **sin desplegar**:
 - [AGENTS.md](AGENTS.md): requisitos de validación y creación de PR.
 - [Inventario local](docs/inventario-local.md): alcance y restricciones del trabajo actual.
 - [Casos de integración pendientes](docs/validaciones/inventario-local-casos-integracion.md): casos pendientes y riesgo de snapshots atrasados.
-- [Frontends independientes](libreria/FRONTENDS.md): separación de tiendas y publicación pendiente.
+- [Frontends independientes](apps/libreria/FRONTENDS.md): separación de tiendas y publicación pendiente.
 - [Informe de rendimiento y carga editorial](docs/validaciones/informe-rendimiento-carga-editoriales-2026-10-20.md): diagnóstico del puente, cifras editoriales y rendimiento.
 - [Guía de calidad](test/quality/README.md): ejecución de la suite y gate.
 - [Filosófica](filosofica/README.md) y [Segundazo](segundazo/README.md): identidad, operación y activación de las tiendas.

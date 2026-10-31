@@ -36,7 +36,7 @@ jobs:
       - name: Backend production image
         uses: docker/build-push-action@v6
         with:
-          context: libreria/backend
+          context: apps/libreria/backend
           platforms: linux/amd64
           load: true
           tags: libreria-quality-backend-base:local
@@ -46,7 +46,7 @@ jobs:
       - name: Backend unit test image
         uses: docker/build-push-action@v6
         with:
-          context: libreria/backend
+          context: apps/libreria/backend
           target: builder
           platforms: linux/amd64
           load: true

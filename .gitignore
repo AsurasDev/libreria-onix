@@ -38,7 +38,7 @@ test-results/
 **/.medusa/
 
 # Historical generated audit sessions remain local
-/libreria/qa/
+/apps/libreria/qa/
 
 /archive/
 .pnpm-store/

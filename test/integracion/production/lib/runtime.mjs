@@ -6,7 +6,7 @@ import {
   n8nWebhookFlowId,
   n8nWebhookOperationId,
   n8nWebhookPath
-} from '../../../../catalogo-onix/src/n8n-webhook-flow.mjs';
+} from '../../../../apps/catalogo-libros/src/n8n-webhook-flow.mjs';
 
 const execFileAsync = promisify(execFile);
 

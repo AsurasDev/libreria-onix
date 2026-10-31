@@ -1,11 +1,11 @@
 FROM node:22.22.2-alpine AS dependencies
 WORKDIR /app
-COPY libreria/package.json libreria/package-lock.json ./
-COPY libreria/frontends/literaria/package.json ./frontends/literaria/package.json
+COPY apps/libreria/package.json apps/libreria/package-lock.json ./
+COPY apps/libreria/frontends/literaria/package.json ./frontends/literaria/package.json
 RUN npm ci --workspace=@dtc/storefront --include-workspace-root
 
 FROM dependencies AS build
-COPY libreria/frontends/literaria/ ./frontends/literaria/
+COPY apps/libreria/frontends/literaria/ ./frontends/literaria/
 ARG NEXT_PUBLIC_MEDUSA_BACKEND_URL=http://medusa:9000
 ARG NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
 ARG NEXT_PUBLIC_BASE_URL=http://storefront:8000

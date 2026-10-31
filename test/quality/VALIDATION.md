@@ -16,7 +16,7 @@ En total: 301 comprobaciones entre las suites anteriores, sin pruebas selecciona
 
 `make qa-ci` terminó correctamente en **199,3 s** desde bases vacías. Su conjunto funcional rápido contiene 5 contratos, 4 integraciones core, 2 E2E, 10 comparaciones visuales y 4 pruebas de rendimiento, además de las unitarias. Los 11 controles finales del gate se verificaron también por separado contra los informes reales.
 
-`make qa-full` terminó correctamente en **469,7 s**, también desde bases vacías. Incluyó Directus → n8n → Akeneo, creación nativa de inventario/producto Medusa, visibilidad en la tienda y compra con cliente registrado; verificó reserva, despacho ERPNext y ausencia de duplicados tras ciclos reales del worker. Clonar bibliografía conserva los precios del libro original.
+`make qa-full` terminó correctamente en **469,7 s**, también desde bases vacías. Incluyó Directus → n8n → Akeneo, creación nativa de apps/inventario/producto Medusa, visibilidad en la tienda y compra con cliente registrado; verificó reserva, despacho ERPNext y ausencia de duplicados tras ciclos reales del worker. Clonar bibliografía conserva los precios del libro original.
 
 | Medición local en el recorrido completo | Resultado |
 | --- | --- |
