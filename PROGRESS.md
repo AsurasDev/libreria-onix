@@ -223,3 +223,5 @@ Usuario autoriza eliminar todos los datos Colima, incluidos otros procesos. Inst
 Añadidos setup-local (Colima VZ/Rosetta, 4 CPU, 12 GiB, 100 GiB) y qa-local-full (setup + gate full forzado). Rosetta registrado en binfmt_misc. Primera reconstrucción limpia falló por aserción libuv bajo QEMU; se reintenta con Rosetta. No se aprueba sin completar todas las suites.
 
 Gate Rosetta: compilaciones backend y tiendas correctas; falla Jest por setupFiles apuntando a test/integracion en vez de integration-tests interno del backend. Corregida configuración y guía del backend; se repite gate completo.
+
+Gate con Jest corregido: backend 24 suites/194 pruebas aprobadas. Falla comando n8n por cd onix-n8n antiguo dentro de tools. Alineado a /app/integraciones/n8n (ruta interna Docker). Se repite gate.

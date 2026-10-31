@@ -99,7 +99,7 @@ def unit():
         run(['docker','build','--platform','linux/amd64','--target','builder','-t','libreria-quality-backend-unit:local','apps/libreria/backend'])
     run(['docker','run','--rm','--network','none','libreria-quality-backend-unit:local','pnpm','run','test:unit'])
     compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','node --test test/*.test.mjs')
-    compose('run','--rm','-T','--no-deps','tools','sh','-c','cd onix-n8n && npm test')
+    compose('run','--rm','-T','--no-deps','tools','sh','-c','cd /app/integraciones/n8n && npm test')
     run(['docker','run','--rm','--network','none',
          '--mount',f'type=bind,src={ROOT / "apps/libreria/mercadopago"},target=/quality-plugin,readonly',
          '--mount',f'type=bind,src={ROOT / "test/quality/scripts/test-payment-plugin.sh"},target=/quality-plugin-tests.sh,readonly',
