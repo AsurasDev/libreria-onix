@@ -21,7 +21,7 @@ Después de configurar, activa el proveedor en la región Colombia desde Admin o
 
 - Plugin: `npm test` en su repositorio (API simulada, sin cobros).
 - Backend: `npm run test:unit`.
-- Integración con PostgreSQL local: `DB_USERNAME=TU_USUARIO DB_HOST=localhost npm run test:integration:http -- test/integracion/http/mercadopago.spec.ts`. La prueba crea y elimina la base aislada `medusa_mp_integration`; no apunta a la base de la tienda. Usa el paquete instalado y los flujos reales de Medusa con HTTP de Mercado Pago simulado.
+- Integración con PostgreSQL local: `DB_USERNAME=TU_USUARIO DB_HOST=localhost npm run test:integration:http -- integration-tests/http/mercadopago.spec.ts`. La prueba crea y elimina la base aislada `medusa_mp_integration`; no apunta a la base de la tienda. Usa el paquete instalado y los flujos reales de Medusa con HTTP de Mercado Pago simulado.
 - Prueba del proveedor: crea vendedor/comprador de prueba de Colombia, compra desde la tienda con tarjeta de prueba en incógnito y verifica el webhook firmado, un único pedido, estado capturado y reembolso. Pendiente no debe producir un pedido.
 
 Los tests simulados no sustituyen una transacción real en el entorno de pruebas. Los medios de pago distintos de tarjeta pueden tener restricciones de simulación según Mercado Pago.
