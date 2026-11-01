@@ -77,6 +77,16 @@ def analyze(name):
 
 @frappe.whitelist(methods=['POST'])
 def apply_import(name):
+    from frappe.exceptions import QueryDeadlockError
+    for attempt in range(3):
+        try:
+            return _apply_import(name)
+        except QueryDeadlockError:
+            frappe.db.rollback()
+            if attempt == 2:
+                raise
+
+def _apply_import(name):
     # DB row lock spans the native reconciliation and document save transaction.
     authorize()
     frappe.db.sql('SELECT name FROM `tabLocal Inventory Import` WHERE name=%s FOR UPDATE', (name,))

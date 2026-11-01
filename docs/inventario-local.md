@@ -33,3 +33,7 @@ El flujo preparado separa precio local de la tasa diaria y de los costos de impo
 ## Validaciones actuales y límites
 
 Pasaron pruebas unitarias de parser/transiciones ERP, política de variantes, disponibilidad y plazos, además de comprobaciones TypeScript. Siguen pendientes pruebas reales de ERPNext → Medusa → tienda, carreras con reservas, capturas/revisión visual, despliegue y verificación. Esas comprobaciones pendientes no están sustituidas por mocks ni por las pruebas unitarias.
+
+## Reducciones de reserva durante despacho parcial
+
+Medusa 2.15.3 valida disponibilidad antes de reducir una reserva. Tras descontar stock en un despacho parcial, el saldo disponible puede ser temporalmente negativo hasta liberar las reservas correspondientes. `apps/libreria/backend/scripts/patch-inventory-release.cjs` corrige solo esa comprobación transitoria para reducciones en la misma ubicación. No cambia el `allow_backorder` almacenado, ni permite incrementos o traslados sin validar. Los triggers PostgreSQL siguen limitando el stock comprometido. El parche comprueba versión y texto exactos y falla si cambia la dependencia; Docker lo aplica en las etapas de construcción y dependencias productivas. La suite nativa exige despacho parcial y backorder desactivado.

@@ -12,7 +12,8 @@ RUN npm install -g pnpm@9
 WORKDIR /deps
 COPY medusa-server-package.json package.json
 COPY vendor ./vendor
-RUN pnpm install --prod --ignore-scripts
+COPY scripts/patch-inventory-release.cjs ./scripts/patch-inventory-release.cjs
+RUN pnpm install --prod --ignore-scripts && node scripts/patch-inventory-release.cjs
 
 # Stage 2: build — pnpm installs everything and compiles Medusa.
 FROM node:22-alpine AS builder
@@ -20,8 +21,9 @@ RUN corepack enable
 WORKDIR /server
 COPY package.json pnpm-lock.yaml ./
 COPY vendor ./vendor
+COPY scripts/patch-inventory-release.cjs ./scripts/patch-inventory-release.cjs
 RUN pnpm install --frozen-lockfile --ignore-scripts && \
-    pnpm rebuild @swc/core esbuild msgpackr-extract protobufjs
+    pnpm rebuild @swc/core esbuild msgpackr-extract protobufjs && node scripts/patch-inventory-release.cjs
 COPY . .
 RUN pnpm run build
 

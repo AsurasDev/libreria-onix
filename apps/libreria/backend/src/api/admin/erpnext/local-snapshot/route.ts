@@ -4,6 +4,21 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { localSupplyIdentity, type LocalSupplySnapshot } from "../../../../workflows/inventory-book/local-supply-policy"
 import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-book"
 
+class SnapshotConflict extends Error {}
+
+// PostgreSQL guard rejections (literaria_guard_local_stock) surface as driver
+// errors; translate them into an explicit conflict instead of a generic 500.
+function guardConflict(error: unknown): string | null {
+  const text = String((error as any)?.message ?? error ?? "")
+  if (text.includes("ERP has not acknowledged current local fulfillment balance")) {
+    return "Snapshot local atrasado: Medusa registró entregas que ERP aún no confirma. Sincroniza pedidos y reintenta."
+  }
+  if (text.includes("Local stock cannot be less than reservations")) {
+    return "La cantidad no puede ser menor que las reservas locales."
+  }
+  return null
+}
+
 // Authenticated ERP admin boundary. Absolute snapshots; never stock increments.
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const body = req.body as LocalSupplySnapshot
@@ -22,39 +37,75 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   }
   const inventory = req.scope.resolve(Modules.INVENTORY) as any
   const locations = req.scope.resolve(Modules.STOCK_LOCATION) as any
+  const locking = req.scope.resolve(Modules.LOCKING) as any
   const location = await locations.retrieveStockLocation(body.location_id)
   if (location.metadata?.erpnext_warehouse !== body.warehouse || location.metadata?.supply_type !== "local") {
     res.status(422).json({ message: "La ubicación debe estar configurada para esta bodega local ERP." }); return
   }
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data: canonical } = await query.graph({ entity: "product_variant", filters: { sku: identity.isbn },
-    fields: ["inventory_items.inventory.id"] })
+    fields: ["inventory_items.inventory.id", "product.sales_channels.id"] })
   const baseId = canonical[0]?.inventory_items?.[0]?.inventory?.id
   if (!baseId) { res.status(409).json({ message: "Primero concilia el libro canónico desde ERP." }); return }
-  let [item] = await inventory.listInventoryItems({ sku: identity.sku }, { take: 1 })
-  if (item && (item.metadata?.supply_type !== "local" || item.metadata?.erpnext_item_code !== body.item_code ||
-      item.metadata?.erpnext_warehouse !== body.warehouse)) {
-    res.status(409).json({ message: "El inventario local existente pertenece a otra identidad o bodega." }); return
+  const { data: places } = await query.graph({ entity: "stock_location", fields: ["id", "sales_channels.id"], filters: { id: body.location_id } })
+  const channels = canonical[0]?.product?.sales_channels ?? []
+  if (!channels.length || channels.some((channel: any) => !(places[0]?.sales_channels ?? []).some((linked: any) => linked.id === channel.id))) {
+    res.status(422).json({ message: "Enlaza la ubicación local a los canales de venta del libro antes de publicar existencias." }); return
   }
-  const levels = item ? await inventory.listInventoryLevels({ inventory_item_id: item.id }, { take: 1000 }) : []
-  if (levels.some((level: any) => level.location_id !== body.location_id)) {
-    res.status(409).json({ message: "El inventario local tiene otra ubicación; requiere conciliación explícita." }); return
+
+  try {
+    // Serialize snapshots of the same local SKU (first creation, retries and
+    // the variant attachment) so concurrent first snapshots converge on one
+    // inventory item, level and variant.
+    const result = await locking.execute([`literaria-local-snapshot:${identity.sku}`], async () => {
+      let [item] = await inventory.listInventoryItems({ sku: identity.sku }, { take: 1 })
+      if (item && (item.metadata?.supply_type !== "local" || item.metadata?.erpnext_item_code !== body.item_code ||
+          item.metadata?.erpnext_warehouse !== body.warehouse)) {
+        throw new SnapshotConflict("El inventario local existente pertenece a otra identidad o bodega.")
+      }
+      const metadata = (current: Record<string, unknown> | null | undefined) => ({ ...(current ?? {}), ...identity.metadata,
+        erpnext_local_location_id: body.location_id, erpnext_stocked_quantity: body.stocked_quantity,
+        erpnext_local_price_cop: body.approved_price_cop, erpnext_updated_at: new Date().toISOString() })
+      const created = !item
+      if (created) item = await inventory.createInventoryItems({ sku: identity.sku, metadata: metadata(null) })
+      // Same lock key as Medusa's reservation and fulfillment steps. Native
+      // adjustments read-modify-write stocked_quantity; without this lock a
+      // fulfillment could overwrite an accepted snapshot and inflate the
+      // cumulative fulfillment counter kept by the database guard.
+      try {
+        await locking.execute([item.id], async () => {
+          const levels = await inventory.listInventoryLevels({ inventory_item_id: item.id }, { take: 1000 })
+          if (levels.some((level: any) => level.location_id !== body.location_id)) {
+            throw new SnapshotConflict("El inventario local tiene otra ubicación; requiere conciliación explícita.")
+          }
+          if (levels.some((level: any) => Number(level.reserved_quantity ?? 0) > body.stocked_quantity)) {
+            throw new SnapshotConflict("La cantidad no puede ser menor que las reservas locales.")
+          }
+          const level = { inventory_item_id: item.id, location_id: body.location_id, stocked_quantity: body.stocked_quantity,
+            metadata: { ...(levels[0]?.metadata ?? {}), local_snapshot_revision: randomUUID(),
+              local_acknowledged_fulfilled_quantity: body.acknowledged_fulfilled_quantity } }
+          if (levels.length) await inventory.updateInventoryLevels(level)
+          else await inventory.createInventoryLevels(level)
+        }, { timeout: 15 })
+      } catch (error) {
+        // Never leave a new local identity without its accepted quantity.
+        if (created) await inventory.deleteInventoryItems([item.id]).catch(() => undefined)
+        throw error
+      }
+      // Quantity/price metadata is written only after the guard accepted the
+      // level, so a rejected (stale) snapshot leaves no partial application.
+      if (!created) await inventory.updateInventoryItems({ id: item.id, metadata: metadata(item.metadata) })
+      // Re-evaluate canonical sources and aggregate availability after the local
+      // quantity is persisted, so restocking can restore and exhaustion can withdraw.
+      await reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: baseId } })
+      const { result } = await reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: item.id } })
+      return result
+    }, { timeout: 60 })
+    res.json({ result })
+  } catch (error) {
+    if (error instanceof SnapshotConflict) { res.status(409).json({ message: error.message }); return }
+    const conflict = guardConflict(error)
+    if (conflict) { res.status(409).json({ message: conflict }); return }
+    throw error
   }
-  if (levels.some((level: any) => Number(level.reserved_quantity ?? 0) > body.stocked_quantity)) {
-    res.status(409).json({ message: "La cantidad no puede ser menor que las reservas locales." }); return
-  }
-  const metadata = { ...(item?.metadata ?? {}), ...identity.metadata,
-    erpnext_local_location_id: body.location_id, erpnext_stocked_quantity: body.stocked_quantity,
-    erpnext_local_price_cop: body.approved_price_cop, erpnext_updated_at: new Date().toISOString() }
-  if (!item) item = await inventory.createInventoryItems({ sku: identity.sku, metadata })
-  else await inventory.updateInventoryItems({ id: item.id, metadata })
-  const level = { inventory_item_id: item.id, location_id: body.location_id, stocked_quantity: body.stocked_quantity,
-    metadata: { ...(levels[0]?.metadata ?? {}), local_snapshot_revision: randomUUID(), local_acknowledged_fulfilled_quantity: body.acknowledged_fulfilled_quantity } }
-  if (levels.length) await inventory.updateInventoryLevels(level)
-  else await inventory.createInventoryLevels(level)
-  // Re-evaluate canonical sources and aggregate availability after the local
-  // quantity is persisted, so restocking can restore and exhaustion can withdraw.
-  await reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: baseId } })
-  const { result } = await reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: item.id } })
-  res.json({ result })
 }

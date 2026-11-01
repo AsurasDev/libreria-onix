@@ -87,9 +87,18 @@ def sync_order(order):
 
 def sync_orders(api):
     offset=0
+    failures=0
     while True:
         result=api.call('/admin/orders?limit=100&offset='+str(offset)+'&fields=id,status,currency_code,*items,*items.detail,*shipping_address')
         orders=result.get('orders',[])
-        for order in orders:sync_order(order)
+        for order in orders:
+            try:
+                sync_order(order)
+            except Exception as error:
+                frappe.db.rollback()
+                failures+=1
+                print(json.dumps({'status':'order_sync_error','order_id':order.get('id'),'type':type(error).__name__,'message':str(error)[:240]}),flush=True)
         if len(orders)<100:break
         offset+=100
+
+    return failures

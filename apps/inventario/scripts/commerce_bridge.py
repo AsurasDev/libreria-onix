@@ -156,7 +156,7 @@ def cycle():
         frappe.db.rollback()
         print(json.dumps({'status':'pending_books_retry','message':str(error)[:160]}),flush=True)
     medusa=API(os.environ['MEDUSA_BASE_URL']);medusa.login('/auth/user/emailpass',os.environ['MEDUSA_ADMIN_EMAIL'],os.environ['MEDUSA_ADMIN_PASSWORD'])
-    sync_orders(medusa)
+    order_failures=sync_orders(medusa)
     # Publish acknowledgments only after native deliveries are durable. Otherwise
     # a later HTTP failure rolls back ERP stock after Medusa accepted its balance.
     frappe.db.commit()
@@ -181,6 +181,7 @@ def cycle():
         if processed%50==0 or processed==len(codes):
             print(json.dumps({'status':'commerce_progress','processed':processed,'total':len(codes),'item_code':code}),flush=True)
     frappe.db.commit()
+    return order_failures
 
 
 if __name__=='__main__':
@@ -188,8 +189,8 @@ if __name__=='__main__':
     while True:
         try:
             frappe.init(site='frontend');frappe.connect();frappe.set_user('Administrator')
-            with frappe.cache.lock('bookstore-commerce-worker',timeout=900,blocking_timeout=1): cycle()
-            print(json.dumps({'status':'ok','at':datetime.now().isoformat()}),flush=True)
+            with frappe.cache.lock('bookstore-commerce-worker',timeout=900,blocking_timeout=1): failures=cycle()
+            print(json.dumps({'status':'partial' if failures else 'ok','order_failures':failures,'at':datetime.now().isoformat()}),flush=True)
         except Exception as error:
             if frappe.db: frappe.db.rollback()
             print(json.dumps({'status':'error','type':type(error).__name__,'message':str(error)[:240]}),flush=True)

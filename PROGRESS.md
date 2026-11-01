@@ -239,3 +239,10 @@ Usuario autoriza actualizar visuales por cambios de interfaz. make qa-baselines 
 
 ## Ajustes delegados a Claude — 31 oct 2026
 Gate full inicial: fase CI (visuales 10 y rendimiento 4) pasa; full 36 pasan/3 fallan. Claude corrigió dos E2E wishlist (fondo inert y URL canónica de retorno); verificación real 2/2 aprobada. Corregido commerce_bridge: usa ISBN de snapshot para usados/filosofica, en vez de custom_commerce_isbn siempre; caso real ERP ejemplares usados 1/1 pasa tras recargar solo worker QA. Claude implementa cobertura específica de importación local, pendiente revisión y ejecución. Sin push ni despliegue.
+
+## Integración local ampliada — 31 oct 2026
+Claude entregó 8 pruebas HTTP ERP + 2 nativas. Ejecución inicial detecta QueryDeadlockError 1020 en aplicación simultánea: apply_import ahora reintenta conflictos transaccionales hasta 3 veces con rollback. Tras recarga QA: HTTP 8/8 y nativas rollback/precio COP 2/2 aprobadas. Suite nativa añadida al gate erp-medusa/full. Claude sigue con pruebas de concurrencia Medusa y correcciones de local-snapshot. No se certifican aún los 24 casos ni hay publicación.
+
+Medusa local: script real de módulo/PG inicialmente 8/9; el despacho parcial revela validación nativa de reducción contra disponibilidad temporal negativa. Parche acotado a Medusa 2.15.3 para validación transitoria (sin mutar allow_backorder persistido) aplicado en Dockerfile; 9/9 en QA con parche. Se reconstruye imagen completa para verificar rutas HTTP y compras de extremo a extremo.
+
+Validación específica: ERP CSV 8/8; nativas ERP 3/3 (incluye viernes+feriado); Medusa módulo/PG 9/9; HTTP local 7/7; publicación/agotamiento/fuentes 2/2; interfaz mixta 4/4 y compra mixta ERP 1/1. Añadida guarda de canal en local-snapshot para impedir publicar ubicación sin enlace al canal. Aislados errores por pedido en sync_orders con rollback y estado partial explícito. Se prepara commit y gate final; sin publicar ni desplegar hasta aprobación.

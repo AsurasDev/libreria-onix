@@ -80,7 +80,9 @@ def prepare(path='core'):
 
 def tests(suite,path,smoke=False,update=False):
     if path in ('erp-medusa','full') and suite in ('all','integration'):
+        compose('exec','-T','-u','frappe','-w','/home/frappe/frappe-bench','erpnext','bench','--site','frontend','execute','bookstore_imports.local_inventory_integration_tests.run')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')
+        compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-supply.cjs')
     report_dir=Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))
     (ROOT/report_dir).mkdir(parents=True,exist_ok=True)
     marker=PATHS[path]['markers']
