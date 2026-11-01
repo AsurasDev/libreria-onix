@@ -78,7 +78,7 @@ def check_second_row_price_failure(files):
         failure = str(error)
     # Inside the failed transaction row 1 had already been written: proves the failure is mid-document.
     mid = {'reconciliations': len(_reconciliations(a)), 'first_price': frappe.db.get_value('Item', a, 'custom_local_price_cop')}
-    assert mid['reconciliations'] == 1 and float(mid['first_price'] or 0) == 45000, mid
+    assert mid['reconciliations'] == 1 and float(mid['first_price'] or 0) == 45000, {'mid': mid, 'failure': failure}
     # Frappe's request handler rolls back on exception; reproduce that boundary here.
     frappe.db.rollback(save_point='qa_local_second_row')
     doc = frappe.db.get_value(DOCTYPE, name, ['status', 'reconciliation'], as_dict=True)

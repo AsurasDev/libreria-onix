@@ -98,8 +98,11 @@ def _apply_import(name):
     if result['error_count']: frappe.throw('Corrige todas las filas antes de aplicar. No se aplicó ninguna.')
     if result['review_hash'] != doc.review_hash:
         frappe.throw('El archivo, bodega o existencias cambiaron. Revisa de nuevo.')
+    from erpnext.stock.doctype.stock_reconciliation.stock_reconciliation import get_difference_account
+    purpose = 'Stock Reconciliation' if frappe.db.exists('Stock Ledger Entry') else 'Opening Stock'
     reconciliation = frappe.get_doc({'doctype': 'Stock Reconciliation', 'company': doc.company,
-        'purpose': 'Stock Reconciliation', 'custom_bookstore_id': 'literaria',
+        'purpose': purpose, 'expense_account': get_difference_account(purpose, doc.company),
+        'custom_bookstore_id': 'literaria',
         'items': [{'item_code': row['item_code'], 'warehouse': doc.warehouse,
                    'qty': row['quantity'], 'valuation_rate': row['valuation_rate']}
                   for row in result['rows']]})

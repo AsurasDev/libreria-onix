@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import ImportPriceReference from "../../components/ImportPriceReference"
 import SaveButton from "../../components/SaveButton"
 import OriginTag from "../../components/OriginTag"
@@ -21,6 +21,11 @@ const AddToCart = ({ book: initialBook, countryCode }: Props) => {
   const [added, setAdded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  useEffect(() => {
+    if (!added || isPending) return
+    const timer = setTimeout(() => setAdded(false), 1600)
+    return () => clearTimeout(timer)
+  }, [added, isPending])
   // Stable identity: the wishlist buttons register the book and request its count once.
   const wish = useMemo(() => toWishBook(initialBook), [initialBook])
   const delivery = bookDelivery(book, qty)
@@ -30,11 +35,11 @@ const AddToCart = ({ book: initialBook, countryCode }: Props) => {
   const handleAdd = () => {
     if (!book.variantId) return
     setError(null)
+    setAdded(false)
     startTransition(async () => {
       try {
         await addToCart({ variantId: book.variantId!, quantity: qty, countryCode })
         setAdded(true)
-        setTimeout(() => setAdded(false), 1600)
       } catch {
         setError("No se pudo añadir el libro. Intenta de nuevo.")
       }

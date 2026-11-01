@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import SaveButton from "../../components/SaveButton"
 import { toWishBook } from "../../lib/wishlist-store"
 import { addToCart } from "@lib/data/cart"
@@ -15,6 +15,11 @@ const AddToCart = ({ book, countryCode }: Props) => {
   const [added, setAdded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  useEffect(() => {
+    if (!added || isPending) return
+    const timer = setTimeout(() => setAdded(false), 1600)
+    return () => clearTimeout(timer)
+  }, [added, isPending])
   // Stable identity for the save button across re-renders.
   const wish = useMemo(() => toWishBook(book), [book])
   const delivery = bookDelivery(book, qty)
@@ -24,11 +29,11 @@ const AddToCart = ({ book, countryCode }: Props) => {
   const handleAdd = () => {
     if (!book.variantId) return
     setError(null)
+    setAdded(false)
     startTransition(async () => {
       try {
         await addToCart({ variantId: book.variantId!, quantity: qty, countryCode })
         setAdded(true)
-        setTimeout(() => setAdded(false), 1600)
       } catch {
         setError("No se pudo añadir el libro. Intenta de nuevo.")
       }
