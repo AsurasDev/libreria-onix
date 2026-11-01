@@ -42,6 +42,6 @@ test-results/
 
 /archive/
 .pnpm-store/
-telemetry/
+# Telemetry sources are required by application Docker build contexts.
 *.pem
 *.key
