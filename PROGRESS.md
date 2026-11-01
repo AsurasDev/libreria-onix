@@ -236,3 +236,6 @@ Make setup-local y qa-local-full guardados (8d57533). Colima reconstruida limpia
 
 ## Referencias visuales autorizadas — 31 oct 2026
 Usuario autoriza actualizar visuales por cambios de interfaz. make qa-baselines ajustado para usar QA existente sin teardown ni reseed; QUALITY_REPORT_DIR separa artefactos. Guardadas referencias previas en .local-quality/visual-refresh-20261031/previous-baselines. Generación: 10/10; inspección de diez capturas desktop/mobile correcta; verificación independiente make qa-visual: 10/10 aprobadas. Guardrails: 17/17. Artefactos en generated y verification; no se borraron informes previos. Esto aprueba solo la suite visual, no el gate integral; rendimiento y full siguen pendientes.
+
+## Ajustes delegados a Claude — 31 oct 2026
+Gate full inicial: fase CI (visuales 10 y rendimiento 4) pasa; full 36 pasan/3 fallan. Claude corrigió dos E2E wishlist (fondo inert y URL canónica de retorno); verificación real 2/2 aprobada. Corregido commerce_bridge: usa ISBN de snapshot para usados/filosofica, en vez de custom_commerce_isbn siempre; caso real ERP ejemplares usados 1/1 pasa tras recargar solo worker QA. Claude implementa cobertura específica de importación local, pendiente revisión y ejecución. Sin push ni despliegue.

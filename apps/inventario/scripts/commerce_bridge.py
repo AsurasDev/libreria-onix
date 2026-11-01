@@ -165,9 +165,10 @@ def cycle():
     codes=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},pluck='name')
     for processed,code in enumerate(codes,1):
         try:
-            item=frappe.get_doc('Item',code);isbn=isbn13(item.custom_commerce_isbn)
-            ensure_book(directus,isbn)
-            result=medusa.call('/admin/erpnext/snapshot','POST',snapshot(item,location))
+            item=frappe.get_doc('Item',code)
+            payload=snapshot(item,location)
+            ensure_book(directus,payload['isbn'])
+            result=medusa.call('/admin/erpnext/snapshot','POST',payload)
             if result['result']['status']=='error': raise RuntimeError('Medusa rechazó reconciliación de '+code)
             local=local_snapshot(item,locations)
             if local:

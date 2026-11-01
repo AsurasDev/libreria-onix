@@ -62,8 +62,14 @@ def test_saving_imported_book_asks_for_interest(page,fixture,customer,wait_for):
         save.click()
         dialog=page.get_by_role('dialog')
         expect(dialog.get_by_role('heading')).to_contain_text('¿Quieres que prioricemos traer '+b['title'])
-        expect(save).to_have_attribute('aria-pressed','true')
-        expect(nav).to_have_attribute('aria-label',f'Guardados, {before+1} {"libro" if before+1==1 else "libros"}')
+        # The modal makes the page behind it inert and aria-hidden: it leaves the
+        # accessibility tree, and its state is read from the hidden nodes.
+        expect(save).to_have_count(0)
+        expect(nav).to_have_count(0)
+        save_behind=page.get_by_role('button',name='Guardar',exact=True,include_hidden=True)
+        nav_behind=page.get_by_role('link',name=NAV_SAVED,include_hidden=True)
+        expect(save_behind).to_have_attribute('aria-pressed','true')
+        expect(nav_behind).to_have_attribute('aria-label',f'Guardados, {before+1} {"libro" if before+1==1 else "libros"}')
         dialog.get_by_role('button',name='Sí, me interesa',exact=True).click()
         expect(dialog.get_by_role('heading')).to_have_text('Listo, Comprador.')
         expect(dialog).to_contain_text('No es una compra')
@@ -153,18 +159,25 @@ def test_return_from_sign_in_shows_the_replayed_choice(page,fixture,customer):
     # server side and returns with ?wl=…; this covers that return on the real page.
     b=fixture['books'][0]
     clear(customer,b['product_id'])
-    page.goto(BASE+'/producto/'+b['isbn13']+'?wl=saved&wl_pid='+b['product_id'])
+    # The ISBN address answers 308 to the canonical one (without the query). Sign-in
+    # starts from that canonical page and its returnTo is pathname+search, so the
+    # return lands there: the replay is exercised on the canonical address.
+    page.goto(BASE+'/producto/'+b['isbn13'])
+    canonical=page.url.split('?')[0]
+    assert re.search(r'/producto/[^/?]*-isbn-'+b['isbn13']+'$',canonical),canonical
+    replay=lambda result:canonical+'?wl='+result+'&wl_pid='+b['product_id']
+    page.goto(replay('saved'))
     expect(page).not_to_have_url(re.compile(r'[?&]wl='))
     expect(page.get_by_role('dialog')).to_have_count(0)
     customer.json('/store/wishlist',method='POST',json={'product_id':b['product_id'],'type':'saved'})
     sign_in(page,fixture)
     try:
-        page.goto(BASE+'/producto/'+b['isbn13']+'?wl=saved&wl_pid='+b['product_id'])
+        page.goto(replay('saved'))
         expect(page.get_by_role('dialog').get_by_role('heading')).to_contain_text('¿Quieres que prioricemos traer '+b['title'])
         expect(page).not_to_have_url(re.compile(r'[?&]wl'))
         page.get_by_role('dialog').get_by_role('button',name='Solo guardarlo',exact=True).click()
         expect(page.locator('.wl-toasts')).to_contain_text('Guardado en tu lista')
-        page.goto(BASE+'/producto/'+b['isbn13']+'?wl=error&wl_pid='+b['product_id'])
+        page.goto(replay('error'))
         expect(page.locator('.wl-toasts')).to_contain_text('no pudimos guardar tu elección')
         # The old address now lives in the account.
         page.goto(BASE+'/wishlist')
