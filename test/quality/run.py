@@ -81,14 +81,15 @@ def prepare(path='core'):
 def tests(suite,path,smoke=False,update=False):
     if path in ('erp-medusa','full') and suite in ('all','integration'):
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')
-    (STATE/'reports').mkdir(exist_ok=True)
+    report_dir=Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))
+    (ROOT/report_dir).mkdir(parents=True,exist_ok=True)
     marker=PATHS[path]['markers']
     if suite=='all':marker=f'({marker}) and not visual'
     if smoke:marker=f'({marker}) and smoke'
-    args=['run','--rm','-T','--no-deps','runner']
-    args+=['test/quality/tests' if suite=='all' else f'test/quality/tests/{suite}','-m',marker,'--integration-path',path,'--junitxml',f'.local-quality/reports/{suite}.xml','--tracing','retain-on-failure','--screenshot','only-on-failure','--output',f'.local-quality/reports/{suite}-browser']
+    args=['run','--rm','-T','--no-deps','-e','QUALITY_REPORT_DIR='+str(report_dir),'runner']
+    args+=['test/quality/tests' if suite=='all' else f'test/quality/tests/{suite}','-m',marker,'--integration-path',path,'--junitxml',str(report_dir/f'{suite}.xml'),'--tracing','retain-on-failure','--screenshot','only-on-failure','--output',str(report_dir/f'{suite}-browser')]
     if update:args+=['--update-visuals']
-    report=STATE/'reports'/f'{suite}.xml'
+    report=ROOT/report_dir/f'{suite}.xml'
     report.unlink(missing_ok=True)
     compose(*args)
     from results import require_executed
@@ -115,10 +116,10 @@ def main():
     args=parser.parse_args()
     start=time.monotonic()
     if args.command=='down':compose('--profile','tools','--profile','tests','--profile','catalog','--profile','erp','--profile','orchestration','down','--remove-orphans','-v');clear_runtime();return
-    if args.command in ('ci','baseline','all'):
+    if args.command in ('ci','all'):
         compose('--profile','tools','--profile','tests','--profile','catalog','--profile','erp','--profile','orchestration','down','--remove-orphans','-v')
         clear_runtime()
-    if args.command in ('up','ci','all','baseline'):prepare(args.path)
+    if args.command in ('up','ci','all'):prepare(args.path)
     if args.command in ('test','ci','all','baseline'):
         if not (STATE/('source.json' if args.path=='directus-akeneo' else 'fixture.json')).exists():raise RuntimeError('Primero ejecuta make qa-up')
         if args.command=='ci':

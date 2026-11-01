@@ -1,4 +1,4 @@
-import json, shutil
+import json, shutil, os
 from pathlib import Path
 import pytest
 from playwright.sync_api import expect
@@ -31,7 +31,7 @@ def test_visual_page(page,request,fixture,viewport,name,path):
     # The custom mouse cursor is presentation tied to pointer position, not content.
     page.add_style_tag(content='.cursor, .cursor-dot, .cursor-label { visibility:hidden !important; }')
     target=f'{name}-{viewport["width"]}x{viewport["height"]}.png'
-    output=STATE/'reports/visual'/target
+    output=ROOT/Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))/'visual'/target
     output.parent.mkdir(parents=True,exist_ok=True)
     # Playwright disables CSS animations; SVG/SMIL has its own clock.
     page.locator('svg').evaluate_all('(svgs)=>{for(const svg of svgs){svg.pauseAnimations?.();svg.setCurrentTime?.(0)}}')

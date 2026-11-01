@@ -123,3 +123,7 @@ Validación inicial y mediciones locales: [VALIDATION.md](VALIDATION.md).
 `make setup-local` reinicia Colima conservando datos y aplica Docker, Virtualization.Framework y Rosetta, con 4 CPU, 12 GiB de RAM y 100 GiB de disco. Requiere Colima, Docker CLI y Rosetta disponibles. El reinicio detiene temporalmente otros contenedores de Colima. Los recursos se ajustan con `COLIMA_CPU`, `COLIMA_MEMORY` y `COLIMA_DISK`.
 
 `make qa-local-full` prepara ese entorno y ejecuta el mismo gate de PR con alcance `full`, forzando una validación nueva. CI conserva `make qa-ci` sin depender de Colima.
+
+## Actualización visual sobre QA existente
+
+`make qa-baselines` utiliza el entorno ya preparado y requiere sus fixtures; no destruye volúmenes ni vuelve a sembrar datos. Preparar QA, si fuera necesario, es un paso separado. Para conservar informes por ejecución, usar `QUALITY_REPORT_DIR=.local-quality/<ejecucion>/generated make qa-baselines` y después otra carpeta con `make qa-visual`. Revisar las diez capturas antes de guardar referencias en Git.
