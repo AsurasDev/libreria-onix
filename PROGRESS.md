@@ -19,7 +19,7 @@ Estado vivo del trabajo. Resumen vigente al cierre del 31-oct-2026 (Colombia). L
 ## En curso
 
 - Monitor sintético verificado tras sustituir el libro retirado 9788433980830 por Pajaritos preñados (9788433950819): `store_synthetic_success 1`, las seis etapas sin fallos, 44 segundos; búsqueda, ficha, bolsa, incremento/decremento y limpieza completos. Configuración aplicada en Railway, despliegue d9a75911-2c9a-492c-b3a7-b6bd09b33985.
-- Guardar este cierre de continuidad en Git y ejecutar nuevamente `make qa-pr-check` antes del push de documentación: el recibo anterior está vinculado a 61d29ca y no se reutiliza para otro HEAD.
+- La repetición sobre el cierre documental terminó 60/61: el recorrido ERP abrió una ficha recién publicada antes de revalidar su caché independiente. Test corregido para capturar el href real antes de navegar y recargar la ficha con espera acotada de 90s, exigiendo título y stock. Comprobación específica definitiva: 1/1 aprobada en 59s (`product-cache-final.log`). Falta el gate completo del nuevo commit; no se reutiliza el recibo de 61d29ca ni se considera aprobado el intento 60/61.
 
 ## Pendiente fuera de la certificación actual
 

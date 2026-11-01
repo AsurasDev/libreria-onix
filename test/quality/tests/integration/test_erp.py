@@ -1,4 +1,5 @@
 import datetime,json,time
+from urllib.parse import urljoin
 import pytest
 from quality.catalog import synthetic_isbn,clone_bibliography
 
@@ -67,10 +68,18 @@ def test_full_chain_to_purchase_reservation_fulfillment_and_idempotency(erp,dire
             page.goto('https://storefront-tls:8443/busqueda?q='+isbn)
         def visible(_):assert page.locator('.book-row').filter(has_text=title).count()==1
         wait_for(visit_search,visible,timeout=90)
-        page.locator('.book-row').filter(has_text=title).locator('.book-row__link').click()
+        product_link=page.locator('.book-row').filter(has_text=title).locator('.book-row__link')
+        product_url=urljoin(page.url,product_link.get_attribute('href'))
+        product_link.click()
         from playwright.sync_api import expect
-        expect(page.get_by_role('heading',level=1)).to_have_text(title)
-        expect(page.locator('.pdp__stock')).to_have_text('En stock · 3 disponibles')
+        # The detail query has its own 30s anonymous cache. A prefetched draft
+        # can still be absent after the listing has revalidated; observe real
+        # reloads until both the fiche and its stock have propagated.
+        def visit_product():page.goto(product_url)
+        def product_visible(_):
+            expect(page.get_by_role('heading',level=1)).to_have_text(title)
+            expect(page.locator('.pdp__stock')).to_have_text('En stock · 3 disponibles')
+        wait_for(visit_product,product_visible,timeout=90)
         address={'first_name':'Prueba','last_name':'Integración','address_1':'Calle 1','city':'Bogotá','country_code':'co','postal_code':'110111'}
         cart=customer.json('/store/carts',method='POST',json={'region_id':fixture['region_id'],'email':'buyer@example.com','shipping_address':address,'billing_address':address})['cart']
         customer.json(f"/store/carts/{cart['id']}/line-items",method='POST',json={'variant_id':variant,'quantity':1})
