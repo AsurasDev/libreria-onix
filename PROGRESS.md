@@ -1,6 +1,39 @@
 # PROGRESS
 
-Estado vivo del trabajo. Léelo al iniciar una sesión y actualízalo al cerrarla (ver [AGENTS.md](AGENTS.md)). El contexto amplio del proyecto está en [CONTINUAR-SESION.md](CONTINUAR-SESION.md).
+Estado vivo del trabajo. Resumen vigente al cierre del 31-oct-2026 (Colombia). Las entradas posteriores de historial conservan el contexto y no sustituyen este estado.
+
+## Completado y verificado
+
+- Reorganización por componentes bajo `apps/`: catálogo de libros, PIM, inventario, librería (backend, tres frontends y Mercado Pago), integraciones/n8n, enriquecimiento editorial y monitoring. Pruebas bajo `test/`; sin archive, Odoo ni sandbox-pagos.
+- Colima reconstruida desde cero con autorización del usuario. Make configura VZ/Rosetta, 4 CPU, 12 GiB RAM y 100 GiB; Docker operativo.
+- Referencias visuales actualizadas con autorización, inspeccionadas y comparadas de nuevo: 10/10 aprobadas.
+- Inventario local: conflictos ERP reintentados con rollback, apertura de stock con cuenta nativa, snapshot protegido por locks/canal/contador de entregas, reducción de reservas Medusa corregida sin persistir backorder, sincronización aislada por pedido. Confirmación de bolsa estable en las tres tiendas.
+- Claude entregó ajustes y cobertura; se revisaron y ejecutaron independientemente. ERP nativo 3/3, Medusa/PostgreSQL 9/9, HTTP CSV 8/8 y escenarios reales de compra mixta, publicación, agotamiento y UI incluidos en el gate.
+- `make qa-pr-check` completo aprobado sobre `61d29cabe9ba26f3e708a6a68f1b5f5a242a9456`: CI + full, 61 pruebas integradas, unitarias, contratos, E2E, visuales y rendimiento. Sin fallos; los 28 deselected pertenecen a otras selecciones, no a omisiones del recorrido full. Evidencia: `.local-quality/completion-20261031/packaged-gate.log` y `packaged/`.
+- Push de ese commit verificado en `origin/codex/quality-gate`; pre-push aprobó las fuentes exactas. PR #1 existente recibe la rama, no se creó otro PR.
+- Corregido empaquetado: telemetry requerido por los Dockerfiles ahora está versionado en backend y tres tiendas. Build desde exportación Git aprobado; control de inputs obligatorios impide aprobar archivos presentes solo en el equipo (18 pruebas del gate).
+- Railway aplicaciones: nueve servicios desplegados desde exportación Git de 61d29ca, todos en SUCCESS: backend, storefront, filosofica, segundazo-libros, ERPNext, Akeneo, n8n, Publisher-Enrichment y onix-sync. Rutas de construcción alineadas con `docs/railway-componentes.json`; bases y volúmenes conservados.
+- Railway monitoring: collector, prometheus, alertmanager, blackbox, grafana y synthetic en SUCCESS con raíz `apps/monitoring`, Dockerfiles, puertos y healthchecks corregidos. Grafana `/api/health` responde 200 con database=ok.
+- Comprobación pública: backend health, ERP ping, n8n health y las tres tiendas responden 200; cada frontend muestra su propia marca. `literaria.com.co` responde 200 desde Railway.
+
+## En curso
+
+- Monitor sintético verificado tras sustituir el libro retirado 9788433980830 por Pajaritos preñados (9788433950819): `store_synthetic_success 1`, las seis etapas sin fallos, 44 segundos; búsqueda, ficha, bolsa, incremento/decremento y limpieza completos. Configuración aplicada en Railway, despliegue d9a75911-2c9a-492c-b3a7-b6bd09b33985.
+- Guardar este cierre de continuidad en Git y ejecutar nuevamente `make qa-pr-check` antes del push de documentación: el recibo anterior está vinculado a 61d29ca y no se reutiliza para otro HEAD.
+
+## Pendiente fuera de la certificación actual
+
+- Habilitar inventario local real únicamente tras conciliar saldo ERP y contador de entregas. El despliegue de código no certifica ese saldo ni activa stock real.
+- Resolver y auditar las incidencias editoriales heredadas; no se afirma que las 367 históricas estén resueltas.
+- Verificar compra/pagos/Google en dominios reales según alcance autorizado. QA usa servicios propios aislados y no credenciales de producción.
+- Verificar protección de `main` con `quality-gate` obligatorio y decidir fusión del PR; no se ha fusionado.
+- Límites de cobertura: compensación verificada en módulo/PG y rollback, no toda falla distribuida HTTP posible; calendario probado con helper ERP y feriado configurado, sin cambiar el reloj del servidor.
+
+## Siguiente paso exacto
+
+Completar el gate del commit de documentación y publicar con el pre-push vigente. Conservar los informes locales y comunicar cualquier fallo real sin marcarlo aprobado.
+
+## Historial anterior (estados históricos superados)
 
 ## Objetivo actual
 
