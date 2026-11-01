@@ -1,6 +1,6 @@
 # Carga de inventario local
 
-**Estado: implementación en desarrollo, sin desplegar. No usar todavía para cargar existencias reales.** En la última comprobación del 26 de octubre no estaba disponible el socket Docker. La recuperación del entorno queda a cargo del usuario. Las pruebas integrales siguen pendientes; el recorrido completo recomienda 25 GB de disco y 12 GB de memoria. Esta guía describe el flujo preparado; se verificará contra ERP y tienda antes de habilitarlo.
+**Estado al 1 de noviembre: implementación validada en el entorno QA y servicios desplegados; configuración operativa de inventario local en producción pendiente de verificar. No cargar existencias reales hasta cerrar esa comprobación.** Docker fue recuperado y la suite completa incluye pruebas reales de importación ERP, reservas, snapshots y compra mixta con datos controlados. El estado SUCCESS de Railway no sustituye la comprobación de bodegas, calendario y conexión ERP → Medusa en producción.
 
 ## Archivo
 
@@ -14,7 +14,7 @@ Cada cantidad representa el **saldo absoluto** de ese libro en la bodega selecci
 
 Después de desplegar y validar, abre `/desk/local-inventory-import` en el ERP de la librería y crea una carga. Elige empresa y bodega local, guarda y adjunta el CSV a esa misma carga. Usa **Revisar archivo** y comprueba cantidades actuales, cantidades nuevas, precios y errores por fila. No se aplicará ninguna fila mientras existan errores. Si cambian el archivo, la bodega o las existencias revisadas, será necesario revisar de nuevo.
 
-Al elegir **Aplicar inventario**, ERPNext creará una conciliación de stock nativa y conservará su enlace. Una carga aplicada es inmutable. Los libros deben existir previamente en el catálogo: este archivo no crea títulos, autores ni otros metadatos. La cuenta necesita permisos de apps/inventario/compras y permisos sobre los documentos utilizados.
+Al elegir **Aplicar inventario**, ERPNext creará una conciliación de stock nativa y conservará su enlace. Una carga aplicada es inmutable. Los libros deben existir previamente en el catálogo: este archivo no crea títulos, autores ni otros metadatos. La cuenta necesita permisos de inventario/compras y permisos sobre los documentos utilizados.
 
 Si falta el costo de valoración de un saldo positivo, registra el costo real en ERP antes de cargar. El precio de venta no se usa como costo. Si hay reservas activas, resuélvelas antes de conciliar; no reduzcas saldos comprometidos. Un libro ya vinculado a una bodega local requiere traslado explícito para cambiarla, no una carga que deje existencias en dos lugares sin revisión.
 
@@ -32,7 +32,9 @@ El flujo preparado separa precio local de la tasa diaria y de los costos de impo
 
 ## Validaciones actuales y límites
 
-Pasaron pruebas unitarias de parser/transiciones ERP, política de variantes, disponibilidad y plazos, además de comprobaciones TypeScript. Siguen pendientes pruebas reales de ERPNext → Medusa → tienda, carreras con reservas, capturas/revisión visual, despliegue y verificación. Esas comprobaciones pendientes no están sustituidas por mocks ni por las pruebas unitarias.
+La validación QA documentada en [PROGRESS.md](../PROGRESS.md) incluye ERP CSV (8), pruebas nativas ERP (3), módulo Medusa/PostgreSQL (9), HTTP local (7), publicación y agotamiento (2), interfaz mixta (4) y compra mixta ERP (1). El gate completo también ejecutó pruebas unitarias, contratos, integración, E2E, comparación visual y presupuestos de rendimiento. Son pruebas con servicios aislados y datos controlados; no son compras ni existencias reales en producción.
+
+El 31 de octubre se verificó que backend, ERPNext y las tres tiendas tenían despliegues SUCCESS en Railway. Falta certificar la configuración operativa de producción descrita arriba y la disponibilidad del formulario y la plantilla en el ERP real. No se recibieron cantidades ni precios de inventario físico: no se cargó stock ficticio para suplirlos.
 
 ## Reducciones de reserva durante despacho parcial
 

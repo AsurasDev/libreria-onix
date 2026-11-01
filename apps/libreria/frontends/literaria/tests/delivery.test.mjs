@@ -23,3 +23,10 @@ test('local stock never assumes Bogota before destination and never falls back t
  assert.equal(bookDelivery(local,3).inStock,false)
  assert.match(bookDelivery(local,3).label,/agotado/)
 })
+
+test('Bogota district punctuation and whitespace retain one business day',()=>{
+ for(const city of [' Bogotá, D. C. ', 'BOGOTA  DC', 'Bogotá, Distrito Capital', 'Bogotá\u00a0D.C.'])
+  assert.match(bookDelivery({stock:1,supplyType:'local'},1,city).detail,/1 día hábil en Bogotá/)
+ for(const city of ['Bogotana','Medellín'])
+  assert.match(bookDelivery({stock:1,supplyType:'local'},1,city).detail,/5 días hábiles/)
+})

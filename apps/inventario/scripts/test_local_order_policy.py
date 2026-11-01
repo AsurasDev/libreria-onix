@@ -6,7 +6,8 @@ class LocalOrders(unittest.TestCase):
         self.assertEqual(order_identity('9788432251436'),('custom_commerce_isbn','9788432251436',False))
         with self.assertRaises(ValueError):order_identity('literaria-local-9788432251437')
     def test_city_without_guessing_bogota(self):
-        self.assertEqual(local_lead_days('Bogotá D.C.'),1)
+        for city in ('Bogotá', ' Bogotá, D. C. ', 'BOGOTA  DC', 'Bogotá, Distrito Capital', 'Bogotá\u00a0D.C.'):
+            self.assertEqual(local_lead_days(city),1,city)
         for city in ('Medellín','',None):self.assertEqual(local_lead_days(city),5)
     def test_weekend_and_configured_holiday(self):
         self.assertEqual(business_date('2026-10-23',1),'2026-10-26')

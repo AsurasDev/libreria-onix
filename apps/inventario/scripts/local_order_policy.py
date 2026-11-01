@@ -1,6 +1,7 @@
 """Supply identity and business-day scheduling, without external side effects."""
 from datetime import date, timedelta
 import unicodedata
+import re
 from commerce_policy import isbn13
 
 def order_identity(sku):
@@ -11,7 +12,8 @@ def order_identity(sku):
 
 def local_lead_days(city):
     city = ''.join(c for c in unicodedata.normalize('NFD', str(city or '')) if not unicodedata.combining(c)).strip().lower()
-    return 1 if city in ('bogota', 'bogota d.c.', 'bogota dc', 'bogota d.c', 'bogota, distrito capital', 'bogota distrito capital') else 5
+    city = re.sub(r'[.,\s]+', '', city)
+    return 1 if city in ('bogota', 'bogotadc', 'bogotadistritocapital') else 5
 
 def business_date(start, days, holidays=()):
     current = date.fromisoformat(str(start)[:10])

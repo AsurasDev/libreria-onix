@@ -6,7 +6,7 @@ type Supply = { stock: number; allowBackorder?: boolean; leadDays?: number; supp
 export function bookDelivery(book: Supply, quantity = 1, city?: string) {
   if (book.supplyType === "local") {
     const place = city?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
-    const bogota = place && /^(bogota|bogota d\.?c\.?|bogota,? distrito capital)$/.test(place)
+    const bogota = place && /^(bogota|bogotadc|bogotadistritocapital)$/.test(place.replace(/[.,\s]+/g, ""))
     const detail = !place ? "Entrega local estimada: Bogotá aproximadamente 1 día hábil; otras ciudades de Colombia aproximadamente 5 días hábiles."
       : bogota ? "Entrega local estimada: aproximadamente 1 día hábil en Bogotá."
       : "Entrega local estimada: aproximadamente 5 días hábiles en otras ciudades de Colombia."
