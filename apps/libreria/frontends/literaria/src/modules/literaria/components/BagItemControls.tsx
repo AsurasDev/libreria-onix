@@ -1,6 +1,6 @@
 "use client"
 
-import { useTransition } from "react"
+import { useState, useTransition } from "react"
 import { deleteLineItem, updateLineItem } from "@lib/data/cart"
 
 export const BagItemQty = ({
@@ -11,10 +11,16 @@ export const BagItemQty = ({
   quantity: number
 }) => {
   const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
   const setQty = (q: number) =>
     startTransition(async () => {
-      if (q <= 0) await deleteLineItem(lineId)
-      else await updateLineItem({ lineId, quantity: q })
+      setError(null)
+      try {
+        if (q <= 0) await deleteLineItem(lineId)
+        else await updateLineItem({ lineId, quantity: q })
+      } catch {
+        setError("No pudimos actualizar la cantidad. Comprueba la disponibilidad e inténtalo de nuevo.")
+      }
     })
 
   return (
@@ -31,6 +37,7 @@ export const BagItemQty = ({
       >
         −
       </button>
+      {error && <span role="alert">{error}</span>}
       <span aria-label="Cantidad">{quantity}</span>
       <button
         type="button"

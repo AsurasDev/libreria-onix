@@ -499,3 +499,19 @@ def test_bag_keeps_local_and_supplier_lines_with_own_price_and_destination_lead_
             expect(line.get_by_label('Cantidad')).to_have_text('1')
         no_overflow(page)
         page.screenshot(path=report_path(f"bag-{address['city'].lower()}-{viewport['width']}.png"), full_page=True)
+
+    # Reach the real local stock limit, then reject one more without leaving the bag.
+    maximum = int(variants[book['local_variant_id']]['inventory_quantity'])
+    assert 1 <= maximum <= 20, 'QA fixture must have a small positive controlled stock'
+    for quantity in range(2, maximum + 1):
+        local_line.get_by_role('button', name='Sumar uno').click()
+        expect(local_line.get_by_label('Cantidad')).to_have_text(str(quantity), timeout=15000)
+    local_line.get_by_role('button', name='Sumar uno').click()
+    expect(local_line.get_by_role('alert')).to_contain_text('No pudimos actualizar la cantidad', timeout=15000)
+    expect(lines).to_have_count(3)
+    expect(local_line.get_by_label('Cantidad')).to_have_text(str(maximum))
+    persisted = store.json('/store/carts/' + cart_id, params={'fields': '*items'})['cart']
+    assert next(i for i in persisted['items'] if i['variant_id'] == book['local_variant_id'])['quantity'] == maximum
+    for quantity in range(maximum - 1, 0, -1):
+        local_line.get_by_role('button', name='Restar uno').click()
+        expect(local_line.get_by_label('Cantidad')).to_have_text(str(quantity), timeout=15000)

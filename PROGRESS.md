@@ -312,3 +312,9 @@ No se cambiaron fuentes de aplicaciones, referencias, despliegues ni inventario 
 
 
 **Seguimiento 2026-11-01 11:20 Colombia:** Sin QA activo al comprobar procesos. Corrección acotada de #6 en Literaria y política ERP: normalizar puntuación/espacios del distrito sin coincidencias parciales (Bogotana conserva 5 días). Regresiones ERP 3/3 aprobadas. Las pruebas nuevas no se aplican a Filosófica/Segundazo, cuyos adaptadores no aceptan supplyType local; se retiraron allí tras detectar esa diferencia. Repetir prueba de Literaria y gate antes de commit/publicación. #5 y configuración productiva siguen pendientes; sin cambios remotos.
+
+
+**Seguimiento 2026-11-01 14:25 Colombia:** Corrección Bogotá 1cb7d80 aprobó gate full (61 combinadas y etapas obligatorias) y push verificado; evidencia `.local-quality/celesa-bogota-gate-20261101.log` y `celesa-bogota-push-20261101.log`. Sin QA activo, se preparó manejo local de error en BagItemQty para #5: conservar cantidad confirmada y mostrar aviso accesible al rechazar incremento, en vez de lanzar a error global. Este nuevo ajuste aún NO está validado ni publicado. Siguiente: regresión Playwright real de incremento superior al stock con bolsa preservada; luego commit/gate y despliegue de correcciones. Configuración productiva continúa pendiente.
+
+
+**Seguimiento 2026-11-01 15:20 Colombia:** Añadida regresión real desktop/móvil a la bolsa mixta: alcanzar el stock local, rechazar una unidad adicional, conservar las tres líneas y comprobar cantidad persistida en API; después reducir nuevamente. Sin mocks ni compras productivas. Se guarda corrección #5 y se inicia gate completo único, log `.local-quality/celesa-bag-gate-20261101.log`; no lanzar otro QA mientras esté activo. No marcar #5 corregida en producción antes de resultado y despliegue.
