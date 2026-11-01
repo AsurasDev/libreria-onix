@@ -173,3 +173,18 @@ def test_ci_disk_cleanup_refuses_local_and_self_hosted_machines(tmp_path,github,
     assert result.returncode==2
     assert 'solo está permitida' in result.stderr
     assert not marker.exists()
+
+
+def test_deployment_inputs_must_be_tracked_even_when_present_but_ignored(tmp_path):
+    import subprocess
+    from quality.check_projects import check
+    subprocess.run(['git','init','-q',str(tmp_path)],check=True)
+    target=tmp_path/'app/telemetry/preload.cjs';target.parent.mkdir(parents=True)
+    target.write_text('module.exports = {}')
+    (tmp_path/'.gitignore').write_text('telemetry/\n')
+    (tmp_path/'projects.json').write_text(json.dumps({'projects':[{'path':'app'}],
+        'required_build_inputs':['app/telemetry/preload.cjs']}))
+    with pytest.raises(RuntimeError,match='build versionada'):check(tmp_path)
+    (tmp_path/'.gitignore').write_text('')
+    subprocess.run(['git','-C',str(tmp_path),'add','app/telemetry/preload.cjs'],check=True)
+    assert check(tmp_path)==[{'path':'app'}]

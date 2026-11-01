@@ -43,5 +43,31 @@
     "test/integracion",
     "docs",
     "Makefile"
+  ],
+  "required_build_inputs": [
+    "apps/libreria/backend/telemetry/package.json",
+    "apps/libreria/backend/telemetry/package-lock.json",
+    "apps/libreria/backend/telemetry/build.cjs",
+    "apps/libreria/backend/telemetry/preload.cjs",
+    "apps/libreria/backend/telemetry/routes.cjs",
+    "apps/libreria/backend/telemetry/browser.js",
+    "apps/libreria/frontends/literaria/telemetry/package.json",
+    "apps/libreria/frontends/literaria/telemetry/package-lock.json",
+    "apps/libreria/frontends/literaria/telemetry/build.cjs",
+    "apps/libreria/frontends/literaria/telemetry/preload.cjs",
+    "apps/libreria/frontends/literaria/telemetry/routes.cjs",
+    "apps/libreria/frontends/literaria/telemetry/browser.js",
+    "apps/libreria/frontends/filosofica/telemetry/package.json",
+    "apps/libreria/frontends/filosofica/telemetry/package-lock.json",
+    "apps/libreria/frontends/filosofica/telemetry/build.cjs",
+    "apps/libreria/frontends/filosofica/telemetry/preload.cjs",
+    "apps/libreria/frontends/filosofica/telemetry/routes.cjs",
+    "apps/libreria/frontends/filosofica/telemetry/browser.js",
+    "apps/libreria/frontends/segundazo/telemetry/package.json",
+    "apps/libreria/frontends/segundazo/telemetry/package-lock.json",
+    "apps/libreria/frontends/segundazo/telemetry/build.cjs",
+    "apps/libreria/frontends/segundazo/telemetry/preload.cjs",
+    "apps/libreria/frontends/segundazo/telemetry/routes.cjs",
+    "apps/libreria/frontends/segundazo/telemetry/browser.js"
   ]
 }
