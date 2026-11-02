@@ -1,5 +1,46 @@
 """Optional real services. No mocked Akeneo/ERPNext is counted as integration."""
-import json, re
+import json, re, subprocess
+
+# Los JSON privados de /runtime (0600, dueño root del contenedor tools) no se
+# abren desde n8n, que corre como node (UID 1000): en Linux daría EACCES y no se
+# relajan sus permisos. tools (root) los lee y n8n los recibe por stdin.
+PRIVATE_RUNTIME_READER="process.stdout.write(require('fs').readFileSync(process.argv[1]))"
+# n8n abre --input por ruta; reabrir /dev/stdin (FD de root tras su-exec) da
+# EACCES con el n8n real. Un node efímero como usuario node lee el FD 0 ya abierto
+# (no reabre /dev/stdin), escribe el JSON en un directorio 0700 propio dentro de
+# /home/node/.n8n (inicializado por la importación del workflow 01), archivo 0600
+# con flag wx, ejecuta n8n con ese archivo, propaga su código y borra el directorio.
+# El contenido nunca va en argv ni en logs; solo el subcomando (process.argv[1]).
+N8N_NODE_OWNED_IMPORT=(
+    "const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');"
+    "if(process.getuid()===0)throw Error('Expected node user');"
+    "const dir=fs.mkdtempSync('/home/node/.n8n/.quality-import-');fs.chmodSync(dir,0o700);"
+    "try{const file=path.join(dir,'payload.json');"
+    "fs.writeFileSync(file,fs.readFileSync(0),{mode:0o600,flag:'wx'});"
+    "const r=cp.spawnSync('n8n',[process.argv[1],'--input='+file],{stdio:'inherit'});"
+    "if(r.error)throw r.error;process.exitCode=r.status===null?1:r.status;}"
+    "finally{fs.rmSync(dir,{recursive:true,force:true});}"
+)
+N8N_STDIN_IMPORT=('run','--rm','-T','--no-deps','--user=node','--entrypoint=node','n8n','-e',N8N_NODE_OWNED_IMPORT)
+
+
+def read_private_runtime(compose,path):
+    """Devuelve los bytes de un JSON privado de /runtime sin imprimirlos ni ponerlos en argv."""
+    if not path.startswith('/runtime/') or '..' in path:raise ValueError('Ruta privada fuera de /runtime')
+    # Solo se captura stdout (el contenido); stderr queda visible para diagnosticar.
+    result=compose('run','--rm','-T','--no-deps','tools','node','-e',PRIVATE_RUNTIME_READER,path,stdout=subprocess.PIPE)
+    payload=result.stdout
+    try:
+        json.loads(payload)
+    except (TypeError,ValueError):
+        raise RuntimeError(f'{path} no contiene JSON válido para n8n (contenido omitido)') from None
+    return payload
+
+
+def import_private_n8n(compose,command,path):
+    if command not in ('import:credentials','import:workflow'):raise ValueError('Comando n8n de importación no permitido')
+    payload=read_private_runtime(compose,path)
+    compose(*N8N_STDIN_IMPORT,command,input=payload)
 
 def prepare_catalog(compose, env, state):
     compose('--profile','catalog','build','akeneo')
@@ -32,8 +73,8 @@ def prepare_orchestration(compose):
     compose('run','--rm','-T','--no-deps','n8n','import:workflow','--input=/runtime/workflow-01-e2e.json')
     compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=LibreriaOnixE2E01')
     compose('run','--rm','-T','--no-deps','tools','node','/quality/prepare-segundazo-n8n.mjs')
-    compose('run','--rm','-T','--no-deps','n8n','import:credentials','--input=/runtime/segundazo-credentials.json')
-    compose('run','--rm','-T','--no-deps','n8n','import:workflow','--input=/runtime/workflow-03-quality.json')
+    import_private_n8n(compose,'import:credentials','/runtime/segundazo-credentials.json')
+    import_private_n8n(compose,'import:workflow','/runtime/workflow-03-quality.json')
     compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
     compose('--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')

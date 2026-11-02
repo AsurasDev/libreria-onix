@@ -127,3 +127,11 @@ Validación inicial y mediciones locales: [VALIDATION.md](VALIDATION.md).
 ## Actualización visual sobre QA existente
 
 `make qa-baselines` utiliza el entorno ya preparado y requiere sus fixtures; no destruye volúmenes ni vuelve a sembrar datos. Preparar QA, si fuera necesario, es un paso separado. Para conservar informes por ejecución, usar `QUALITY_REPORT_DIR=.local-quality/<ejecucion>/generated make qa-baselines` y después otra carpeta con `make qa-visual`. Revisar las diez capturas antes de guardar referencias en Git.
+
+## JSON privados al preparar n8n
+
+Los JSON de credenciales y del workflow 03 permanecen con permisos `0600` en `.local-quality/`. El contenedor tools los genera como root; n8n se ejecuta como node. En Linux, ese usuario no puede abrir directamente el archivo del bindmount. Reabrir `/dev/stdin` después de cambiar de usuario tampoco es una alternativa portable.
+
+La preparación entrega los bytes por una tubería sin incluirlos en argumentos o logs. Un proceso node no privilegiado lee el descriptor 0, crea un directorio privado `0700` en el volumen de n8n ya inicializado, escribe un archivo `0600`, ejecuta el importador real y elimina el temporal al terminar. Los errores de lectura/importación se propagan; no se publica el flujo si falla un paso. No se cambian los permisos de los archivos originales ni el entrypoint de producción.
+
+La prueba de esta preparación forma parte de `make qa-full`; el gate mantiene también las pruebas unitarias del traspaso y los recorridos HTTP reales de n8n y Segundazo. No se considera aprobado únicamente por una simulación de subprocess.

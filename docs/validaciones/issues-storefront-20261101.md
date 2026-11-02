@@ -68,3 +68,11 @@ Artefactos locales ignorados por Git en `.local-quality/issue-fixes-20261101/`: 
 La publicación se controla mediante el gate obligatorio `make qa-pr-check`, vinculado al HEAD y a la huella exacta del monorepo. Su recibo queda en `.local-quality/pr-receipt.json`; el registro final de gate, push, despliegues y comprobaciones públicas se conserva en `.local-quality/issue-fixes-20261101/release-state.json` y se comunica en las issues. No se debe modificar una fuente y reutilizar el recibo anterior.
 
 QA usa exclusivamente servicios y credenciales ficticias locales. No se prueban cobros externos ni una autorización real de Google. Las comprobaciones públicas posteriores son anónimas; no se altera stock productivo para probar inventario.
+
+## Compatibilidad del gate con permisos Linux (#16)
+
+Las correcciones de las tiendas se publicaron desde `8345a86` después del gate local completo y las comprobaciones públicas. Su CI remoto aprobó el conjunto rápido y detectó un fallo al preparar n8n: tools generaba dos JSON privados como root y el importador, ejecutado como node, no podía abrirlos en el bindmount Linux. El montaje de Colima/macOS no revelaba esa diferencia de UID.
+
+La preparación conserva `0600` y entrega los bytes capturados por una tubería a un proceso node no privilegiado. Este crea un temporal propio `0600` en un directorio `0700`, ejecuta el n8n real y limpia el temporal. Se propagan todos los fallos y no se incluyen payloads en argumentos o logs. La apertura directa de `/dev/stdin` se descartó tras fallar con el importador real; se lee el descriptor 0 sin reabrirlo.
+
+Verificación previa al gate del ajuste: 16 unitarias del traspaso/error, preparación completa real aprobada y tres recorridos HTTP de n8n/Segundazo aprobados. La repetición en Linux remoto sigue siendo obligatoria. Este ajuste afecta exclusivamente a QA y documentación; el árbol Git `apps/` debe coincidir con el de la publicación `8345a86`. Los registros de gate, CI y coincidencia de fuentes se conservan en `release-state.json` y la issue #16.
