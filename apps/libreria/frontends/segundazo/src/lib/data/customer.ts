@@ -6,13 +6,13 @@ import { sdk } from "@lib/config"
 import { isSeparateBookstore } from "@lib/store-brand"
 import { parseWishlistPending, WISHLIST_PENDING_COOKIE, withWishlistResult, type WishlistResult } from "@lib/wishlist-config"
 import medusaError from "@lib/util/medusa-error"
+import { loginErrorPath } from "./login-errors"
 import { HttpTypes } from "@medusajs/types"
 import { revalidateTag } from "next/cache"
 import { redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import {
   getAuthHeaders,
-  getCacheOptions,
   getCacheTag,
   getCartId,
   removeAuthToken,
@@ -31,10 +31,9 @@ export const retrieveCustomer =
       ...authHeaders,
     }
 
-    const next = {
-      ...(await getCacheOptions("customers")),
-    }
-
+    // Never cached: the backend must validate the token on every private read. A
+    // cached /me (keyed by the same bearer) kept showing the profile after the JWT
+    // expired and Medusa already answered 401.
     return await sdk.client
       .fetch<{ customer: HttpTypes.StoreCustomer & { has_account?: boolean } }>(`/store/customers/me`, {
         method: "GET",
@@ -42,8 +41,7 @@ export const retrieveCustomer =
           fields: "*orders,+has_account",
         },
         headers,
-        next,
-        cache: "force-cache",
+        cache: "no-store",
       })
       .then(({ customer }) => customer)
       .catch(() => null)
@@ -84,18 +82,20 @@ export async function completeGoogleSignIn(
   state: string,
   countryCode: string
 ) {
+  // A failed checkout sign-in returns to the login with next=checkout, so the retry resumes the purchase.
+  const loginDestination = (await cookies()).get("_login_destination")?.value
   let jwt: string
   try {
     const tokenResp = await sdk.auth.callback("customer", "google", { code, state })
     if (typeof tokenResp !== "string") {
       console.error("[google] unexpected MFA challenge response")
-      redirect(`/account?error=mfa_required`)
+      redirect(loginErrorPath("mfa_required", loginDestination))
     }
     jwt = tokenResp
   } catch (e) {
     if (isNextRedirect(e)) throw e
     console.error("[google] auth callback failed:", e)
-    redirect(`/account?error=callback_failed`)
+    redirect(loginErrorPath("callback_failed", loginDestination))
   }
 
   let finalToken: string = jwt
@@ -145,7 +145,7 @@ export async function completeGoogleSignIn(
           body: err.body,
         })
       )
-      redirect(`/account?error=customer_create_failed`)
+      redirect(loginErrorPath("customer_create_failed", loginDestination))
     }
   }
 
@@ -263,6 +263,18 @@ export async function saveCheckoutAddress(address: HttpTypes.StoreCreateCustomer
   }
 }
 
+/**
+ * Optional text fields of the address form. A field present in the form is always
+ * sent, so clearing it (e.g. deleting the phone) persists as null; a field the form
+ * does not render is left out and keeps its stored value. Medusa's store address
+ * payload accepts `address_name` and `phone` as nullable strings.
+ */
+function optionalAddressField(formData: FormData, name: "address_name" | "phone") {
+  if (!formData.has(name)) return {}
+  const value = String(formData.get(name) ?? "").trim()
+  return { [name]: value || null }
+}
+
 export const addCustomerAddress = async (
   currentState: Record<string, unknown>,
   formData: FormData
@@ -280,10 +292,11 @@ export const addCustomerAddress = async (
     postal_code: formData.get("postal_code") as string,
     province: formData.get("province") as string,
     country_code: formData.get("country_code") as string,
-    phone: formData.get("phone") as string,
+    ...optionalAddressField(formData, "address_name"),
+    ...optionalAddressField(formData, "phone"),
     is_default_billing: isDefaultBilling,
     is_default_shipping: isDefaultShipping,
-  }
+  } as HttpTypes.StoreCreateCustomerAddress
 
   const headers = {
     ...(await getAuthHeaders()),
@@ -327,18 +340,17 @@ export const listCustomerAddresses = async (): Promise<
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("customers")),
-  }
+  if (!headers.authorization) return []
 
+  // Same rule as retrieveCustomer: private data is only served after a fresh check.
   return sdk.client
     .fetch<{ addresses: HttpTypes.StoreCustomerAddress[] }>(
       `/store/customers/me/addresses`,
       {
         method: "GET",
+        query: { fields: "+address_name" },
         headers,
-        next,
-        cache: "force-cache",
+        cache: "no-store",
       }
     )
     .then(({ addresses }) => addresses)
@@ -366,13 +378,9 @@ export const updateCustomerAddress = async (
     postal_code: formData.get("postal_code") as string,
     province: formData.get("province") as string,
     country_code: formData.get("country_code") as string,
+    ...optionalAddressField(formData, "address_name"),
+    ...optionalAddressField(formData, "phone"),
   } as HttpTypes.StoreUpdateCustomerAddress
-
-  const phone = formData.get("phone") as string
-
-  if (phone) {
-    address.phone = phone
-  }
 
   const headers = {
     ...(await getAuthHeaders()),

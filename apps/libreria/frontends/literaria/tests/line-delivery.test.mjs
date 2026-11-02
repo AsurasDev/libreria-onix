@@ -14,3 +14,9 @@ test('import variant retains Celesa delivery for all destinations',()=>{
 test('unknown supply does not invent local availability',()=>{
  assert.match(lineDelivery({variant_sku:'unknown'}),/por confirmar/)
 })
+test('Bogota district aliases have the same local promise in cart and product',()=>{
+ for(const city of ['Bogotá, D.C.','Bogotá D. C.',' Bogotá, Distrito Capital ','BOGOTA\u00a0DC'])
+  assert.match(lineDelivery(local,city),/1 día hábil/)
+ for(const city of ['Bogotana','Medellín'])
+  assert.match(lineDelivery(local,city),/5 días hábiles/)
+})

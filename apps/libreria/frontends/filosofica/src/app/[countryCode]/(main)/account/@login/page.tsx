@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Inicia sesión en tu cuenta de Librería Medusa.",
 }
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams
-  return <LoginTemplate checkout={next === "checkout"} />
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string | string[]; error?: string | string[] }> }) {
+  const { next, error } = await searchParams
+  return <LoginTemplate checkout={next === "checkout"} error={error} />
 }

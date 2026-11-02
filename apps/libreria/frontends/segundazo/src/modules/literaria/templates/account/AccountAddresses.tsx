@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useState } from "react"
+import { useActionState, useId, useState } from "react"
 import { HttpTypes } from "@medusajs/types"
 import {
   addCustomerAddress,
@@ -27,6 +27,10 @@ function AddressForm({
     success: false,
     error: null,
   })
+  // Unique per instance: the list can render an edit form and the new-address
+  // form at once, so ids must not collide between them.
+  const uid = useId()
+  const fieldId = (name: string) => `${uid}-${name}`
 
   return (
     <form className="address-form" action={formAction}>
@@ -34,8 +38,9 @@ function AddressForm({
         <input type="hidden" name="addressId" value={address.id} />
       )}
       <div className="field">
-        <label>Etiqueta</label>
+        <label htmlFor={fieldId("address_name")}>Etiqueta</label>
         <input
+          id={fieldId("address_name")}
           name="address_name"
           defaultValue={address?.address_name ?? ""}
           placeholder="Casa, Oficina…"
@@ -43,16 +48,18 @@ function AddressForm({
       </div>
       <div className="field-row">
         <div className="field">
-          <label>Nombre</label>
+          <label htmlFor={fieldId("first_name")}>Nombre</label>
           <input
+            id={fieldId("first_name")}
             name="first_name"
             defaultValue={address?.first_name ?? ""}
             required
           />
         </div>
         <div className="field">
-          <label>Apellido</label>
+          <label htmlFor={fieldId("last_name")}>Apellido</label>
           <input
+            id={fieldId("last_name")}
             name="last_name"
             defaultValue={address?.last_name ?? ""}
             required
@@ -60,29 +67,36 @@ function AddressForm({
         </div>
       </div>
       <div className="field">
-        <label>Dirección</label>
+        <label htmlFor={fieldId("address_1")}>Dirección</label>
         <input
+          id={fieldId("address_1")}
           name="address_1"
           defaultValue={address?.address_1 ?? ""}
           required
         />
       </div>
       <div className="field">
-        <label>Apto / Interior</label>
-        <input name="address_2" defaultValue={address?.address_2 ?? ""} />
+        <label htmlFor={fieldId("address_2")}>Apto / Interior</label>
+        <input
+          id={fieldId("address_2")}
+          name="address_2"
+          defaultValue={address?.address_2 ?? ""}
+        />
       </div>
       <div className="field-row">
         <div className="field">
-          <label>Ciudad</label>
+          <label htmlFor={fieldId("city")}>Ciudad</label>
           <input
+            id={fieldId("city")}
             name="city"
             defaultValue={address?.city ?? ""}
             required
           />
         </div>
         <div className="field">
-          <label>Departamento</label>
+          <label htmlFor={fieldId("province")}>Departamento</label>
           <input
+            id={fieldId("province")}
             name="province"
             defaultValue={address?.province ?? ""}
           />
@@ -90,15 +104,20 @@ function AddressForm({
       </div>
       <div className="field-row">
         <div className="field">
-          <label>Código postal</label>
+          <label htmlFor={fieldId("postal_code")}>Código postal</label>
           <input
+            id={fieldId("postal_code")}
             name="postal_code"
             defaultValue={address?.postal_code ?? ""}
           />
         </div>
         <div className="field">
-          <label>Celular</label>
-          <input name="phone" defaultValue={address?.phone ?? ""} />
+          <label htmlFor={fieldId("phone")}>Celular</label>
+          <input
+            id={fieldId("phone")}
+            name="phone"
+            defaultValue={address?.phone ?? ""}
+          />
         </div>
       </div>
       <input type="hidden" name="country_code" value="co" />
@@ -146,7 +165,14 @@ export function AccountAddresses({ addresses }: AccountAddressesProps) {
     <div className="account-addresses">
       <div className="address-grid">
         {addresses.map((addr) => (
-          <div key={addr.id} className="address-card">
+          <div
+            key={addr.id}
+            className={
+              editingId === addr.id
+                ? "address-card address-card--editing"
+                : "address-card"
+            }
+          >
             <div className="address-card__label">
               {addr.address_name || "Dirección"}
             </div>

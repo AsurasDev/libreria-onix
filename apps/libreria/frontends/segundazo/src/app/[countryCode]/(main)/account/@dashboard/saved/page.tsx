@@ -1,6 +1,6 @@
+import { retrieveCustomer } from "@lib/data/customer"
 import { storeName } from "@lib/store-brand"
 import { Metadata } from "next"
-import { notFound } from "next/navigation"
 import { getSaved } from "@lib/data/wishlist"
 import { listBooksByIds } from "@modules/literaria/lib/data"
 import { toAccountEntry } from "@modules/literaria/lib/account-lists"
@@ -15,11 +15,12 @@ export default async function SavedPage(props: {
   params: Promise<{ countryCode: string }>
   searchParams: Promise<{ offset?: string }>
 }) {
+  if (!await retrieveCustomer()) return null
   const { countryCode } = await props.params
   const parsed = Number((await props.searchParams).offset ?? 0)
   const offset = Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0
   const page = await getSaved(offset)
-  if (!page) notFound()
+  if (!page) return null
 
   const books = await listBooksByIds(page.items.map(item => item.product_id), countryCode)
   const byId = new Map(books.map(book => [book.id, book]))

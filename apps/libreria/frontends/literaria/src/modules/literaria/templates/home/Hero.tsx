@@ -35,7 +35,7 @@ const Hero = ({
       >
         <HeroLogo variant={logoVariant} speed={logoSpeed} />
       </span>
-      <div className="hero__eyebrow reveal">
+      <div className="hero__eyebrow reveal" data-reveal="eager">
         <span>{texts.hero_location}</span>
         <span>{texts.hero_tagline}</span>
         <span style={{ textAlign: "right" }}>{texts.hero_season}</span>
@@ -44,7 +44,7 @@ const Hero = ({
         <SplitChars text={storeName} />
         <span className="dot">.</span>
       </h1>
-      <div className="hero__sub reveal">
+      <div className="hero__sub reveal" data-reveal="eager">
         <p>{texts.hero_subtitle}</p>
         <div className="hero__meta">
           <div>{catalogCount} títulos en catálogo</div>

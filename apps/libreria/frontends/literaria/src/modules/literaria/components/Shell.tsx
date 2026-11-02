@@ -66,18 +66,33 @@ const Shell = ({ cartCount, customer = null, wishlistIds = null, children }: Pro
   // translated down, overlapping the marquee). Keying on pathname re-attaches it.
   useEffect(() => {
     const reveals = document.querySelectorAll(".reveal, .reveal-chars, .manifesto")
-    const io = new IntersectionObserver(
-      (entries) =>
+    const onEntries =
+      (observer: IntersectionObserver) => (entries: IntersectionObserverEntry[]) =>
         entries.forEach((e) => {
           if (e.isIntersecting) {
             e.target.classList.add("is-visible")
-            io.unobserve(e.target)
+            observer.unobserve(e.target)
           }
-        }),
+        })
+    const io: IntersectionObserver = new IntersectionObserver(
+      (entries) => onEntries(io)(entries),
       { threshold: 0.15, rootMargin: "0px 0px -10% 0px" }
     )
-    reveals.forEach((el) => io.observe(el))
-    return () => io.disconnect()
+    // Essential first-screen content (data-reveal="eager", e.g. the home intro
+    // at the bottom of the 100vh hero) reveals as soon as any part of it is in
+    // the viewport. With the scroll threshold and -10% bottom margin, a short
+    // block sitting at the fold stayed hidden until the visitor scrolled.
+    const eager: IntersectionObserver = new IntersectionObserver(
+      (entries) => onEntries(eager)(entries),
+      { threshold: 0 }
+    )
+    reveals.forEach((el) =>
+      (el.getAttribute("data-reveal") === "eager" ? eager : io).observe(el)
+    )
+    return () => {
+      io.disconnect()
+      eager.disconnect()
+    }
   }, [pathname])
 
   // The wishlist provider also hosts its dialog and toast region, like the search here.

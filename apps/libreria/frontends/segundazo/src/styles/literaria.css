@@ -1040,6 +1040,13 @@ button {
   opacity: 1;
   transform: translateY(0);
 }
+/* Reduced motion: keep the fade, drop the vertical travel. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transform: none;
+    transition-property: opacity;
+  }
+}
 
 /* Reveal characters (letter-by-letter) */
 .split-char {

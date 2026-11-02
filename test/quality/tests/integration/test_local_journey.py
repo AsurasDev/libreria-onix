@@ -481,6 +481,8 @@ def test_bag_keeps_local_and_supplier_lines_with_own_price_and_destination_lead_
     page.screenshot(path=report_path(f"bag-no-city-{viewport['width']}.png"), full_page=True)
 
     for address, local_text in ((BOGOTA, 'Inventario local · entrega estimada en Bogotá: aproximadamente 1 día hábil.'),
+                                ({**BOGOTA, 'city': 'Bogotá, D.C.'}, 'Inventario local · entrega estimada en Bogotá: aproximadamente 1 día hábil.'),
+                                ({**BOGOTA, 'city': 'Bogotá D. C.'}, 'Inventario local · entrega estimada en Bogotá: aproximadamente 1 día hábil.'),
                                 (MEDELLIN, 'Inventario local · entrega estimada: aproximadamente 5 días hábiles en otras ciudades de Colombia.')):
         store.json('/store/carts/' + cart_id, method='POST', json={'shipping_address': address})
         # The bag reads a tag-cached cart: a real quantity action revalidates it, as for a buyer.

@@ -8,6 +8,11 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import BookRow from "../../components/BookRow"
 import type { Author, Book, Collection, Publisher } from "../../data/books"
 import { isbnScore, norm, padNum } from "../../lib/util"
+import {
+  isSearchFilterDisabled,
+  resolveSearchFilter,
+  type SearchFilter,
+} from "../../lib/search-filters"
 
 const SEARCH_HINTS = [
   "un autor…",
@@ -19,7 +24,7 @@ const SEARCH_HINTS = [
   "una editorial pequeña…",
   "el año en que naciste…",
 ]
-type Filter = "todos" | "libros" | "autores" | "editoriales" | "colecciones"
+type Filter = SearchFilter
 type Sort =
   | "relevance"
   | "year-desc"
@@ -169,6 +174,14 @@ const SearchView = ({
     collections: collectionResults.length,
   }
 
+  // A tab left without matches by a new query (e.g. "Autores 0" after searching an
+  // ISBN) falls back to "Todos" instead of staying active, disabled and hiding the
+  // matches of other types.
+  const activeFilter = resolveSearchFilter(filter, counts)
+  useEffect(() => {
+    if (activeFilter !== filter) setFilter(activeFilter)
+  }, [activeFilter, filter])
+
   const searchExamples = useMemo(
     () => Array.from(new Set([
       ...BOOKS.slice(0, 3).map((book) => book.title),
@@ -179,14 +192,14 @@ const SearchView = ({
   )
 
   const showBooks =
-    (filter === "todos" || filter === "libros") && sortedBooks.length > 0
+    (activeFilter === "todos" || activeFilter === "libros") && sortedBooks.length > 0
   const showAuthors =
-    (filter === "todos" || filter === "autores") && authorResults.length > 0
+    (activeFilter === "todos" || activeFilter === "autores") && authorResults.length > 0
   const showPublishers =
-    (filter === "todos" || filter === "editoriales") &&
+    (activeFilter === "todos" || activeFilter === "editoriales") &&
     publisherResults.length > 0
   const showCollections =
-    (filter === "todos" || filter === "colecciones") &&
+    (activeFilter === "todos" || activeFilter === "colecciones") &&
     collectionResults.length > 0
 
   const suggestion = useMemo(() => {
@@ -281,7 +294,11 @@ const SearchView = ({
           </div>
 
           <div className="bus-toolbar">
-            <div className="bus-toolbar__filters">
+            <div
+              className="bus-toolbar__filters"
+              role="group"
+              aria-label="Filtrar resultados por tipo"
+            >
               {(
                 [
                   ["todos", "Todos", counts.total],
@@ -294,9 +311,10 @@ const SearchView = ({
                 <button
                   key={id}
                   type="button"
-                  className={filter === id ? "is-active" : ""}
+                  className={activeFilter === id ? "is-active" : ""}
+                  aria-pressed={activeFilter === id}
                   onClick={() => setFilter(id)}
-                  disabled={n === 0}
+                  disabled={isSearchFilterDisabled(id, activeFilter, counts)}
                 >
                   {label} <span className="bus-toolbar__count">{n}</span>
                 </button>

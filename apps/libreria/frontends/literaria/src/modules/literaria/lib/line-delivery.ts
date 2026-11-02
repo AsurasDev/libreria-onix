@@ -8,7 +8,7 @@ export function lineDelivery(line: {
   if (/^literaria-local-\d{13}$/.test(sku)) {
     const destination = city?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
     if (!destination) return "Inventario local · Bogotá: aproximadamente 1 día hábil; otras ciudades de Colombia: aproximadamente 5 días hábiles."
-    const bogota = /^(bogota|bogota d\.?c\.?|bogota,? distrito capital)$/.test(destination)
+    const bogota = /^(bogota|bogotadc|bogotadistritocapital)$/.test(destination.replace(/[.,\s]+/g, ""))
     return bogota ? "Inventario local · entrega estimada en Bogotá: aproximadamente 1 día hábil."
       : "Inventario local · entrega estimada: aproximadamente 5 días hábiles en otras ciudades de Colombia."
   }

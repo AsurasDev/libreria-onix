@@ -1,6 +1,22 @@
 # PROGRESS
 
-Estado vivo del trabajo. Resumen vigente al cierre del 31-oct-2026 (Colombia). Las entradas posteriores de historial conservan el contexto y no sustituyen este estado.
+Estado vivo del trabajo. La sección Estado vigente registra el trabajo activo; los resúmenes y seguimientos posteriores conservan el historial.
+
+## Estado vigente — corrección de issues, 1 nov 2026
+
+Usuario autoriza corregir los bugs registrados por prioridad, delegar a Claude, validar con Playwright y publicar solo tras aprobar.
+
+- Claude completó las entregas priority, catalog y fidelity, más la corrección de layout de direcciones. El coordinador revisó y completó las guardas de todas las rutas privadas/pedidos, la lectura explícita de address_name, los alias de Bogotá en bolsa y la restauración de catálogos grandes.
+- P1 #4/#10: 3/3 Playwright reales aprobadas (teclado en escritorio/móvil y expiración real del JWT QA con 401 del backend y login en seis rutas privadas).
+- P2 y visual: catálogo 5/5, cuenta/etiquetas 5/5 e inicio 5/5. Son 18 regresiones nuevas. Se descubrió y registró #14 (formulario desbordado interceptaba clics); corregido por Claude y probado sin force a 1280/390 px. TypeScript y 355 unitarias de las tres tiendas aprobadas.
+- #5/#6 anteriores se conservan; la corrección #6 se completa para la estimación de bolsa y se amplía la prueba integrada. Deben pasar nuevamente junto con las integraciones existentes en el gate final.
+- Baselines: generados con make qa-baselines, diez imágenes inspeccionadas y make qa-visual 10/10. Comparación original/corregida del encuadre tipográfico: cero píxeles distintos por encima de delta16, escritorio y móvil. No se afirma paridad de toda la página ni se cambian ajustes A1–A4/features de #2.
+- Informe versionado: docs/validaciones/issues-storefront-20261101.md. Evidencia completa local: .local-quality/issue-fixes-20261101/. Los intentos fallidos se conservan; no cuentan como aprobación.
+- Siguiente paso exacto del cierre: guardar estas fuentes/referencias en un commit limpio; ejecutar make qa-pr-check (CI + full por el alcance acumulado), push con hook, exportar ese Git y desplegar las tres tiendas; comprobarlas anónimamente y actualizar issues. No crear otro PR: ya existe #1. Nunca publicar un intento fallido ni omitir el gate.
+- Registro final de esas operaciones: .local-quality/issue-fixes-20261101/release-state.json, junto con .local-quality/pr-receipt.json. Registrar allí HEAD, resultado real y deployments sin alterar fuentes ya validadas. Las issues recibirán el enlace al commit y sus resultados. #2 conserva pendientes de ajustes/decisiones aunque se resuelvan B1/B2.
+- Coordinación: un único gate Docker a cargo del coordinador; no iniciar QA/reset/reseed concurrente. QA aislado sin credenciales productivas, compras/cobros reales ni stock ficticio en producción.
+
+## Resumen previo (histórico; el estado vigente está arriba)
 
 ## Completado y verificado
 
@@ -318,3 +334,15 @@ No se cambiaron fuentes de aplicaciones, referencias, despliegues ni inventario 
 
 
 **Seguimiento 2026-11-01 15:20 Colombia:** Añadida regresión real desktop/móvil a la bolsa mixta: alcanzar el stock local, rechazar una unidad adicional, conservar las tres líneas y comprobar cantidad persistida en API; después reducir nuevamente. Sin mocks ni compras productivas. Se guarda corrección #5 y se inicia gate completo único, log `.local-quality/celesa-bag-gate-20261101.log`; no lanzar otro QA mientras esté activo. No marcar #5 corregida en producción antes de resultado y despliegue.
+
+
+**Seguimiento 2026-11-01 17:25 Colombia:** Corrección de bolsa #5 en 014bbac: primer gate tuvo 60/61 (falló apertura de menú móvil, no regresión local). Repetición íntegra sin cambios pasó todas las etapas y 61/61 combinadas; log `.local-quality/celesa-bag-gate-retry-20261101.log`. Push verificado por hook/servidor en `.local-quality/celesa-bag-push-20261101.log`. Incluye confirmación de cantidad persistida al rechazar sobrestock en desktop y móvil. #5/#6 están corregidas en rama, todavía no se afirma que estén desplegadas. Siguiente exacto: desplegar fuentes Git 014bbac con Railway para Literaria y ERPNext, verificar versión/salud, y revisar guardas SQL, ubicación/bodega y calendario reales sin importar stock de prueba. No repetir importaciones editoriales ni mediciones históricas.
+
+
+**Seguimiento 2026-11-01 18:22 Colombia:** Se verificó contexto production/proyecto y servicios SUCCESS antes de mutar. Se exportó Git 014bbac a `.local-quality/celesa-release-014bbac` (sin modificaciones locales) y se inició despliegue Literaria 25fbba5f-c20a-4ea8-8e6f-67eb32024125; carga ERPNext iniciada sesión 29368, log `.local-quality/celesa-erp-deploy-20261101.log`. No se alteraron stock ni configuración. Siguiente: recoger esa sesión y consultar ambos despliegues hasta resultado, verificar salud y formulario/configuración productiva; no afirmar aplicadas las correcciones hasta SUCCESS y comprobación.
+
+
+**Seguimiento 2026-11-01 19:27 Colombia:** Railway confirma ambos despliegues de Git 014bbac en SUCCESS/RUNNING: Literaria 25fbba5f-c20a-4ea8-8e6f-67eb32024125 y ERPNext 45aff69b-6cec-4502-bed5-63ec21203787. Evidencia `.local-quality/celesa-postdeploy-20261101.json`; consulta HTTP de salud en `celesa-health-20261101.json`. Las correcciones #5/#6 ya están en imágenes productivas. Aún falta inspección autenticada del formulario, correspondencia bodega/ubicación, calendario y guardas; no se cargaron cantidades de prueba ni se realizaron compras.
+
+
+**Verificación productiva 2026-11-01 21:27 Colombia:** Inspección Frappe de solo lectura por Railway SSH desde bench/sites correcta. DocType Local Inventory Import existe. Única empresa configurada: `Pruebas Integracion Libreria`, `default_holiday_list=null`; bodegas existentes conservan sufijo PIL, incluida Pruebas Contrato. Evidencia `.local-quality/celesa-erp-config-audit-sites-20261101.log`. No se inventó empresa/bodega/calendario ni se cambió stock. Bloqueo operativo verificable: falta identificar la empresa/bodega física y configurar su calendario real antes de habilitar inventario local. Siguiente: revisar correspondencia Medusa y guardas sin mutaciones; solicitar datos operativos si no constan en configuración autorizada.

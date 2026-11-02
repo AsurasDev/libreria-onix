@@ -6,6 +6,7 @@ import ts from 'typescript'
 import { createLoader } from './support/load.mjs'
 
 const wishlistConfig = createLoader()('lib/wishlist-config.ts')
+const loginErrors = createLoader()('lib/data/login-errors.ts')
 
 function fixture(destination = 'checkout', newAccount = false, separate = false, pending = null) {
   const calls = []
@@ -17,12 +18,13 @@ function fixture(destination = 'checkout', newAccount = false, separate = false,
     delete: key => values.delete(key),
   }
   const registeredToken = `test.${Buffer.from(JSON.stringify({ actor_id: 'cus_registered' })).toString('base64url')}.test`
-  const token = newAccount
+  const token = destination?.startsWith?.('fail:') ? 'fail' : newAccount
     ? `test.${Buffer.from(JSON.stringify({ user_metadata: { email: 'new-buyer@example.com' } })).toString('base64url')}.test`
     : registeredToken
   const dependencies = {
     '@lib/store-brand': { isSeparateBookstore: separate },
     '@lib/wishlist-config': wishlistConfig,
+    './login-errors': loginErrors,
     '@lib/util/storefront-error': { storefrontError: () => 'error' },
     '@lib/util/medusa-error': { default: e => { throw e } },
     '@lib/config': { sdk: {
@@ -39,7 +41,10 @@ function fixture(destination = 'checkout', newAccount = false, separate = false,
           ? { customer: { id: 'cus_registered' } }
           : { cart: { id: 'cart_preserved', customer_id: null, items: [{ id: 'item_1' }] } }
       } },
-      auth: { login: async () => ({ location: 'https://accounts.google.com/test' }), callback: async () => token },
+      auth: { login: async () => ({ location: 'https://accounts.google.com/test' }), callback: async () => {
+        if (token === 'fail') throw Object.assign(new Error('expired code'), { status: 401 })
+        return token
+      } },
       store: { cart: { transferCart: async id => calls.push(['transfer', id]) } },
     } },
     'next/cache': { revalidateTag: tag => calls.push(['revalidate', tag]) },
@@ -116,4 +121,25 @@ test('Google callback without a readable pending action goes to the saved list',
   const { functions, calls } = fixture('wishlist', false, false, '{broken')
   await assert.rejects(functions.completeGoogleSignIn('code', 'state', 'co'), /redirect:\/account\/saved$/)
   assert.equal(calls.some(call => call[0] === 'wishlist'), false)
+})
+
+test('#7 a failed Google callback keeps next=checkout and never forwards provider details', async () => {
+  for (const [destination, expected] of [['checkout', '/account?error=callback_failed&next=checkout'], ['account', '/account?error=callback_failed']]) {
+    const failing = fixture(`fail:${destination}`) // the token exchange throws
+    failing.values.set('_login_destination', destination)
+    await assert.rejects(failing.functions.completeGoogleSignIn('code-secret', 'state-secret', 'co'), (error) => {
+      assert.equal(error.message, `redirect:${expected}`)
+      assert.ok(!/secret/.test(error.message))
+      return true
+    })
+  }
+})
+
+test('#7 only known login error codes produce a fixed message', () => {
+  assert.match(loginErrors.loginErrorMessage('google_auth_failed'), /Google/)
+  assert.match(loginErrors.loginErrorMessage('callback_failed'), /Inténtalo de nuevo/)
+  for (const value of ['<script>alert(1)</script>', 'toString', '__proto__', undefined, ['callback_failed']]) {
+    assert.equal(loginErrors.loginErrorMessage(value), null)
+  }
+  assert.equal(loginErrors.loginErrorPath('google_cancelled', 'wishlist'), '/account?error=google_cancelled')
 })

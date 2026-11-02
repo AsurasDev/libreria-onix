@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { NextRequest } from "next/server"
 import { isSeparateBookstore } from "@lib/store-brand"
 import { sdk } from "@lib/config"
+import { loginErrorPath } from "@lib/data/login-errors"
 
 export async function GET(
   request: NextRequest,
@@ -14,7 +15,9 @@ export async function GET(
   const error = request.nextUrl.searchParams.get("error")
 
   if (error || !code || !state) {
-    redirect(`/account?error=google_auth_failed`)
+    // Only a fixed code is forwarded; Google's own error text and any code/state stay out of the URL.
+    const destination = request.cookies.get("_login_destination")?.value
+    redirect(loginErrorPath(error === "access_denied" ? "google_cancelled" : "google_auth_failed", destination))
   }
 
   if (!isSeparateBookstore) {

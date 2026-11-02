@@ -9,13 +9,18 @@ import {
 } from "next/font/google"
 import "styles/globals.css"
 
+// The design loads the optical-size axis (opsz 12..96 / 6..72) from Google
+// Fonts. Without `axes`, next/font only fetches wght and the browser cannot
+// apply optical sizing, so large titles render ~13% wider than the original.
 const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
+  axes: ["opsz"],
   variable: "--font-bricolage",
   display: "swap",
 })
 const newsreader = Newsreader({
   subsets: ["latin"],
+  axes: ["opsz"],
   style: ["normal", "italic"],
   variable: "--font-newsreader",
   display: "swap",

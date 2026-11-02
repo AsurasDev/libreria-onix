@@ -1,5 +1,4 @@
 import { Metadata } from "next"
-import { notFound } from "next/navigation"
 import { retrieveCustomer, listCustomerAddresses } from "@lib/data/customer"
 import { AccountAddresses } from "@modules/literaria/templates/account/AccountAddresses"
 
@@ -11,9 +10,8 @@ export const metadata: Metadata = {
 export default async function AddressesPage() {
   const customer = await retrieveCustomer().catch(() => null)
 
-  if (!customer) {
-    notFound()
-  }
+  // Expired or revoked session: the account layout shows sign-in instead (no 404).
+  if (!customer) return null
 
   const addresses = await listCustomerAddresses().catch(() => [])
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useId } from "react"
 import { HttpTypes } from "@medusajs/types"
 import { updateCustomer } from "@lib/data/customer"
 
@@ -31,29 +31,35 @@ export function AccountProfile({ customer }: AccountProfileProps) {
     updateProfileAction,
     null
   )
+  // Unique per instance: ids must not collide with other forms on the page.
+  const uid = useId()
+  const fieldId = (name: string) => `${uid}-${name}`
 
   return (
     <div className="account-profile">
       <form action={formAction}>
         <div className="field">
-          <label>Nombre</label>
+          <label htmlFor={fieldId("first_name")}>Nombre</label>
           <input
+            id={fieldId("first_name")}
             name="first_name"
             defaultValue={customer.first_name ?? ""}
             required
           />
         </div>
         <div className="field">
-          <label>Apellido</label>
+          <label htmlFor={fieldId("last_name")}>Apellido</label>
           <input
+            id={fieldId("last_name")}
             name="last_name"
             defaultValue={customer.last_name ?? ""}
             required
           />
         </div>
         <div className="field">
-          <label>Correo</label>
+          <label htmlFor={fieldId("email")}>Correo</label>
           <input
+            id={fieldId("email")}
             name="email"
             type="email"
             defaultValue={customer.email}
@@ -61,8 +67,9 @@ export function AccountProfile({ customer }: AccountProfileProps) {
           />
         </div>
         <div className="field">
-          <label>Celular</label>
+          <label htmlFor={fieldId("phone")}>Celular</label>
           <input
+            id={fieldId("phone")}
             name="phone"
             type="tel"
             defaultValue={customer.phone ?? ""}

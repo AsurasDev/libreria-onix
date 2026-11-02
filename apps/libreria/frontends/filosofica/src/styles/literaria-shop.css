@@ -2307,6 +2307,26 @@ a.order-line:hover .order-line__title { color: var(--accent); }
   transition: color var(--t-fast) var(--ease);
 }
 .address-form__cancel:hover { color: var(--accent); }
+/* Edición en sitio: la tarjeta abarca toda la fila del grid y el formulario
+   nunca supera su contenedor (sin desbordar sobre «Agregar dirección»). */
+.address-card { min-width: 0; }
+.address-card--editing { grid-column: 1 / -1; }
+.address-form { min-width: 0; }
+.address-form .field,
+.address-form .field-row > * { min-width: 0; }
+.address-form .field-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.address-form .field input { width: 100%; min-width: 0; }
+.address-form__actions { flex-wrap: wrap; gap: 12px 20px; }
+.address-form__actions .account-auth__submit {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .address-form .field-row { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ---------- Perfil ---------- */
 .account-profile { display: grid; gap: 16px; max-width: 640px; }

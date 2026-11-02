@@ -5,10 +5,31 @@ import { storeName } from "@lib/store-brand"
 import CoverArtwork from "../../components/CoverArtwork"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react"
 import BookRow from "../../components/BookRow"
 import type { Book, Collection } from "../../data/books"
 import { fmtCOP, padNum } from "../../lib/util"
+import {
+  CATALOG_ALL,
+  CATALOG_DEFAULTS,
+  catalogSnapshotKey,
+  parseCatalogSnapshot,
+  readCatalogState,
+  sameSearch,
+  serializeCatalogSnapshot,
+  writeCatalogSearch,
+  type CatalogFilters,
+  type CatalogSort,
+  type CatalogView,
+} from "../../lib/catalog-view-state"
 import { WISHLIST_MODEL } from "@lib/wishlist-config"
 import { toWishBook } from "../../lib/wishlist-store"
 import SaveButton from "../../components/SaveButton"
@@ -16,21 +37,23 @@ import InterestButton from "../../components/InterestButton"
 
 const PAGE_SIZE = 8
 
-type Sort =
-  | "curated"
-  | "price-asc"
-  | "price-desc"
-  | "year-asc"
-  | "year-desc"
-  | "title"
+type Sort = CatalogSort
 
-type View = "grid" | "list"
+type View = CatalogView
 
-const ALL = "Todos"
+const ALL = CATALOG_ALL
 
-type Filters = { genre: string; publisher: string; format: string }
+type Filters = CatalogFilters
 
-const NO_FILTERS: Filters = { genre: ALL, publisher: ALL, format: ALL }
+const NO_FILTERS: Filters = CATALOG_DEFAULTS.filters
+
+// Runs before paint on the client (no flash of the default state) and is a no-op
+// during SSR, so the server and the first client render stay identical.
+const useClientLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect
+
+const knownValues = (books: Book[], pick: (b: Book) => string) =>
+  Array.from(new Set(books.map(pick).filter(Boolean)))
 
 type Props = {
   collection: Collection
@@ -99,8 +122,7 @@ const FilterBar = ({
   resultCount: number
 }) => {
   // Unknown (empty) values are never offered as filters.
-  const known = (pick: (b: Book) => string) =>
-    Array.from(new Set(allBooks.map(pick).filter(Boolean)))
+  const known = (pick: (b: Book) => string) => knownValues(allBooks, pick)
   const genres = [ALL, ...known((b) => b.genre)]
   const publishers = [ALL, ...known((b) => b.publisher)].sort((a, b) =>
     a === ALL ? -1 : b === ALL ? 1 : a.localeCompare(b)
@@ -115,13 +137,18 @@ const FilterBar = ({
     <div className="col-filters">
       {genres.length > 1 && (
       <div className="col-filters__row">
-        <span className="col-filters__label">Género</span>
-        <div className="col-filters__chips">
+        <span className="col-filters__label" id="col-filters-genre">Género</span>
+        <div
+          className="col-filters__chips"
+          role="group"
+          aria-labelledby="col-filters-genre"
+        >
           {genres.map((g) => (
             <button
               key={g}
               type="button"
               className={filters.genre === g ? "is-active" : ""}
+              aria-pressed={filters.genre === g}
               onClick={() => set("genre")(g)}
               data-cursor={g}
             >
@@ -183,11 +210,26 @@ const CollectionView = ({
   blurb,
   isCatalog = false,
 }: Props) => {
-  const [sort, setSort] = useState<Sort>("curated")
-  const [view, setView] = useState<View>("grid")
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [sort, setSortState] = useState<Sort>(CATALOG_DEFAULTS.sort)
+  const [view, setView] = useState<View>(CATALOG_DEFAULTS.view)
+  const [filters, setFiltersState] = useState<Filters>(NO_FILTERS)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  // Until the URL/session state has been read, nothing is written back.
+  const [restored, setRestored] = useState(false)
+  const [pendingScroll, setPendingScroll] = useState<number | null>(null)
+  const limitRef = useRef(limit)
+  limitRef.current = limit
+
+  // A new sort or filter starts again from the first page.
+  const setSort = (next: Sort) => {
+    setSortState(next)
+    setLimit(PAGE_SIZE)
+  }
+  const setFilters = (next: Filters) => {
+    setFiltersState(next)
+    setLimit(PAGE_SIZE)
+  }
 
   const filtered = useMemo(() => {
     if (!isCatalog) return books
@@ -221,9 +263,91 @@ const CollectionView = ({
   const visible = sorted.slice(0, limit)
   const hasMore = limit < sorted.length
 
+  const options = useMemo(
+    () => ({
+      genres: knownValues(books, (b) => b.genre),
+      publishers: knownValues(books, (b) => b.publisher),
+      formats: knownValues(books, (b) => b.format),
+      filterable: isCatalog,
+    }),
+    [books, isCatalog]
+  )
+
+  // Restore (once per mount) what the reader had before opening a book: filters,
+  // sort and view from this history entry's URL, loaded amount and scroll from a
+  // bounded session snapshot bound to that same URL. Invalid values are ignored.
+  useClientLayoutEffect(() => {
+    if (restored) return
+    const { pathname, search } = window.location
+    const state = readCatalogState(search, options)
+    setFiltersState(state.filters)
+    setSortState(state.sort)
+    setView(state.view)
+    let raw: string | null = null
+    try {
+      raw = window.sessionStorage.getItem(catalogSnapshotKey(pathname))
+    } catch {
+      raw = null
+    }
+    const snapshot = parseCatalogSnapshot(raw, {
+      search: writeCatalogSearch(search, state),
+      pageSize: PAGE_SIZE,
+      available: books.length,
+      now: Date.now(),
+    })
+    if (snapshot) {
+      setLimit(snapshot.limit)
+      setPendingScroll(snapshot.scrollY)
+    }
+    setRestored(true)
+  }, [restored, options, books.length])
+
+  // Keep this history entry's URL in sync, preserving any unrelated parameter.
+  // Next.js integrates native replaceState (null state: Next keeps its own router
+  // state and useSearchParams in sync): no navigation, no reload, no new entry.
   useEffect(() => {
-    setLimit(PAGE_SIZE)
-  }, [sort, filters.genre, filters.publisher, filters.format])
+    if (!restored) return
+    const { pathname, search, hash } = window.location
+    const next = writeCatalogSearch(search, { filters, sort, view })
+    if (sameSearch(next, search)) return
+    window.history.replaceState(null, "", pathname + next + hash)
+  }, [restored, filters, sort, view])
+
+  useEffect(() => {
+    if (pendingScroll === null) return
+    const id = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: pendingScroll, behavior: "auto" })
+      setPendingScroll(null)
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [pendingScroll])
+
+  const saveSnapshot = useCallback(() => {
+    try {
+      const { pathname, search } = window.location
+      window.sessionStorage.setItem(
+        catalogSnapshotKey(pathname),
+        serializeCatalogSnapshot({
+          search,
+          limit: limitRef.current,
+          scrollY: Math.max(0, Math.round(window.scrollY)),
+          savedAt: Date.now(),
+        })
+      )
+    } catch {
+      // Storage unavailable (private mode, quota): restoring is best effort.
+    }
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener("pagehide", saveSnapshot)
+    return () => window.removeEventListener("pagehide", saveSnapshot)
+  }, [saveSnapshot])
+
+  // Opening a book (or any link) records the loaded amount and scroll position.
+  const onLinkCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if ((event.target as Element | null)?.closest?.("a[href]")) saveSnapshot()
+  }
 
   useEffect(() => {
     const el = sentinelRef.current
@@ -243,7 +367,7 @@ const CollectionView = ({
   const titleWords = collection.short.split(" ")
 
   return (
-    <div className="page-coleccion">
+    <div className="page-coleccion" onClickCapture={onLinkCapture}>
       <section className="col-hero">
         <div>
           <div className="col-hero__eyebrow">
@@ -321,10 +445,15 @@ const CollectionView = ({
             <option value="title">Título A–Z</option>
           </select>
         </div>
-        <div className="col-toolbar__view">
+        <div
+          className="col-toolbar__view"
+          role="group"
+          aria-label="Vista del catálogo"
+        >
           <button
             type="button"
             className={view === "grid" ? "is-active" : ""}
+            aria-pressed={view === "grid"}
             onClick={() => setView("grid")}
             data-cursor="Vista cuadrícula"
           >
@@ -333,6 +462,7 @@ const CollectionView = ({
           <button
             type="button"
             className={view === "list" ? "is-active" : ""}
+            aria-pressed={view === "list"}
             onClick={() => setView("list")}
             data-cursor="Vista lista"
           >
