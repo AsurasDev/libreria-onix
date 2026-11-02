@@ -14,12 +14,22 @@ type Props = {
 const Nav = ({ cartCount, onSearch }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const pathname = usePathname()
+  const [menuPath, setMenuPath] = useState(pathname)
+  // The SSR button does nothing until React has hydrated and attached its
+  // handlers: keep it disabled until then instead of silently dropping taps.
+  const [interactive, setInteractive] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const { signedIn, state } = useWishlist()
   const savedCount = state.saved.size
 
   // Narrow screens: Autores and Editoriales live in a disclosure menu.
-  useEffect(() => setMenuOpen(false), [pathname])
+  // Close it only on a real route change. A mount effect closing it would run
+  // after the hydration commit and could revert a tap made in between.
+  if (menuPath !== pathname) {
+    setMenuPath(pathname)
+    setMenuOpen(false)
+  }
+  useEffect(() => setInteractive(true), [])
   useEffect(() => {
     if (!menuOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -94,6 +104,7 @@ const Nav = ({ cartCount, onSearch }: Props) => {
           className="nav__menu"
           aria-expanded={menuOpen}
           aria-controls="nav-links"
+          disabled={!interactive}
           onClick={() => setMenuOpen((value) => !value)}
         >
           {menuOpen ? "Cerrar" : "Menú"}

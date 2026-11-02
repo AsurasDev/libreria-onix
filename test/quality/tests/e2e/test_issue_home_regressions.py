@@ -93,6 +93,45 @@ def test_home_intro_visible_in_first_frame_without_scroll(browser, browser_conte
         context.close()
 
 
+
+def test_mobile_menu_waits_for_javascript_and_opens_on_first_ready_tap(page):
+    """Delay real client assets, never replace an own service response.
+
+    The server-rendered menu used to accept and lose taps before React attached
+    its handler. Once the original files arrive, one ready tap must open it.
+    """
+    page.set_viewport_size({'width': 390, 'height': 844})
+    chunks = re.compile(r'.*/_next/static/chunks/.*\.js(?:\?.*)?$')
+    pending = []
+
+    def hold(route):
+        pending.append(route)
+
+    page.route(chunks, hold)
+    try:
+        page.goto(BASE + '/', wait_until='commit')
+        menu = page.locator('button.nav__menu')
+        expect(menu).to_have_text('Menú')
+        expect(menu).to_be_visible()
+        expect(menu).to_be_disabled()
+        expect(menu).to_have_attribute('aria-expanded', 'false')
+        assert pending, 'La prueba debe haber retrasado los assets reales de React'
+    finally:
+        # Continue with the original server bytes, then let subsequent chunks pass.
+        for route in list(pending):
+            route.continue_()
+        page.unroute(chunks, hold)
+
+    expect(menu).to_be_enabled(timeout=15000)
+    menu.click()
+    nav = page.get_by_role('navigation', name='Principal')
+    expect(menu).to_have_attribute('aria-expanded', 'true')
+    expect(nav.get_by_role('link', name='Autores', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(menu).to_have_attribute('aria-expanded', 'false')
+    expect(menu).to_be_focused()
+
+
 def test_home_fonts_ready_with_optical_size_axis(browser, browser_context_args):
     context, page, errors = open_home(browser, browser_context_args, 1280, 900, 'reduce')
     try:

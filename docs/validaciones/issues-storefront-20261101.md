@@ -17,21 +17,30 @@ El usuario autorizó corregir los bugs de GitHub por prioridad, delegar a Claude
 | #11 | Cada etiqueta de perfil y direcciones está asociada a un campo; los formularios simultáneos tienen identificadores distintos. |
 | #12 | Se envía `address_name` en altas/ediciones y se solicita explícitamente al listar direcciones: Medusa no lo incluye por defecto. |
 | #13 | Un celular vacío se envía como `null`; los campos ausentes del formulario conservan su valor. |
+| #15 | El menú móvil no acepta clics antes de hidratar; el cierre depende de cambios reales de ruta y conserva Escape/foco. |
 | #14 | Hallazgo durante Playwright: el formulario de edición desbordaba sobre Agregar dirección. La tarjeta editada ocupa la fila y campos/botones se ajustan al ancho. |
 | #2 · B1/B2 | La introducción se revela desde el primer encuadre. Las fuentes incluyen el eje óptico `opsz` del original. |
 
 Los ajustes editoriales/visuales A1–A4 y las features F1/F2 de #2 quedan separados de los bugs. No se retiran Guardados ni el menú móvil, ni se cambian silueta SVG, copy o énfasis editorial para forzar igualdad con un prototipo de contenido distinto.
 
-## Verificación previa al commit
+## Verificación previa al commit final
 
-- TypeScript y 355 pruebas unitarias de las tres tiendas: 126 Literaria, 113 Segundazo y 116 Filosófica; cero fallos en la reconstrucción QA.
+- TypeScript y 364 pruebas unitarias de las tres tiendas: 129 Literaria, 116 Segundazo y 119 Filosófica; cero fallos en la reconstrucción QA.
 - Playwright P1: 3/3, incluyendo teclado en 1280×900 y 390×844 y expiración real de un JWT de QA. Medusa acepta primero el token y después responde 401; seis rutas privadas vuelven al login sin filtrar perfil o direcciones.
 - Playwright catálogo: 5/5, incluyendo cambio de consulta, estados accesibles y retorno desde una ficha con filtros/orden/vista/scroll conservados en ambos tamaños.
 - Playwright cuenta/etiquetas: 5/5, incluyendo persistencia de etiquetas y vaciado del celular verificados en la API real; clics sobre etiquetas, dos formularios simultáneos y cancelación, en escritorio y móvil, sin clics forzados ni desbordamiento horizontal.
-- Playwright inicio: 5/5, incluyendo movimiento normal/reducido y fuentes con eje óptico.
+- Playwright inicio/menú: 7/7 (seis regresiones nuevas y la prueba móvil existente), incluyendo movimiento normal/reducido, fuentes con eje óptico y descarga lenta real de JavaScript.
 - Diez referencias generadas únicamente con `make qa-baselines`, inspeccionadas y comprobadas mediante `make qa-visual`: 10/10. No se cambiaron tolerancias ni presupuestos.
 
-Son 18 regresiones E2E nuevas; las comprobaciones anteriores proceden de ejecuciones independientes por familia. El gate posterior al commit debe ejecutarlas de nuevo junto con las pruebas existentes, contratos, integración real y rendimiento. Un resultado previo o una entrega de Claude no sustituye ese gate.
+Son 19 regresiones E2E nuevas; las comprobaciones anteriores proceden de ejecuciones independientes por familia. El gate posterior al commit debe ejecutarlas de nuevo junto con las pruebas existentes, contratos, integración real y rendimiento. Un resultado previo o una entrega de Claude no sustituye ese gate.
+
+## Bloqueo encontrado por el primer gate
+
+El gate de `a587b9e` se detuvo: las 18 regresiones nuevas entonces presentes pasaron, pero la prueba móvil existente no abrió el menú al primer clic. No se publicó ese intento. La repetición aislada y seis cargas con CPU normal/ralentizada pasaron, por lo que se investigó la intermitencia.
+
+Retrasando únicamente los 13 scripts originales de Next, se comprobó que el HTML mostraba Menú habilitado antes de tener su manejador: el primer clic se perdía, al terminar la hidratación seguía cerrado y el segundo funcionaba. No se sustituyeron respuestas ni se simularon APIs propias. Esto queda registrado como #15.
+
+Claude corrigió las tres tiendas: el botón permanece deshabilitado hasta estar listo y el menú se cierra por cambios reales de ruta, sin un efecto de montaje que pueda revertir una apertura. No se demuestra cuál mecanismo exacto originó el primer fallo del gate. La prueba existente se conserva sin cambios; una nueva prueba E2E mantiene los scripts reales en espera, exige un control deshabilitado, libera su descarga y comprueba apertura con un clic, Escape y foco. Ambas pasan contra la reconstrucción corregida. El gate completo debe repetirse en el nuevo HEAD.
 
 ## Comparación con el original
 
