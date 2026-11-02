@@ -34,3 +34,21 @@ export function createOpenerTracker() {
     },
   }
 }
+
+type Restorable = { restore: () => boolean }
+
+/**
+ * Owner effect body: restores focus only on a real open -> closed transition.
+ * The first (closed) mount must not call restore(): a click captured between that
+ * render and the flush of its effect would otherwise be consumed before the dialog
+ * ever opened, leaving nothing to restore when it really closes.
+ */
+export function restoreOnClose(tracker: Restorable, wasOpen: { current: boolean }, isOpen: boolean) {
+  if (isOpen) {
+    wasOpen.current = true
+    return false
+  }
+  if (!wasOpen.current) return false
+  wasOpen.current = false
+  return tracker.restore()
+}

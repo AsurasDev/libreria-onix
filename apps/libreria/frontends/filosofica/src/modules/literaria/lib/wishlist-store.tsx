@@ -11,7 +11,7 @@ import {
   type WishlistIds,
 } from "@lib/data/wishlist"
 import { INTEREST_COUNT_DISPLAY, INTEREST_ENABLED, WISHLIST_MODEL, type WishlistType } from "@lib/wishlist-config"
-import { createOpenerTracker } from "./opener-tracker"
+import { createOpenerTracker, restoreOnClose } from "./opener-tracker"
 import type { Book } from "../data/books"
 import WishModal from "../components/WishModal"
 import Toast, { type ToastItem } from "../components/Toast"
@@ -264,9 +264,10 @@ export function WishlistProvider({ customer, ids, children }: {
     setModal(next)
   }, [setModal])
   const closeModal = useCallback(() => setModal(null), [setModal])
-  // Runs after the dialog's own cleanup (inert, scroll lock) has been undone.
+  // Restore after cleanup on an open -> closed transition, never on the closed mount.
+  const wasOpenRef = useRef(false)
   useEffect(() => {
-    if (!modal) openerRef.current.restore()
+    restoreOnClose(openerRef.current, wasOpenRef, Boolean(modal))
   }, [modal])
 
   const register = useCallback((book: WishBook) => { registry.current.set(book.id, book) }, [])

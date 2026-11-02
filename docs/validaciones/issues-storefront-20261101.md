@@ -25,7 +25,7 @@ Los ajustes editoriales/visuales A1–A4 y las features F1/F2 de #2 quedan separ
 
 ## Verificación previa al commit final
 
-- TypeScript y 364 pruebas unitarias de las tres tiendas: 129 Literaria, 116 Segundazo y 119 Filosófica; cero fallos en la reconstrucción QA.
+- 379 pruebas unitarias de las tres tiendas: 134 Literaria, 121 Segundazo y 124 Filosófica, aprobadas con el ajuste final de foco. TypeScript se repite al reconstruir QA y en el gate del nuevo HEAD.
 - Playwright P1: 3/3, incluyendo teclado en 1280×900 y 390×844 y expiración real de un JWT de QA. Medusa acepta primero el token y después responde 401; seis rutas privadas vuelven al login sin filtrar perfil o direcciones.
 - Playwright catálogo: 5/5, incluyendo cambio de consulta, estados accesibles y retorno desde una ficha con filtros/orden/vista/scroll conservados en ambos tamaños.
 - Playwright cuenta/etiquetas: 5/5, incluyendo persistencia de etiquetas y vaciado del celular verificados en la API real; clics sobre etiquetas, dos formularios simultáneos y cancelación, en escritorio y móvil, sin clics forzados ni desbordamiento horizontal.
@@ -41,6 +41,14 @@ El gate de `a587b9e` se detuvo: las 18 regresiones nuevas entonces presentes pas
 Retrasando únicamente los 13 scripts originales de Next, se comprobó que el HTML mostraba Menú habilitado antes de tener su manejador: el primer clic se perdía, al terminar la hidratación seguía cerrado y el segundo funcionaba. No se sustituyeron respuestas ni se simularon APIs propias. Esto queda registrado como #15.
 
 Claude corrigió las tres tiendas: el botón permanece deshabilitado hasta estar listo y el menú se cierra por cambios reales de ruta, sin un efecto de montaje que pueda revertir una apertura. No se demuestra cuál mecanismo exacto originó el primer fallo del gate. La prueba existente se conserva sin cambios; una nueva prueba E2E mantiene los scripts reales en espera, exige un control deshabilitado, libera su descarga y comprueba apertura con un clic, Escape y foco. Ambas pasan contra la reconstrucción corregida. El gate completo debe repetirse en el nuevo HEAD.
+
+## Restauración del foco al terminar la carga inicial
+
+El recorrido completo posterior aprobó 80/80, pero su recibo fue rechazado por una edición concurrente de PROGRESS.md de otro trabajo. Se creó una copia Git independiente dentro de `.local-quality/` para aislar la validación, conservando las notas paralelas sin incorporarlas al arreglo.
+
+Esa ejecución detectó un fallo intermitente de #4 al cerrar el último diálogo en móvil. La instrumentación nativa de `HTMLElement.focus` reprodujo tres fallos en nueve recorridos: en todos los fallos se enfocaba Buscar antes de abrir el buscador y antes de cualquier Escape; al cierre final no se llamaba a focus y el fondo ya no estaba inerte. El efecto inicial de Shell con `open=false` consumía una captura realizada antes de vaciar ese efecto. No era un intento fallido de enfocar un elemento todavía inerte.
+
+Claude añadió un helper puro de transición y quince unitarias. Shell y WishlistProvider restauran únicamente tras abierto→cerrado; el montaje cerrado no consume la captura nueva. La pila modal, sus efectos y las E2E originales se conservan. Las repeticiones reales y el gate de la copia aislada deben aprobar este nuevo HEAD antes de publicarlo. La evidencia queda en `claude/focus-evidence.json` y `validated-checkout/.local-quality/reports/focus-debug/`.
 
 ## Comparación con el original
 

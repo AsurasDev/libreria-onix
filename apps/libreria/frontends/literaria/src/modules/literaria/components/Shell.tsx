@@ -1,7 +1,7 @@
 "use client"
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { createOpenerTracker } from "../lib/opener-tracker"
+import { createOpenerTracker, restoreOnClose } from "../lib/opener-tracker"
 import { usePathname } from "next/navigation"
 import Nav from "./Nav"
 import { SearchBoundary, SearchNotice } from "./SearchNotice"
@@ -34,9 +34,11 @@ const Shell = ({ cartCount, customer = null, wishlistIds = null, children }: Pro
   }, [])
   const closeSearch = useCallback(() => setOpen(false), [])
 
+  // Only a real open -> closed transition restores; the closed mount does not, so a
+  // click captured before this effect's first flush is not consumed (#4).
+  const wasOpenRef = useRef(false)
   useEffect(() => {
-    // Runs after the dialog's cleanup (inert, scroll lock) has already been undone.
-    if (!open) openerRef.current.restore()
+    restoreOnClose(openerRef.current, wasOpenRef, open)
   }, [open])
 
   useEffect(() => {
