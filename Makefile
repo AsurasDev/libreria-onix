@@ -148,3 +148,56 @@ qa-local-full: setup-local ## Configura Colima y ejecuta el gate completo
 	DOCKER_CONTEXT=colima python3 test/quality/pr_gate.py check --path full --force
 
 .PHONY: setup-local qa-local-full
+
+# Contrato agent-workflow: recorre VERIFY_DIRS en orden y se detiene en el
+# primer fallo. Cada carpeta tiene su adaptador Makefile. verify-pr clasifica
+# el cambio con .agent-workflow/risk.py: low -> verify-low, normal ->
+# verify-normal, critical o desconocido -> verify-full. Solo el código 0 aprueba.
+VERIFY_DIRS := apps/libreria/backend apps/libreria/frontends/literaria apps/libreria/frontends/filosofica apps/libreria/frontends/segundazo apps/libreria/mercadopago apps/catalogo-libros apps/integraciones/n8n apps/inventario/bookstore_imports apps/enriquecimiento-editorial test/quality
+
+BASE ?= origin/main
+PYTHON ?= python3
+REPO_ROOT := $(CURDIR)
+RISK ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/risk.py
+SMOKE ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/smoke.py
+VERIFY_LEVEL ?=
+BASE_URL ?=
+EXPECTED_COMMIT ?=
+
+check-dirs:
+	@if [ -z "$(strip $(VERIFY_DIRS))" ]; then \
+		echo "VERIFY_ENV: VERIFY_DIRS is empty; list component folders in the root Makefile"; \
+		exit 1; \
+	fi
+
+verify-quick: check-dirs ## Comprobaciones rápidas de cada componente antes de terminar una tarea
+verify-normal: check-dirs ## Lint, tipos y pruebas de cada componente (riesgo normal)
+verify-full: check-dirs ## Suite completa de cada componente, incluido el gate Docker
+deps: check-dirs ## Instala las dependencias de cada componente
+
+verify-quick verify-normal verify-full deps:
+	@for dir in $(VERIFY_DIRS); do \
+		echo "==> $@ in $$dir"; \
+		$(MAKE) --no-print-directory -C "$$dir" $@ REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)" || { echo "VERIFY_FAIL: $@ ($$dir)"; exit 1; }; \
+	done
+
+verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
+	@level="$(VERIFY_LEVEL)"; \
+	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
+	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
+	echo "verify-pr: risk level $$level"; \
+	case "$$level" in \
+		low) $(MAKE) --no-print-directory verify-low ;; \
+		normal) $(MAKE) --no-print-directory verify-normal ;; \
+		*) $(MAKE) --no-print-directory verify-full ;; \
+	esac
+
+verify-low: ## Comprobaciones de archivos para cambios de riesgo bajo
+	@[ -f "$(REPO_ROOT)/.agent-workflow/risk.py" ] || { echo "VERIFY_ENV: .agent-workflow/risk.py not found"; exit 1; }
+	@$(RISK) lint-files --root "$(REPO_ROOT)" --base "$(BASE)" || { echo "VERIFY_FAIL: $@"; exit 1; }
+
+verify-smoke: ## Comprobación de solo lectura de un entorno desplegado (BASE_URL=...)
+	@[ -f "$(REPO_ROOT)/.agent-workflow/smoke.py" ] || { echo "VERIFY_ENV: .agent-workflow/smoke.py not found"; exit 1; }
+	@$(SMOKE) --base-url "$(BASE_URL)" --expected-commit "$(EXPECTED_COMMIT)"
+
+.PHONY: verify-quick verify-pr verify-full verify-smoke verify-low verify-normal deps check-dirs

@@ -1,0 +1,34 @@
+# Risk classification for agent changes. Read by .agent-workflow/risk.py.
+# Paths are globs relative to the repository root; ** spans directories.
+# The highest matching level wins and a change takes the level of its riskiest file.
+# Anything that matches no pattern is critical. CI reads this file from the base branch.
+# These paths are always critical, even if removed from this list:
+#   .github/**, Makefile, **/Makefile, AGENTS.md, CLAUDE.md, REVIEW.md, CODEOWNERS,
+#   agent-risk.yml, .agent-workflow/**, .claude/**
+version: 1
+default: critical
+paths:
+  critical:
+    - ".github/**"
+    - "Makefile"
+    - "**/Makefile"
+    - "AGENTS.md"
+    - "CLAUDE.md"
+    - "REVIEW.md"
+    - "CODEOWNERS"
+    - "agent-risk.yml"
+    - ".agent-workflow/**"
+    - ".claude/**"
+    - "test/quality/**"
+    - "apps/libreria/mercadopago/**"
+    - "apps/inventario/**"
+    - "docs/railway-componentes.json"
+    - "apps/catalogo-libros/schema/migrations/**"
+    - "apps/libreria/backend/src/modules/*/migrations/**"
+    - "apps/libreria/frontends/*/src/app/*/auth/**"
+    - "apps/libreria/frontends/*/src/modules/checkout/**"
+    - "**/AGENTS.md"
+    - "**/CLAUDE.md"
+  normal: []
+  low:
+    - "docs/**"
