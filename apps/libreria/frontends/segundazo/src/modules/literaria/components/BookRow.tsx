@@ -4,7 +4,6 @@ import { storeName } from "@lib/store-brand"
 
 import CoverArtwork from "./CoverArtwork"
 import Link from "next/link"
-import { useParams } from "next/navigation"
 import { useRef, MouseEvent } from "react"
 import type { Book } from "../data/books"
 import { fmtCOP, padNum } from "../lib/util"
@@ -17,7 +16,6 @@ type Props = {
 }
 
 const BookRow = ({ book, index }: Props) => {
-  const { countryCode } = useParams<{ countryCode: string }>()
   const rowRef = useRef<HTMLElement>(null)
   const coverRef = useRef<HTMLDivElement>(null)
 

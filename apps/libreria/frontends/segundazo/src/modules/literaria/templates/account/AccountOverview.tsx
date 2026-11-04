@@ -8,7 +8,7 @@ interface AccountOverviewProps {
 }
 
 export function AccountOverview({
-  customer,
+  customer: _customer,
   orders,
   addressCount,
 }: AccountOverviewProps) {

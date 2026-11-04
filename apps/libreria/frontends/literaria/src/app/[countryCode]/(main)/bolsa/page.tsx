@@ -36,7 +36,7 @@ const hashColor = (s: string) => {
 }
 
 export default async function BolsaPage(props: Props) {
-  const { countryCode } = await props.params
+  const { countryCode: _countryCode } = await props.params
   const cart = await retrieveCart().catch(() => null)
 
   const items = cart?.items ?? []

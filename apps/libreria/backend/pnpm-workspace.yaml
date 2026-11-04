@@ -1,0 +1,8 @@
+# Misma política que el Dockerfile: solo se reconstruyen los binarios nativos
+# que Medusa necesita (pnpm rebuild en la etapa de build).
+allowBuilds:
+  '@medusajs/telemetry': false
+  '@swc/core': true
+  esbuild: true
+  msgpackr-extract: true
+  protobufjs: true

@@ -80,7 +80,7 @@ function isNextRedirect(e: unknown): boolean {
 export async function completeGoogleSignIn(
   code: string,
   state: string,
-  countryCode: string
+  _countryCode: string
 ) {
   // A failed checkout sign-in returns to the login with next=checkout, so the retry resumes the purchase.
   const loginDestination = (await cookies()).get("_login_destination")?.value
@@ -195,7 +195,7 @@ export const updateCustomer = async (body: HttpTypes.StoreUpdateCustomer) => {
   return updateRes
 }
 
-export async function signout(countryCode: string) {
+export async function signout(_countryCode: string) {
   await sdk.auth.logout()
 
   await removeAuthToken()

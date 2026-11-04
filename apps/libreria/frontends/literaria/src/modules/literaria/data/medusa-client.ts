@@ -41,7 +41,7 @@ export interface PublisherCategory {
 
 type FetchOptions = {
   method?: string;
-  body?: any;
+  body?: unknown;
   headers?: Record<string, string>;
 };
 
@@ -72,9 +72,25 @@ async function medusaFetch(path: string, options: FetchOptions = {}) {
   }
 }
 
+// Raw records as the Store API returns them for the requested fields.
+type RawCollection = {
+  id: string;
+  handle: string;
+  title: string;
+  metadata?: AuthorCollection["metadata"];
+};
+
+type RawCategory = {
+  id: string;
+  handle: string;
+  name: string;
+  metadata?: Record<string, unknown> | null;
+  parent_category?: { handle?: string } | null;
+};
+
 // Author and publisher categories may be located beyond Medusa's first page.
-async function allPartyCategories(): Promise<any[]> {
-  const result: any[] = []
+async function allPartyCategories(): Promise<RawCategory[]> {
+  const result: RawCategory[] = []
   for (let offset = 0; ; offset += 100) {
     const data = await medusaFetch(`/store/product-categories?limit=100&offset=${offset}&fields=id,name,handle,metadata,parent_category.handle`)
     const page = data.product_categories || []
@@ -90,7 +106,7 @@ export async function getAuthors(): Promise<AuthorCollection[]> {
     const data = await medusaFetch(
       `/store/collections?limit=100&offset=0&fields=id,handle,title,metadata`
     );
-    return (data.collections || []).map((c: any) => ({
+    return (data.collections || []).map((c: RawCollection) => ({
       id: c.id,
       handle: c.handle,
       title: c.title,
@@ -129,7 +145,7 @@ export async function getAuthorBySlug(slug: string): Promise<AuthorCollection | 
 
 const PUBLISHER_PARENT_HANDLE = "editoriales";
 
-function categoryToPublisher(c: any): PublisherCategory {
+function categoryToPublisher(c: RawCategory): PublisherCategory {
   const meta = (c.metadata ?? {}) as Record<string, unknown>;
   return {
     slug: c.handle,
@@ -154,7 +170,7 @@ export async function getPublishers(): Promise<PublisherCategory[]> {
   try {
     const categories = await allPartyCategories();
     return categories
-      .filter((c: any) => c.parent_category?.handle === PUBLISHER_PARENT_HANDLE)
+      .filter((c: RawCategory) => c.parent_category?.handle === PUBLISHER_PARENT_HANDLE)
       .map(categoryToPublisher);
   } catch (error) {
     console.error("Error fetching publishers from Medusa:", error);

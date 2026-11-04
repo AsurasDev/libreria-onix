@@ -3,7 +3,7 @@
 import FrequentSearches, { recordSearch } from "../../components/FrequentSearches"
 
 import Link from "next/link"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import BookRow from "../../components/BookRow"
 import type { Author, Book, Collection, Publisher } from "../../data/books"
@@ -56,8 +56,6 @@ const SearchView = ({
   publishers: PUBLISHERS,
   collections: COLLECTIONS,
 }: SearchViewProps) => {
-  const params = useParams<{ countryCode: string }>()
-  const cc = params.countryCode || "co"
   const router = useRouter()
   const searchParams = useSearchParams()
   const initialQuery = searchParams.get("q") || ""

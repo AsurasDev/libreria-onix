@@ -8,7 +8,7 @@ interface OrderConfirmedViewProps {
 
 export function OrderConfirmedView({
   order,
-  countryCode,
+  countryCode: _countryCode,
 }: OrderConfirmedViewProps) {
   return (
     <section className="bag__success">

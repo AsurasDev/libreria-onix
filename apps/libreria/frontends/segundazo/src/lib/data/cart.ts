@@ -303,7 +303,7 @@ export async function applyPromotions(codes: string[]) {
     .catch(medusaError)
 }
 
-export async function applyGiftCard(code: string) {
+export async function applyGiftCard(_code: string) {
   //   const cartId = getCartId()
   //   if (!cartId) return "No cartId cookie found"
   //   try {
@@ -315,7 +315,7 @@ export async function applyGiftCard(code: string) {
   //   }
 }
 
-export async function removeDiscount(code: string) {
+export async function removeDiscount(_code: string) {
   // const cartId = getCartId()
   // if (!cartId) return "No cartId cookie found"
   // try {
@@ -327,8 +327,8 @@ export async function removeDiscount(code: string) {
 }
 
 export async function removeGiftCard(
-  codeToRemove: string,
-  giftCards: any[]
+  _codeToRemove: string,
+  _giftCards: unknown[]
   // giftCards: GiftCard[]
 ) {
   //   const cartId = getCartId()
@@ -353,9 +353,17 @@ export async function submitPromotionForm(
   const code = formData.get("code") as string
   try {
     await applyPromotions([code])
-  } catch (e: any) {
+  } catch (e) {
     return storefrontError(e)
   }
+}
+
+// The form fields are read as-is; the API validates them, so they are typed as the payload they become.
+type CheckoutAddress = HttpTypes.StoreAddAddress & HttpTypes.StoreCreateCustomerAddress
+type CheckoutAddressPayload = HttpTypes.StoreUpdateCart & {
+  shipping_address: CheckoutAddress
+  // Always set below, from the shipping address or the billing fields.
+  billing_address: CheckoutAddress
 }
 
 // TODO: Pass a POJO instead of a form entity here
@@ -383,7 +391,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         phone: formData.get("shipping_address.phone"),
       },
       email: formData.get("email"),
-    } as any
+    } as unknown as CheckoutAddressPayload
 
     const sameAsBilling = formData.get("same_as_billing")
     if (sameAsBilling === "on") data.billing_address = data.shipping_address
@@ -400,11 +408,11 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         country_code: formData.get("billing_address.country_code"),
         province: formData.get("billing_address.province"),
         phone: formData.get("billing_address.phone"),
-      }
+      } as unknown as CheckoutAddress
     await updateCart(data)
     await saveCheckoutAddress(data.shipping_address)
     if (sameAsBilling !== "on") await saveCheckoutAddress(data.billing_address)
-  } catch (e: any) {
+  } catch (e) {
     return storefrontError(e)
   }
 
@@ -442,9 +450,6 @@ export async function placeOrder(cartId?: string) {
     .catch(medusaError)
 
   if (cartRes?.type === "order") {
-    const countryCode =
-      cartRes.order.shipping_address?.country_code?.toLowerCase()
-
     const orderCacheTag = await getCacheTag("orders")
     revalidateTag(orderCacheTag)
 

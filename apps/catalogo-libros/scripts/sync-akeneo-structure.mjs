@@ -74,7 +74,7 @@ log(`  ${groupSummary.ok} creados o actualizados, ${groupSummary.failed} fallido
 if (groupSummary.failed) log(`  ${JSON.stringify(groupSummary.errors, null, 2)}`);
 
 log('\n── Atributos ──');
-const attributePayload = attributes.map(({ choices, dynamicOptions, encodeCode, ...attribute }) => ({
+const attributePayload = attributes.map(({ choices: _choices, dynamicOptions: _dynamicOptions, encodeCode: _encodeCode, ...attribute }) => ({
   ...attribute,
   localizable: attribute.localizable ?? false,
   scopable: attribute.scopable ?? false
@@ -100,7 +100,7 @@ for (const attribute of skipOptions ? [] : attributes) {
 log('\n── Tipos de asociación ──');
 const associationSummary = await client.upsertMany(
   'association-types',
-  associationTypes.map(({ onixCodes, ...type }) => type),
+  associationTypes.map(({ onixCodes: _onixCodes, ...type }) => type),
   { label: 'asociaciones' }
 );
 log(`  ${associationSummary.ok} creados o actualizados, ${associationSummary.failed} fallidos`);

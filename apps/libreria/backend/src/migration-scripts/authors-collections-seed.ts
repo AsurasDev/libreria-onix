@@ -1,9 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework";
-import {
-  ContainerRegistrationKeys,
-  ModuleRegistrationName,
-  Modules,
-} from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { createCollectionsWorkflow } from "@medusajs/medusa/core-flows";
 
 // Authors data - complete list from storefront

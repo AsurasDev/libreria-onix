@@ -4,7 +4,6 @@ import { storeName } from "@lib/store-brand"
 
 import CoverArtwork from "../../components/CoverArtwork"
 import Link from "next/link"
-import { useParams } from "next/navigation"
 import {
   useCallback,
   useEffect,
@@ -67,8 +66,6 @@ type Props = {
 }
 
 const Card = ({ book, index }: { book: Book; index: number }) => {
-  const { countryCode } = useParams<{ countryCode: string }>()
-  const cc = countryCode || "co"
   const wish = toWishBook(book)
   // <article> + stretched link: the heart is a sibling button, never inside the <a>.
   return (

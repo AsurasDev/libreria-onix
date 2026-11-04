@@ -4,7 +4,7 @@ import FrequentSearches, { recordSearch } from "./FrequentSearches"
 
 import CoverArtwork from "./CoverArtwork"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Author, Book, Publisher } from "../data/books"
 import { fmtCOP, isbnScore, norm } from "../lib/util"
@@ -48,8 +48,6 @@ const SearchOverlay = ({
     return () => controller.abort()
   }, [])
   const { books = [], authors = [], publishers = [] } = data ?? {}
-  const { countryCode } = useParams<{ countryCode: string }>()
-  const cc = countryCode || "co"
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)

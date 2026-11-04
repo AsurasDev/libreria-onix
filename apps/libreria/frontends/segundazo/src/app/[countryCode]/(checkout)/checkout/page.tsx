@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function Checkout(props: {
   params: Promise<{ countryCode: string }>
 }) {
-  const { countryCode } = await props.params
+  const { countryCode: _countryCode } = await props.params
   const customer = await retrieveCustomer()
   if (!customer?.has_account) redirect("/account?next=checkout")
   const cart = await retrieveCart()

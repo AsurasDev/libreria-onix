@@ -5,6 +5,7 @@ import type {
   CapturePaymentInput, CapturePaymentOutput, CancelPaymentInput, CancelPaymentOutput,
   DeletePaymentInput, DeletePaymentOutput, RefundPaymentInput, RefundPaymentOutput,
   RetrievePaymentInput, RetrievePaymentOutput, ProviderWebhookPayload, WebhookActionResult,
+  BigNumberInput,
 } from "@medusajs/framework/types"
 import { MercadoPagoClient } from "./client"
 import { digest, equalHex, verifyWebhookSignature } from "./security"
@@ -18,11 +19,29 @@ export type Options = {
   returnUrl: string
   preferenceTtlMinutes?: number
 }
-type Payment = Record<string, any>
+// Campos de la API de Mercado Pago que usa el proveedor; los valores llegan de JSON
+// sin validar, así que los que se comprueban en tiempo de ejecución son unknown.
+type PaymentMetadata = { medusa_session_id?: unknown; expected_amount?: unknown; binding?: unknown; mode?: unknown }
+type Payment = {
+  id: string | number
+  status: string
+  metadata?: PaymentMetadata
+  external_reference?: unknown
+  currency_id?: unknown
+  collector_id?: unknown
+  live_mode?: unknown
+  transaction_amount: number
+}
+// verifyPayment comprueba que medusa_session_id es un ID de sesión válido.
+type VerifiedPayment = Payment & { metadata: PaymentMetadata & { medusa_session_id: string } }
+type Preference = { id: string; init_point?: unknown }
+type PaymentSearch = { results?: Payment[] }
+type Refund = { id: string | number; status: string; amount?: unknown }
+type WebhookBody = { type?: unknown; data?: { id?: unknown } }
 type Session = Record<string, unknown>
 
 function positiveAmount(value: unknown): number {
-  const amount = new BigNumber(value as any).numeric
+  const amount = new BigNumber(value as BigNumberInput).numeric
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1e12 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.001) {
     throw new Error("A positive COP amount with at most two decimals is required")
   }
@@ -83,7 +102,7 @@ export default class MercadoPagoProvider extends AbstractPaymentProvider<Options
     back.searchParams.set("session_id", session)
     const now = new Date()
     const expires = new Date(now.getTime() + (this.options.preferenceTtlMinutes ?? 60) * 60000)
-    const preference = await this.client.request<Payment>("/checkout/preferences", "POST", {
+    const preference = await this.client.request<Preference>("/checkout/preferences", "POST", {
       items: [{ id: session, title: "Pedido de libros", quantity: 1, unit_price: amount, currency_id: "COP" }],
       external_reference: session,
       metadata: { medusa_session_id: session, expected_amount: amount, binding: signature, mode: this.options.mode },
@@ -104,7 +123,7 @@ export default class MercadoPagoProvider extends AbstractPaymentProvider<Options
       },
     }
   }
-  private async verifyPayment(payment: Payment, data?: Session): Promise<Payment> {
+  private async verifyPayment(payment: Payment, data?: Session): Promise<VerifiedPayment> {
     const merchant = await this.merchant()
     const meta = payment.metadata || {}
     const session = meta.medusa_session_id
@@ -124,16 +143,16 @@ export default class MercadoPagoProvider extends AbstractPaymentProvider<Options
     if (data && (data.session_id !== session || Number(data.expected_amount) !== expected || data.binding !== meta.binding)) {
       throw new Error("Mercado Pago payment does not match the current checkout amount")
     }
-    return payment
+    return payment as VerifiedPayment
   }
   private async findPayment(data: Session): Promise<Payment | undefined> {
     if (data.payment_id) {
       const id = String(data.payment_id)
       if (!/^\d+$/.test(id)) throw new Error("Invalid Mercado Pago payment ID")
-      return this.verifyPayment(await this.client.request(`/v1/payments/${id}`), data)
+      return this.verifyPayment(await this.client.request<Payment>(`/v1/payments/${id}`), data)
     }
     if (typeof data.session_id !== "string" || !/^payses_[a-zA-Z0-9]+$/.test(data.session_id)) throw new Error("Missing Medusa session ID")
-    const found = await this.client.request<Payment>(`/v1/payments/search?external_reference=${encodeURIComponent(data.session_id)}&sort=date_created&criteria=desc&limit=100`)
+    const found = await this.client.request<PaymentSearch>(`/v1/payments/search?external_reference=${encodeURIComponent(data.session_id)}&sort=date_created&criteria=desc&limit=100`)
     const results: Payment[] = found.results || []
     // Checkout retries can leave an older rejected payment alongside an approved one.
     const payment = results.find(p => p.status === "approved" || p.status === "authorized") || results[0]
@@ -160,7 +179,7 @@ export default class MercadoPagoProvider extends AbstractPaymentProvider<Options
     const data = input.data || {}
     let payment = await this.findPayment(data)
     if (payment?.status === "authorized") {
-      payment = await this.verifyPayment(await this.client.request(`/v1/payments/${payment.id}`, "PUT", { capture: true }, input.context?.idempotency_key), data)
+      payment = await this.verifyPayment(await this.client.request<Payment>(`/v1/payments/${payment.id}`, "PUT", { capture: true }, input.context?.idempotency_key), data)
     }
     if (payment?.status !== "approved") throw new Error("Mercado Pago payment has not been captured")
     return { data: { ...data, payment_id: payment.id, provider_status: payment.status } }
@@ -171,7 +190,7 @@ export default class MercadoPagoProvider extends AbstractPaymentProvider<Options
     const payment = await this.findPayment(data)
     if (!payment || !["approved", "refunded"].includes(payment.status)) throw new Error("Payment is not refundable")
     const amount = positiveAmount(input.amount)
-    const refund = await this.client.request<Payment>(`/v1/payments/${payment.id}/refunds`, "POST", { amount }, input.context.idempotency_key)
+    const refund = await this.client.request<Refund>(`/v1/payments/${payment.id}/refunds`, "POST", { amount }, input.context.idempotency_key)
     if (refund.status !== "approved" || Number(refund.amount) !== amount) throw new Error("Mercado Pago did not confirm the refund")
     return { data: { ...data, payment_id: payment.id, last_refund_id: refund.id } }
   }
@@ -211,13 +230,13 @@ export default class MercadoPagoProvider extends AbstractPaymentProvider<Options
     return { data: result.data }
   }
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
-    const body = payload.data as Payment
+    const body = payload.data as WebhookBody
     if (body.type !== "payment") return { action: "not_supported" }
     const id = String(body.data?.id || "")
     if (!/^\d+$/.test(id) || !verifyWebhookSignature(this.options.webhookSecret, id, payload.headers)) {
       throw new Error("Invalid Mercado Pago webhook signature")
     }
-    const payment = await this.verifyPayment(await this.client.request(`/v1/payments/${id}`))
+    const payment = await this.verifyPayment(await this.client.request<Payment>(`/v1/payments/${id}`))
     // Refunds and chargebacks need operational reconciliation, never another cart completion.
     if (["refunded", "charged_back"].includes(payment.status)) return { action: "not_supported" }
     const actions: Record<string, WebhookActionResult["action"]> = {

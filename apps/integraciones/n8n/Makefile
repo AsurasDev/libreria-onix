@@ -6,8 +6,7 @@
 #   low -> verify-low, normal -> verify-normal, critical or unknown -> verify-full.
 
 PM ?= npm
-# package.json no declara dependencias ni lockfile; las pruebas usan node --test.
-DEPS_CMD ?= true
+DEPS_CMD ?= $(PM) ci
 BASE ?= origin/main
 PYTHON ?= python3
 REPO_ROOT ?= $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -18,11 +17,14 @@ BASE_URL ?=
 EXPECTED_COMMIT ?=
 
 .PHONY: verify-quick verify-pr verify-full verify-smoke verify-low verify-normal deps \
-	lint typecheck test contract integration e2e check-pm
+	lint test check-pm
 
-verify-quick: lint typecheck test
-verify-normal: lint typecheck test
-verify-full: lint typecheck test contract integration e2e
+# JavaScript sin TypeScript: no hay comprobación de tipos.
+# Las pruebas de contrato, integración y E2E entre componentes viven en
+# test/quality; su verify-full ejecuta el gate Docker (make qa-pr-check).
+verify-quick: lint test
+verify-normal: lint test
+verify-full: lint test
 
 verify-pr:
 	@level="$(VERIFY_LEVEL)"; \
@@ -52,11 +54,5 @@ check-pm:
 lint: check-pm
 	@$(PM) run lint || { echo "VERIFY_FAIL: $@"; exit 1; }
 
-typecheck: check-pm
-	@$(PM) run typecheck || { echo "VERIFY_FAIL: $@"; exit 1; }
-
 test: check-pm
 	@$(PM) run test || { echo "VERIFY_FAIL: $@"; exit 1; }
-
-contract integration e2e: check-pm
-	@$(PM) run test:$@ || { echo "VERIFY_FAIL: $@"; exit 1; }

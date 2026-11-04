@@ -15,7 +15,7 @@ import {
   getBookByHandle,
 } from "@modules/literaria/lib/data"
 import type { Book } from "@modules/literaria/data/books"
-import { fmtCOP, slugify } from "@modules/literaria/lib/util"
+import { slugify } from "@modules/literaria/lib/util"
 
 type Props = {
   params: Promise<{ countryCode: string; slug: string }>

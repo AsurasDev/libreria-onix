@@ -1,4 +1,5 @@
 import {
+  hasErpAvailability,
   hasPostInitializationColombiaCopPrice,
   inventoryLinksToDismiss,
   retainedCategoryIds,
@@ -126,7 +127,6 @@ describe("políticas de conciliación de inventario", () => {
 })
 
 describe("ERP availability publication gate", () => {
-  const { hasErpAvailability } = require("../reconcile-policy")
   it("requires stock or confirmed supplier and lead time", () => {
     expect(hasErpAvailability({ erpnext_mode: "stock", erpnext_stocked_quantity: 0 })).toBe(false)
     expect(hasErpAvailability({ erpnext_mode: "stock", erpnext_stocked_quantity: 2 })).toBe(true)

@@ -35,8 +35,8 @@ export const listAllBooks = cache(async (countryCode: string): Promise<Book[]> =
   })
   // Listings never render long descriptions or detailed bibliographic arrays.
   // Keep the full record in getBookByHandle for the product page only.
-  return (await publicBooks(response.products)).map(({ description, subjects, territories,
-    originalPriceReference, ...book }) => book)
+  return (await publicBooks(response.products)).map(({ description: _description, subjects: _subjects, territories: _territories,
+    originalPriceReference: _originalPriceReference, ...book }) => book)
 })
 
 export const getBookByHandle = cache(async function getBookByHandle(
@@ -61,7 +61,7 @@ export async function listBooksByIds(ids: string[], countryCode: string): Promis
       queryParams: { id: unique, limit: unique.length, fields: `${FIELDS},-description` },
     })
     return await publicBooks(response.products)
-  } catch (error) {
+  } catch {
     console.warn("Failed to fetch the books of an account list")
     return []
   }
@@ -94,7 +94,7 @@ export async function listBooksByAuthor(
       } as Parameters<typeof listProducts>[0]["queryParams"],
     })
     return await publicBooks(response.products)
-  } catch (error) {
+  } catch {
     console.warn(`Failed to fetch books from author category ${authorSlug}`)
     return []
   }
@@ -129,7 +129,7 @@ export async function getAllAuthors(): Promise<Author[]> {
       bio: category.metadata?.bio,
       image: category.metadata?.image,
     }))
-  } catch (error) {
+  } catch {
     console.warn("Failed to fetch author categories from Medusa")
     return []
   }
@@ -138,7 +138,7 @@ export async function getAllAuthors(): Promise<Author[]> {
 export async function getAllPublishers(): Promise<Publisher[]> {
   try {
     return await getPublishers()
-  } catch (error) {
+  } catch {
     console.warn("Failed to fetch publisher categories from Medusa")
     return []
   }
@@ -149,7 +149,7 @@ export async function getPublisher(
 ): Promise<Publisher | undefined> {
   try {
     return (await getPublisherBySlug(slug)) ?? undefined
-  } catch (error) {
+  } catch {
     console.warn(`Failed to fetch publisher ${slug} from Medusa`)
     return undefined
   }
@@ -168,7 +168,7 @@ export async function getAuthor(slug: string): Promise<Author | undefined> {
       bio: category.metadata?.bio,
       image: category.metadata?.image,
     }
-  } catch (error) {
+  } catch {
     console.warn(`Failed to fetch author category ${slug}`)
     return undefined
   }

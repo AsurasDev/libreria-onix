@@ -24,6 +24,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
             <button type="button" onClick={() => reset()} style={{ font: "12px ui-monospace, monospace", textTransform: "uppercase", letterSpacing: "0.12em", padding: "14px 22px", background: "#E0563A", color: "#0F0F10", border: 0 }}>
               Intentar de nuevo
             </button>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- global-error sustituye al layout raíz tras un fallo fatal; la recarga completa con un enlace nativo es la recuperación prevista. */}
             <a href="/coleccion/todos" style={{ font: "12px ui-monospace, monospace", textTransform: "uppercase", letterSpacing: "0.12em", padding: "14px 22px", border: "1px solid #F5F1E8", color: "#F5F1E8", textDecoration: "none" }}>
               Ver el catálogo
             </a>

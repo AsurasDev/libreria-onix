@@ -6,7 +6,7 @@ export class MercadoPagoApiError extends Error {
 /** Fixed official origin; never logs tokens, payer details, or provider response bodies. */
 export class MercadoPagoClient {
   constructor(private readonly token: string) {}
-  async request<T = Record<string, any>>(path: string, method = "GET", body?: unknown, key?: string): Promise<T> {
+  async request<T = Record<string, unknown>>(path: string, method = "GET", body?: unknown, key?: string): Promise<T> {
     const response = await fetch(`https://api.mercadopago.com${path}`, {
       method,
       headers: {

@@ -4,7 +4,7 @@ import type { Collection } from "../../data/books"
 
 type Props = { countryCode: string; collections: Collection[]; catalogCount: number }
 
-const Collections = ({ countryCode, collections, catalogCount }: Props) => {
+const Collections = ({ countryCode: _countryCode, collections, catalogCount }: Props) => {
   const available = collections.filter((collection) => collection.count > 0)
   const visible: Collection[] = available.length ? available : [{
     slug: "todos", name: ["Todo el catálogo"], short: "Todo el catálogo", count: catalogCount,
@@ -17,7 +17,7 @@ const Collections = ({ countryCode, collections, catalogCount }: Props) => {
       {available.length ? <>Formas de <em>perderte</em> aquí.</> : <>Tu próxima <em>lectura</em>.</>}
     </h2>
     <div className="collections__grid">
-      {visible.map((c, i) => (
+      {visible.map((c) => (
         <Link
           key={c.slug}
           href={`/coleccion/${c.slug}`}

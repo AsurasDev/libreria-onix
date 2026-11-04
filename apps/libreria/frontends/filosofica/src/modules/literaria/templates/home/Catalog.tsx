@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { useParams } from "next/navigation"
 import { useMemo, useState } from "react"
 import BookRow from "../../components/BookRow"
 import type { Book } from "../../data/books"
@@ -13,8 +12,6 @@ type Props = {
 }
 
 const Catalog = ({ books, counts, density = "comfy" }: Props) => {
-  const { countryCode } = useParams<{ countryCode: string }>()
-  const cc = countryCode || "co"
   const [filter, setFilter] = useState("Todo")
 
   const genres = useMemo(

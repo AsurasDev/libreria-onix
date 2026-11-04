@@ -7,7 +7,7 @@ interface AccountOrdersProps {
   countryCode: string
 }
 
-export function AccountOrders({ orders, countryCode }: AccountOrdersProps) {
+export function AccountOrders({ orders, countryCode: _countryCode }: AccountOrdersProps) {
   if (!orders.length) {
     return (
       <div className="account-empty">

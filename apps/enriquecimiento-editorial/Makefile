@@ -4,8 +4,10 @@
 # verify-pr picks the level with .agent-workflow/risk.py (or VERIFY_LEVEL):
 #   low -> verify-low, normal -> verify-normal, critical or unknown -> verify-full.
 
-PYTHON ?= python3
-DEPS_CMD ?= $(PYTHON) -m pip install -r requirements.txt
+# requirements.txt se instala en un entorno virtual local (.venv, ignorado por git).
+VENV ?= .venv
+PYTHON ?= $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,python3)
+DEPS_CMD ?= python3 -m venv $(VENV) && $(VENV)/bin/python -m pip install -r requirements.txt
 BASE ?= origin/main
 REPO_ROOT ?= $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
 RISK ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/risk.py

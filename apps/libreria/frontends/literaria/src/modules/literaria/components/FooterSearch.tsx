@@ -2,7 +2,7 @@
 
 import FrequentSearches from "./FrequentSearches"
 
-import { useRouter, useParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 
 const SEARCH_HINTS = [
@@ -30,8 +30,6 @@ type Props = {
 
 const FooterSearch = ({ overlay = false, trigger = false, onClose, initialQuery = "" }: Props) => {
   const router = useRouter()
-  const { countryCode } = useParams<{ countryCode: string }>()
-  const cc = countryCode || "co"
   const [hintIdx, setHintIdx] = useState(0)
 
   useEffect(() => {

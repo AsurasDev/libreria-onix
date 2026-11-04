@@ -15,7 +15,7 @@ type Props = {
   quotes: { id: string; content: string }[]
 }
 
-const Featured = async ({ book, countryCode, quotes }: Props) => {
+const Featured = async ({ book, countryCode: _countryCode, quotes }: Props) => {
   const authorSlug = slugify(book.author)
   const pubSlug = slugify(book.publisher)
   const [author, pub] = await Promise.all([

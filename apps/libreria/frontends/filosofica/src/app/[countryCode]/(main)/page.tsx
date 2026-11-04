@@ -1,4 +1,4 @@
-import { storeName, storeDescription } from "@lib/store-brand"
+import { storeName } from "@lib/store-brand"
 import { Metadata } from "next"
 import { getFeaturedBooks } from "@modules/literaria/lib/featured-books"
 import Hero from "@modules/literaria/templates/home/Hero"
@@ -42,7 +42,7 @@ export default async function Home(props: {
     if (!book.genre) return ++unclassified.shown <= 8
     counts[book.genre] = (counts[book.genre] ?? 0) + 1
     return counts[book.genre] <= 8
-  }).map(({description, subjects, territories, ...book}) => book)
+  }).map(({ description: _description, subjects: _subjects, territories: _territories, ...book }) => book)
 
   return (
     <div className="page-home">

@@ -60,7 +60,7 @@ export async function syncProducts({ since = null, isbns = null } = {}) {
        identificador, y Akeneo rechaza la referencia si el destino todavía no
        existe. Primero se crean todos los productos, después se enlazan. */
     const withoutAssociations = mapped.map(({ product }) => {
-      const { associations, ...rest } = product;
+      const { associations: _associations, ...rest } = product;
       return rest;
     });
     const summary = await client.upsertMany('products', withoutAssociations, { label: 'productos' });

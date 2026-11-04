@@ -18,11 +18,13 @@ BASE_URL ?=
 EXPECTED_COMMIT ?=
 
 .PHONY: verify-quick verify-pr verify-full verify-smoke verify-low verify-normal deps \
-	lint typecheck test contract integration e2e check-pm
+	lint typecheck test integration check-pm
 
+# Las pruebas de contrato, integración y E2E entre componentes viven en
+# test/quality; su verify-full ejecuta el gate Docker (make qa-pr-check).
 verify-quick: lint typecheck test
 verify-normal: lint typecheck test
-verify-full: lint typecheck test contract integration e2e
+verify-full: lint typecheck test integration
 
 verify-pr:
 	@level="$(VERIFY_LEVEL)"; \
@@ -62,6 +64,3 @@ test: check-pm
 integration: check-pm
 	@$(PM) run test:integration:http || { echo "VERIFY_FAIL: $@"; exit 1; }
 	@$(PM) run test:integration:modules || { echo "VERIFY_FAIL: $@"; exit 1; }
-
-contract e2e: check-pm
-	@$(PM) run test:$@ || { echo "VERIFY_FAIL: $@"; exit 1; }

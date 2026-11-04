@@ -15,7 +15,7 @@ type MyInformationProps = {
 
 const ProfileBillingAddress: React.FC<MyInformationProps> = ({
   customer,
-  regions,
+  regions: _regions,
 }) => {
   const [successState, setSuccessState] = React.useState(false)
 

@@ -1,12 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { useParams, usePathname } from "next/navigation"
+import { usePathname } from "next/navigation"
 import FooterSearch from "./FooterSearch"
 
 const Footer = () => {
-  const { countryCode } = useParams<{ countryCode: string }>()
-  const cc = countryCode || "co"
   const pathname = usePathname()
   const isHome = pathname === `/` || pathname === `/`
 

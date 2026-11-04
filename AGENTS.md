@@ -30,13 +30,13 @@ Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos,
 
 | Componente | Ruta | Pruebas que conecta su adaptador |
 |---|---|---|
-| Backend Medusa (pnpm) | `apps/libreria/backend` | `test:unit`; integración `test:integration:http` y `:modules` |
-| Tiendas Next.js (workspace npm) | `apps/libreria/frontends/{literaria,filosofica,segundazo}` | `next lint`, `node --test` |
-| Plugin MercadoPago | `apps/libreria/mercadopago` | `npm test` |
-| Catálogo ONIX / Directus | `apps/catalogo-libros` | `node --test` |
-| Flujos n8n | `apps/integraciones/n8n` | `node --test` |
+| Backend Medusa (pnpm) | `apps/libreria/backend` | `lint`, `typecheck`, `test:unit`; integración `test:integration:http` y `:modules` |
+| Tiendas Next.js (workspace npm) | `apps/libreria/frontends/{literaria,filosofica,segundazo}` | `lint` (`eslint src`), `typecheck`, `node --test` |
+| Plugin MercadoPago | `apps/libreria/mercadopago` | `lint`, `typecheck`, `npm test` |
+| Catálogo ONIX / Directus | `apps/catalogo-libros` | `lint`, `node --test` |
+| Flujos n8n | `apps/integraciones/n8n` | `lint`, `node --test` |
 | App ERPNext | `apps/inventario/bookstore_imports` | unittest; integración con bench en el gate Docker |
-| Extractor editorial | `apps/enriquecimiento-editorial` | unittest (requiere `requirements.txt`) |
+| Extractor editorial | `apps/enriquecimiento-editorial` | unittest; `make deps` crea `.venv` con `requirements.txt` |
 | Gate de calidad | `test/quality` | `run.py unit`; completo con `make qa-pr-check` |
 
 `apps/pim` (Akeneo, PHP) queda fuera del contrato `verify-*`; tiene su propia CI.
@@ -53,7 +53,7 @@ Ejecuta todo desde la raíz. Estos comandos se suman al gate anterior y no lo su
 | `make verify-smoke BASE_URL=<url>` | Comprobación de solo lectura de un entorno desplegado. |
 | `python3 .agent-workflow/risk.py classify --base origin/main` | Muestra el nivel de riesgo del cambio actual. |
 
-Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VERIFY_ENV` significa que falta una herramienta, script o configuración y la comprobación no se ejecutó. Una comprobación omitida nunca cuenta como aprobada. Faltan scripts `lint`/`typecheck` en varios componentes Node y `contract`/`e2e` por componente: fallan a propósito hasta que existan.
+Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VERIFY_ENV` significa que falta una herramienta, script o configuración y la comprobación no se ejecutó. Una comprobación omitida nunca cuenta como aprobada. Las pruebas de contrato, integración y E2E entre componentes viven en `test/quality`; el `verify-full` de cada componente Node solo cubre lint, tipos y sus pruebas propias. El build de Next ignora ESLint y TypeScript (`ignoreDuringBuilds`, `ignoreBuildErrors`): `verify-quick` es la única barrera de lint y tipos. En el backend, `no-explicit-any` es aviso (158 usos) hasta tiparlos.
 
 ## Restricciones
 
@@ -77,4 +77,5 @@ Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VER
 
 <!-- Añade entradas cortas y fechadas cuando se aprenda algo no evidente del repositorio. -->
 
+- 2026-11-04: `apps/libreria/package.json` fuerza `ajv ^8` en todo el workspace; ESLint 9 necesita ajv 6, así que el override se acota con entradas anidadas para `eslint` y `@eslint/eslintrc`. pnpm 11 exige `allowBuilds` (backend/pnpm-workspace.yaml), alineado con el `pnpm rebuild` del Dockerfile.
 - 2026-11-03: `discover.py` recorre `.local-quality/`, que contiene copias completas del monorepo; filtra esas rutas al regenerar el mapa.

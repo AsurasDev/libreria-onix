@@ -2,7 +2,6 @@
 
 import { Fragment } from "react"
 import Link from "next/link"
-import { useParams } from "next/navigation"
 
 // Cada término enlaza a su categoría (MARQUEE_LINKS del bundle, shared.jsx)
 const MARQUEE_LINKS: Record<string, string> = {
@@ -19,8 +18,6 @@ const MARQUEE_LINKS: Record<string, string> = {
 type Props = { items?: string[] }
 
 const Marquee = ({ items }: Props) => {
-  const { countryCode } = useParams<{ countryCode: string }>()
-  const cc = countryCode || "co"
   const list = items || Object.keys(MARQUEE_LINKS)
 
   const row = (hidden: boolean) => (

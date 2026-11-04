@@ -13,7 +13,7 @@ function fakeDb(rows: Row[]) {
     const builder: any = {
       join: () => builder, whereNull: () => builder, select: () => builder,
       where: (column: string, value: unknown) => { if (column === "id") id = value as string; return builder },
-      update: async (values: { notified_at: unknown }) => {
+      update: async (_values: { notified_at: unknown }) => {
         const row = rows.find(r => r.id === id && r.notified_at === null)
         if (row) row.notified_at = new Date()
         return row ? 1 : 0

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "lint": "eslint .",
     "bootstrap": "node scripts/bootstrap-directus.mjs",
     "cleanup:fixtures": "node scripts/cleanup-catalog-fixtures.mjs",
     "provision:n8n-webhook": "node scripts/provision-n8n-webhook-flow.mjs",
@@ -25,5 +26,10 @@
   },
   "dependencies": {
     "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0"
   }
 }

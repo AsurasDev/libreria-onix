@@ -13,7 +13,7 @@ type Props = {
 }
 
 export default async function AuthorsPage(props: Props) {
-  const { countryCode } = await props.params
+  const { countryCode: _countryCode } = await props.params
   const authors = await getAllAuthors()
   const sorted = [...authors].sort((a, b) => a.name.localeCompare(b.name, "es"))
 
