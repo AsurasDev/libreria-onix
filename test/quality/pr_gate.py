@@ -86,9 +86,10 @@ def validate_or_run(path='core',force=False):
     if not force and valid_receipt(previous,start_hash,path):
         print('PR gate: pruebas vigentes para estas fuentes exactas.');return
     RECEIPT.unlink(missing_ok=True)
-    # CI is the small, mandatory core suite; changed integration boundaries add a real path.
-    subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),'ci'],cwd=ROOT,check=True)
-    if path!='core':subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),'all','--path',path],cwd=ROOT,check=True)
+    # CI is the small, mandatory core suite. A changed integration boundary runs `all` on
+    # its real path instead: it repeats the unit suites and selects every core smoke test.
+    command=['ci'] if path=='core' else ['all','--path',path]
+    subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),*command],cwd=ROOT,check=True)
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
     STATE.mkdir(exist_ok=True)
     RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'finished_at':time.time()},indent=2))

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """One deterministic Docker entry point. Never reads production .env files."""
 import argparse, json, os, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
 STATE=ROOT/'.local-quality'
@@ -17,12 +19,18 @@ def run(args, **kwargs):
 
 def compose(*args, **kwargs):return run(COMPOSE+list(args),**kwargs)
 
+@contextmanager
+def phase(name):
+    start=time.monotonic()
+    try:yield
+    finally:print(f'Quality phase {name}: {time.monotonic()-start:.1f}s',flush=True)
+
 def read_json(path):return json.loads(path.read_text()) if path.exists() else {}
 
 def clear_runtime():
     for name in ('runtime.json','fixture.json','source.json','ready.json'):(STATE/name).unlink(missing_ok=True)
 
-def prepare(path='core'):
+def build_images(path='core'):
     STATE.mkdir(exist_ok=True)
     (STATE/'reports').mkdir(exist_ok=True)
     run(['docker','info'],stdout=subprocess.DEVNULL)
@@ -48,18 +56,22 @@ def prepare(path='core'):
         if path!='directus-akeneo':
             run(['docker','build','--platform','linux/amd64','--label','org.literaria.source-hash='+ENV['QUALITY_SOURCE_HASH'],'-t','libreria-quality-backend-base:local','apps/libreria/backend'])
         compose('build',*(['tools','runner'] if path=='directus-akeneo' else ['tools','medusa','runner']))
+
+def start_services(path='core'):
     (STATE/'tls').mkdir(exist_ok=True)
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
-    compose('up','-d','--wait','--wait-timeout','600','directus')
-    compose('run','--rm','-T','--no-deps','tools','npm','run','bootstrap')
-    compose('run','--rm','-T','--no-deps','tools','node','/quality/install-content-index.mjs')
-    compose('run','--rm','-T','--no-deps','tools','node','/quality/seed-directus.mjs')
+    with phase('directus'):
+        compose('up','-d','--wait','--wait-timeout','600','directus')
+        compose('run','--rm','-T','--no-deps','tools','npm','run','bootstrap')
+        compose('run','--rm','-T','--no-deps','tools','node','/quality/install-content-index.mjs')
+        compose('run','--rm','-T','--no-deps','tools','node','/quality/seed-directus.mjs')
     if path in ('catalog','directus-akeneo','full'):
         from extras import prepare_catalog
-        prepare_catalog(compose,ENV,STATE)
+        with phase('catalog'):prepare_catalog(compose,ENV,STATE)
         if path=='directus-akeneo':
             (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
             return
+    medusa_start=time.monotonic()
     compose('up','-d','--wait','--wait-timeout','600','medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/bootstrap-medusa.cjs')
     # CLI user creation is one-time; authentication failure is never swallowed.
@@ -67,16 +79,26 @@ def prepare(path='core'):
     if probe.returncode==2:compose('exec','-T','medusa','npx','medusa','user','-e','admin@example.com','-p','Quality-Medusa-local-2026!')
     elif probe.returncode:raise RuntimeError('No se pudo comprobar el usuario local de Medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/seed-medusa.cjs')
+    print(f'Quality phase medusa: {time.monotonic()-medusa_start:.1f}s',flush=True)
     if path in ('erp-medusa','full'):
         from extras import prepare_erp
-        prepare_erp(compose,ENV,STATE)
+        with phase('erp'):prepare_erp(compose,ENV,STATE)
     if path=='full':
         from extras import prepare_orchestration
-        prepare_orchestration(compose)
+        with phase('orchestration'):prepare_orchestration(compose)
     if path not in ('directus-medusa','directus-akeneo','erp-medusa'):
-        if os.environ.get('QUALITY_PREBUILT')!='1':compose('build','storefront')
-        compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
+        with phase('storefront'):
+            if os.environ.get('QUALITY_PREBUILT')!='1':compose('build','storefront')
+            compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
     (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
+
+def prepare(path='core',parallel=None):
+    """Builds images, then starts services; parallel() runs alongside the services."""
+    with phase('build'):build_images(path)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending=pool.submit(parallel) if parallel else None
+        start_services(path)
+        if pending:pending.result()
 
 def tests(suite,path,smoke=False,update=False):
     if path in ('erp-medusa','full') and suite in ('all','integration'):
@@ -93,11 +115,14 @@ def tests(suite,path,smoke=False,update=False):
     if update:args+=['--update-visuals']
     report=ROOT/report_dir/f'{suite}.xml'
     report.unlink(missing_ok=True)
-    compose(*args)
+    with phase(f'tests {suite}'):compose(*args)
     from results import require_executed
     require_executed(report)
 
 def unit():
+    with phase('unit'):unit_suites()
+
+def unit_suites():
     if os.environ.get('QUALITY_PREBUILT')!='1':
         run(['docker','build','--platform','linux/amd64','--target','builder','-t','libreria-quality-backend-unit:local','apps/libreria/backend'])
     run(['docker','run','--rm','--network','none','libreria-quality-backend-unit:local','pnpm','run','test:unit'])
@@ -121,16 +146,16 @@ def main():
     if args.command in ('ci','all'):
         compose('--profile','tools','--profile','tests','--profile','catalog','--profile','erp','--profile','orchestration','down','--remove-orphans','-v')
         clear_runtime()
-    if args.command in ('up','ci','all'):prepare(args.path)
+    # Unit suites need only built images, so they run while services start.
+    with_unit=args.command=='ci' or (args.command=='all' and args.path!='directus-akeneo')
+    if args.command in ('up','ci','all'):prepare(args.path,parallel=unit if with_unit else None)
     if args.command in ('test','ci','all','baseline'):
         if not (STATE/('source.json' if args.path=='directus-akeneo' else 'fixture.json')).exists():raise RuntimeError('Primero ejecuta make qa-up')
         if args.command=='ci':
-            unit()
             tests('unit','core')
             for suite in ['contracts','integration','e2e','visual','performance']:tests(suite,args.path,smoke=True)
         else:
-            if args.command=='all' and args.path!='directus-akeneo':
-                unit()
+            if with_unit:
                 tests('unit','core')
             if args.suite=='all' and args.command!='baseline' and args.path not in ('directus-medusa','directus-akeneo','erp-medusa'):
                 tests('visual',args.path)
