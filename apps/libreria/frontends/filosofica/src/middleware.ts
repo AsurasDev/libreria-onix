@@ -20,8 +20,12 @@ function legacyDestination(path: string, request: NextRequest) {
   return destination
 }
 
+const SMOKE_PATHS = new Set(["/health", "/version"])
+
 /** Colombia remains the commerce region; its prefix is internal only. */
 export async function middleware(request: NextRequest) {
+  // Smoke endpoints answer on any host, without regional or canonical redirects.
+  if (SMOKE_PATHS.has(request.nextUrl.pathname)) return NextResponse.next()
   // OAuth returns to the public origin. Move aliases there before creating a
   // host-scoped cart cookie, so Google comes back to the same bag and session.
   const site = process.env.NEXT_PUBLIC_SITE_URL
