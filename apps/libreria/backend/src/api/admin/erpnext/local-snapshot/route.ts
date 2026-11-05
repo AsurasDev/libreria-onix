@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto"
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import type { ILockingModule, IInventoryService, IStockLocationService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { localSupplyIdentity, type LocalSupplySnapshot } from "../../../../workflows/inventory-book/local-supply-policy"
 import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-book"
 
 class SnapshotConflict extends Error {}
 
+type LinkedChannel = { id: string }
+
 // PostgreSQL guard rejections (literaria_guard_local_stock) surface as driver
 // errors; translate them into an explicit conflict instead of a generic 500.
 function guardConflict(error: unknown): string | null {
-  const text = String((error as any)?.message ?? error ?? "")
+  const text = String((error as { message?: unknown } | null | undefined)?.message ?? error ?? "")
   if (text.includes("ERP has not acknowledged current local fulfillment balance")) {
     return "Snapshot local atrasado: Medusa registró entregas que ERP aún no confirma. Sincroniza pedidos y reintenta."
   }
@@ -35,9 +38,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (installed.rows[0]?.count !== 2 || installed.rows[0]?.version_ok !== true) {
     res.status(503).json({ message: "Inventario local pendiente de activar: falta protección de reservas en base de datos." }); return
   }
-  const inventory = req.scope.resolve(Modules.INVENTORY) as any
-  const locations = req.scope.resolve(Modules.STOCK_LOCATION) as any
-  const locking = req.scope.resolve(Modules.LOCKING) as any
+  const inventory: IInventoryService = req.scope.resolve(Modules.INVENTORY)
+  const locations: IStockLocationService = req.scope.resolve(Modules.STOCK_LOCATION)
+  const locking: ILockingModule = req.scope.resolve(Modules.LOCKING)
   const location = await locations.retrieveStockLocation(body.location_id)
   if (location.metadata?.erpnext_warehouse !== body.warehouse || location.metadata?.supply_type !== "local") {
     res.status(422).json({ message: "La ubicación debe estar configurada para esta bodega local ERP." }); return
@@ -48,8 +51,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const baseId = canonical[0]?.inventory_items?.[0]?.inventory?.id
   if (!baseId) { res.status(409).json({ message: "Primero concilia el libro canónico desde ERP." }); return }
   const { data: places } = await query.graph({ entity: "stock_location", fields: ["id", "sales_channels.id"], filters: { id: body.location_id } })
-  const channels = canonical[0]?.product?.sales_channels ?? []
-  if (!channels.length || channels.some((channel: any) => !(places[0]?.sales_channels ?? []).some((linked: any) => linked.id === channel.id))) {
+  const channels = (canonical[0]?.product?.sales_channels ?? []) as LinkedChannel[]
+  if (!channels.length || channels.some((channel) => !((places[0]?.sales_channels ?? []) as LinkedChannel[]).some((linked) => linked.id === channel.id))) {
     res.status(422).json({ message: "Enlaza la ubicación local a los canales de venta del libro antes de publicar existencias." }); return
   }
 
@@ -75,10 +78,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       try {
         await locking.execute([item.id], async () => {
           const levels = await inventory.listInventoryLevels({ inventory_item_id: item.id }, { take: 1000 })
-          if (levels.some((level: any) => level.location_id !== body.location_id)) {
+          if (levels.some((level) => level.location_id !== body.location_id)) {
             throw new SnapshotConflict("El inventario local tiene otra ubicación; requiere conciliación explícita.")
           }
-          if (levels.some((level: any) => Number(level.reserved_quantity ?? 0) > body.stocked_quantity)) {
+          if (levels.some((level) => Number(level.reserved_quantity ?? 0) > body.stocked_quantity)) {
             throw new SnapshotConflict("La cantidad no puede ser menor que las reservas locales.")
           }
           const level = { inventory_item_id: item.id, location_id: body.location_id, stocked_quantity: body.stocked_quantity,

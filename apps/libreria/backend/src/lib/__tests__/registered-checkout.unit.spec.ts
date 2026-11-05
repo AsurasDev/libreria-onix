@@ -1,6 +1,7 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { requireRegisteredCustomer } from "../registered-checkout"
 
-const scope = (customers: unknown[]) => ({ resolve: () => ({ graph: async () => ({ data: customers }) }) }) as any
+const scope = (customers: unknown[]) => ({ resolve: () => ({ graph: async () => ({ data: customers }) }) }) as unknown as MedusaContainer
 
 describe("registered checkout", () => {
   it("rejects anonymous carts", async () => {

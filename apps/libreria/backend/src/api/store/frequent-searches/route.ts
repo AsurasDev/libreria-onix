@@ -8,7 +8,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     .where("created_at", ">=", db.raw("now() - interval '30 days'"))
     .groupBy("term").orderBy("count", "desc").orderBy("term", "asc").limit(40)
   res.setHeader("Cache-Control", "public, max-age=30")
-  res.json({ searches: rows.map((row:any) => ({term:row.term,count:Number(row.count)})), window_days:30 })
+  res.json({ searches: rows.map((row: { term: string; count: string | number }) => ({term:row.term,count:Number(row.count)})), window_days:30 })
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
@@ -24,10 +24,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   // Only a server-validated catalog query reaches this route. No raw IP, name,
   // email or user id is persisted; the visitor hash changes every UTC day.
   const identity = voteIdentity(visitor,term,new Date().toISOString().slice(0,10),process.env.SEARCH_INSIGHTS_SECRET!)
-  const inserted = await db.transaction(async (tx:any) => {
+  const inserted = await db.transaction(async (tx) => {
     await tx.raw("select pg_advisory_xact_lock(hashtext(?))", [identity.visitor_day])
     const count = await tx("search_vote").where({visitor_day:identity.visitor_day}).count("id as count").first()
-    if (Number(count.count) >= 20) return false
+    if (Number(count!.count) >= 20) return false
     const rows = await tx("search_vote").insert({...identity,term}).onConflict("id").ignore().returning("id")
     return rows.length>0
   })

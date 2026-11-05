@@ -1,13 +1,41 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import type { IInventoryService } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "../../../../workflows/inventory-book/secondhand"
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows"
 import { reconcileInventoryBookWorkflow, requireIsbn13 } from "../../../../workflows/inventory-book"
 
+// Campos del snapshot que envía el puente ERPNext; llegan sin validar y se comprueban abajo.
+type ErpSnapshotBody = {
+  isbn?: string | null
+  item_code?: string
+  location_id?: string
+  stocked_quantity: number
+  mode: string
+  approved_price: number
+  price_approval?: unknown
+  supply_origin?: string
+  lead_days: number
+  original_price_reference?: {
+    currency?: unknown
+    amount: number
+    cop_per_unit: number
+    rate_date?: unknown
+  } | null
+  bookstore_id?: string
+  book_condition?: string
+  // Solo obligatorio para ejemplares usados; se comprueba con inventoryBookIdentity.
+  sku: string
+  condition_description?: unknown
+  inventory_images?: unknown
+  metadata_workflow?: unknown
+  supplier_available?: unknown
+}
+
 // Authenticated native admin endpoint. The bridge has one writer and sends current
 // snapshots, never arithmetic deltas that could be applied twice after a retry.
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const b = req.body as Record<string, any>
+  const b = req.body as ErpSnapshotBody
   let isbn: string
   try { isbn = requireIsbn13(b.isbn) } catch { res.status(422).json({ message: "ISBN inválido" }); return }
   if (!b.item_code || !b.location_id || !Number.isFinite(b.stocked_quantity) || b.stocked_quantity < 0 ||
@@ -39,7 +67,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       if (b.mode !== "stock" || !Number.isInteger(b.stocked_quantity) || b.stocked_quantity > 1) throw new Error("Un ejemplar usado requiere stock físico de cero o una unidad.")
     }
   } catch (error) { res.status(422).json({ message: error instanceof Error ? error.message : "Ejemplar inválido" }); return }
-  const inventory = req.scope.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = req.scope.resolve(Modules.INVENTORY)
   let [item] = await inventory.listInventoryItems({ sku }, { take: 1 })
   if (item?.metadata?.erpnext_item_code && item.metadata.erpnext_item_code !== b.item_code) {
     res.status(409).json({ message: "El SKU pertenece a otro artículo ERPNext." }); return

@@ -1,4 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import type { IInventoryService } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
 import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-book"
 
@@ -12,7 +13,7 @@ export async function POST(
   let inventoryItemId = body.inventory_item_id
 
   if (!inventoryItemId && body.isbn) {
-    const inventory = req.scope.resolve(Modules.INVENTORY) as any
+    const inventory: IInventoryService = req.scope.resolve(Modules.INVENTORY)
     const [item] = await inventory.listInventoryItems(
       { sku: body.isbn.trim() },
       { take: 1 }

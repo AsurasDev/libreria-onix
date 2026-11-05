@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework"
+import type { IInventoryService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 export function approvedLocalOffer(input: {
@@ -16,7 +17,7 @@ export async function hasAvailableLocalOffer(container: MedusaContainer, isbn: s
   const { data } = await query.graph({ entity: "product_variant", filters: { sku: `literaria-local-${isbn}` },
     fields: ["product_id", "manage_inventory", "allow_backorder", "prices.amount", "prices.currency_code", "inventory_items.inventory.id"] })
   const variant = data[0] as (typeof data)[number] & { prices?: Array<{ currency_code: string; amount: number }> }
-  const inventory = container.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
   if (variant && variant.inventory_items?.length !== 1) return false
   const candidates = await inventory.listInventoryItems({ sku: `literaria-local-${isbn}` }, { take: 2 })
   if (candidates.length !== 1) return false
@@ -32,6 +33,6 @@ export async function hasAvailableLocalOffer(container: MedusaContainer, isbn: s
     localIdentity: item.sku === `literaria-local-${isbn}` && item.metadata?.supply_type === "local" && item.metadata?.isbn === isbn,
     approval: item.metadata?.erpnext_local_approval,
     price: variant ? Number(cop[0].amount) : Number(item.metadata?.erpnext_local_price_cop),
-    stock: levels.reduce((sum: number, level: any) => sum + Number(level.stocked_quantity ?? 0), 0),
-    reserved: levels.reduce((sum: number, level: any) => sum + Number(level.reserved_quantity ?? 0), 0) })
+    stock: levels.reduce((sum: number, level) => sum + Number(level.stocked_quantity ?? 0), 0),
+    reserved: levels.reduce((sum: number, level) => sum + Number(level.reserved_quantity ?? 0), 0) })
 }

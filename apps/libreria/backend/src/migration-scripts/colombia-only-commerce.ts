@@ -1,4 +1,9 @@
 import { MedusaContainer } from "@medusajs/framework"
+import type {
+  IFulfillmentModuleService,
+  IInventoryService,
+  IPricingModuleService,
+} from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
   ModuleRegistrationName,
@@ -40,7 +45,7 @@ const { countryCode, currencyCode, regionName, warehouseCity, warehouseCode } =
 const STOCK_MIGRATION_KEY = "colombia_stock_migration"
 
 async function listAllInventoryLevels(
-  inventory: any
+  inventory: IInventoryService
 ): Promise<ColombiaInventoryLevel[]> {
   const result: ColombiaInventoryLevel[] = []
   const take = 500
@@ -61,7 +66,7 @@ async function consolidateLegacyStock(
   locationMetadata: Record<string, unknown>
 ): Promise<void> {
   if (!legacyLocationIds.length) return
-  const inventory = container.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
   const levels = await listAllInventoryLevels(inventory)
   const storedPlan = locationMetadata[STOCK_MIGRATION_KEY]
   const plan: ColombiaStockMigrationPlan =
@@ -170,7 +175,7 @@ export default async function colombiaOnlyCommerce({
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const link = container.resolve(ContainerRegistrationKeys.LINK)
-  const fulfillment = container.resolve(ModuleRegistrationName.FULFILLMENT) as any
+  const fulfillment: IFulfillmentModuleService = container.resolve(ModuleRegistrationName.FULFILLMENT)
 
   const [
     { data: orders },
@@ -267,7 +272,7 @@ export default async function colombiaOnlyCommerce({
     })
   }
 
-  const pricing = container.resolve(Modules.PRICING) as any
+  const pricing: IPricingModuleService = container.resolve(Modules.PRICING)
   const { data: variantsWithPrices } = (await query.graph({
     entity: "product_variant",
     fields: [
@@ -673,38 +678,64 @@ export default async function colombiaOnlyCommerce({
       filters: {},
       pagination: { take: 10_000 },
     }),
-  ])) as any[]
+  ])) as [
+    { data: Array<{ currency_code: string; countries?: Array<{ iso_2: string }> | null }> },
+    {
+      data: Array<{
+        supported_currencies?: Array<{ currency_code: string }> | null
+        default_sales_channel_id?: string | null
+        default_region_id?: string | null
+        default_location_id?: string | null
+      }>
+    },
+    { data: Array<{ country_code: string }> },
+    { data: Array<{ name: string; address?: { country_code?: string | null } | null }> },
+    {
+      data: Array<{
+        id: string
+        service_zones?: Array<{ id: string; geo_zones?: Array<{ country_code: string }> | null }> | null
+      }>
+    },
+    {
+      data: Array<{
+        id: string
+        service_zone?: { geo_zones?: Array<{ country_code: string }> | null } | null
+        prices?: Array<{ currency_code: string }> | null
+      }>
+    },
+    { data: Array<{ prices?: Array<{ currency_code: string }> | null }> },
+  ]
 
   assertColombiaOnlySnapshot({
-    regions: finalRegions.map((region: any) => ({
+    regions: finalRegions.map((region) => ({
       currencyCode: region.currency_code,
-      countryCodes: (region.countries ?? []).map((country: any) => country.iso_2),
+      countryCodes: (region.countries ?? []).map((country) => country.iso_2),
     })),
-    storeCurrencyCodes: finalStores.flatMap((store: any) =>
-      (store.supported_currencies ?? []).map((currency: any) => currency.currency_code)
+    storeCurrencyCodes: finalStores.flatMap((store) =>
+      (store.supported_currencies ?? []).map((currency) => currency.currency_code)
     ),
-    taxCountryCodes: finalTaxRegions.map((region: any) => region.country_code),
-    stockLocations: finalLocations.map((location: any) => ({
+    taxCountryCodes: finalTaxRegions.map((region) => region.country_code),
+    stockLocations: finalLocations.map((location) => ({
       name: location.name,
       countryCode: location.address?.country_code ?? null,
     })),
-    fulfillmentSets: finalFulfillmentSets.map((set: any) => ({
-      serviceZones: (set.service_zones ?? []).map((zone: any) => ({
-        countryCodes: (zone.geo_zones ?? []).map((geo: any) => geo.country_code),
+    fulfillmentSets: finalFulfillmentSets.map((set) => ({
+      serviceZones: (set.service_zones ?? []).map((zone) => ({
+        countryCodes: (zone.geo_zones ?? []).map((geo) => geo.country_code),
       })),
     })),
-    shippingOptions: finalShippingOptions.map((option: any) => ({
+    shippingOptions: finalShippingOptions.map((option) => ({
       countryCodes: (option.service_zone?.geo_zones ?? []).map(
-        (geo: any) => geo.country_code
+        (geo) => geo.country_code
       ),
-      currencyCodes: (option.prices ?? []).map((price: any) => price.currency_code),
+      currencyCodes: (option.prices ?? []).map((price) => price.currency_code),
     })),
-    variantPriceCurrencyCodes: finalVariants.flatMap((variant: any) =>
-      (variant.prices ?? []).map((price: any) => price.currency_code)
+    variantPriceCurrencyCodes: finalVariants.flatMap((variant) =>
+      (variant.prices ?? []).map((price) => price.currency_code)
     ),
   })
   assertColombiaStoreDefaults(
-    finalStores.map((store: any) => ({
+    finalStores.map((store) => ({
       defaultRegionId: store.default_region_id,
       defaultLocationId: store.default_location_id,
       defaultSalesChannelId: store.default_sales_channel_id,

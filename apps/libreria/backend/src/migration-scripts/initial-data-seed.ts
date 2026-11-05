@@ -213,7 +213,7 @@ export default async function initialDataSeed({
       })
     ).result[0]
 
-  const fulfillmentSet = await (fulfillment as any).createFulfillmentSets({
+  const fulfillmentSet = await fulfillment.createFulfillmentSets({
     name: "Despachos Colombia",
     type: "shipping",
     service_zones: [

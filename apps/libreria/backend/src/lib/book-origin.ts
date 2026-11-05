@@ -1,4 +1,4 @@
-import type { MedusaContainer } from "@medusajs/framework/types"
+import type { IInventoryService, MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../modules/wishlist"
 import type WishlistModuleService from "../modules/wishlist/service"
@@ -53,7 +53,7 @@ export function localOfferFromRecords(isbn: string, productId: string, variants:
 async function localOffers(scope: MedusaContainer, products: Array<{ id: string; isbn: string }>): Promise<Set<string>> {
   if (!products.length) return new Set()
   const skus = [...new Set(products.map(p => `literaria-local-${p.isbn}`))]
-  const inventory = scope.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = scope.resolve(Modules.INVENTORY)
   const [{ data: variants }, items] = await Promise.all([
     scope.resolve(ContainerRegistrationKeys.QUERY).graph({ entity: "product_variant", filters: { sku: skus },
       fields: ["sku", "product_id", "manage_inventory", "allow_backorder", "prices.amount", "prices.currency_code", "inventory_items.inventory.id"] }),

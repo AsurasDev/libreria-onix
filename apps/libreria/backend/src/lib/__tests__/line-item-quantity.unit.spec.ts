@@ -1,9 +1,10 @@
+import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import middlewares, { requireWholeInitialItemQuantities, requireWholeLineItemQuantity } from "../../api/middlewares"
 
 describe("whole quantities in the initial items of a new cart", () => {
   const run = (body: unknown) => {
     const next = jest.fn()
-    return { call: () => requireWholeInitialItemQuantities({ body } as any, {} as any, next), next }
+    return { call: () => requireWholeInitialItemQuantities({ body } as unknown as AuthenticatedMedusaRequest, {} as MedusaResponse, next), next }
   }
   it.each([undefined, {}, { region_id: "reg_1" }, { items: [] }, { items: "x" }])("passes %p through", (body) => {
     const { call, next } = run(body)
@@ -22,21 +23,21 @@ describe("whole quantities in the initial items of a new cart", () => {
   })
   it("line-item routes use safe integers too", () => {
     const next = jest.fn()
-    expect(() => requireWholeLineItemQuantity(1)({ body: { quantity: 2 ** 53 } } as any, {} as any, next)).toThrow("número entero")
+    expect(() => requireWholeLineItemQuantity(1)({ body: { quantity: 2 ** 53 } } as unknown as AuthenticatedMedusaRequest, {} as MedusaResponse, next)).toThrow("número entero")
   })
   it("is registered on POST /store/carts without authentication, and zero remains valid for line updates", () => {
-    const routes = ((middlewares as any).routes ?? []) as Array<{ matcher: string; middlewares: unknown[] }>
+    const routes = (middlewares.routes ?? []) as Array<{ matcher: string; middlewares: unknown[] }>
     const create = routes.find((r) => r.matcher === "/store/carts")
     expect(create?.middlewares).toEqual([requireWholeInitialItemQuantities])
     const next = jest.fn()
-    requireWholeLineItemQuantity(0)({ body: { quantity: 0 } } as any, {} as any, next)
+    requireWholeLineItemQuantity(0)({ body: { quantity: 0 } } as unknown as AuthenticatedMedusaRequest, {} as MedusaResponse, next)
     expect(next).toHaveBeenCalledTimes(1)
   })
 })
 
 const run = (minimum: 0 | 1, body: unknown) => {
   const next = jest.fn()
-  const call = () => requireWholeLineItemQuantity(minimum)({ body } as any, {} as any, next)
+  const call = () => requireWholeLineItemQuantity(minimum)({ body } as unknown as AuthenticatedMedusaRequest, {} as MedusaResponse, next)
   return { call, next }
 }
 
@@ -85,7 +86,7 @@ describe("whole book quantities", () => {
 
   describe("route registration", () => {
     // defineMiddlewares normalizes `method` into a `methods` array.
-    const routes = ((middlewares as any).routes ?? []) as Array<{ matcher: string; method?: string; methods?: string[]; middlewares: unknown[] }>
+    const routes = (middlewares.routes ?? []) as Array<{ matcher: string; method?: string; methods?: string[]; middlewares: unknown[] }>
     it("validates both cart line-item POST routes", () => {
       expect(routes.map((route) => `${route.methods?.join(",") ?? route.method} ${route.matcher}`)).toEqual(
         expect.arrayContaining([

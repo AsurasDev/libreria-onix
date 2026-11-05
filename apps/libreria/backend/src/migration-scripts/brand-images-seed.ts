@@ -30,6 +30,9 @@ const AUTHOR_IMAGES: Record<string, string> = {
   "fernanda-melchor": "https://picsum.photos/seed/fernanda-melchor/400/400",
 };
 
+type HandleRecord = { id: string; handle: string };
+type AuthorCollection = HandleRecord & { metadata?: Record<string, unknown> | null };
+
 export default async function brand_images_seed({
   container,
 }: {
@@ -46,8 +49,8 @@ export default async function brand_images_seed({
     fields: ["id", "handle"],
   });
 
-  let parent: { id: string } | undefined = existingCategories.find(
-    (c: any) => c.handle === "editoriales"
+  let parent: { id: string } | undefined = (existingCategories as HandleRecord[]).find(
+    (c) => c.handle === "editoriales"
   );
   if (!parent) {
     const { result } = await createProductCategoriesWorkflow(container).run({
@@ -64,7 +67,7 @@ export default async function brand_images_seed({
   }
 
   const toCreate = PUBLISHERS.filter(
-    (p) => !existingCategories.some((c: any) => c.handle === p.slug)
+    (p) => !(existingCategories as HandleRecord[]).some((c) => c.handle === p.slug)
   );
   if (toCreate.length > 0) {
     await createProductCategoriesWorkflow(container).run({
@@ -95,8 +98,8 @@ export default async function brand_images_seed({
     entity: "product_collection",
     fields: ["id", "handle", "metadata"],
   });
-  const byHandle = new Map<string, any>(
-    collections.map((c: any) => [c.handle, c])
+  const byHandle = new Map<string, AuthorCollection>(
+    (collections as AuthorCollection[]).map((c) => [c.handle, c])
   );
 
   let updated = 0;

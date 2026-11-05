@@ -30,6 +30,17 @@ export function videoLocation(value: unknown): Omit<BookVideo, "id" | "title"> |
   return null
 }
 
+/** Fila de supporting_resources tal como la devuelve Directus. */
+type VideoResourceRow = {
+  id: string
+  content_audience?: string | null
+  valid_from?: string | null
+  valid_until?: string | null
+  file_id?: { id?: string | null; type?: string | null } | null
+  resource_url?: unknown
+  caption?: string | null
+}
+
 export async function fetchBookVideos(bookId: string): Promise<BookVideo[]> {
   const base = process.env.DIRECTUS_URL, token = process.env.DIRECTUS_TOKEN
   if (!base || !token) throw new Error("Falta la conexión de Directus")
@@ -42,7 +53,7 @@ export async function fetchBookVideos(bookId: string): Promise<BookVideo[]> {
       headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
     })
     if (!response.ok) throw new Error(`Directus videos HTTP ${response.status}`)
-    const { data } = await response.json() as { data: Array<Record<string, any>> }
+    const { data } = await response.json() as { data: VideoResourceRow[] }
     for (const row of data) {
       if (![null, undefined, "00", "03"].includes(row.content_audience) || row.valid_from && row.valid_from.slice(0, 10) > today || row.valid_until && row.valid_until.slice(0, 10) < today) continue
       const file = row.file_id

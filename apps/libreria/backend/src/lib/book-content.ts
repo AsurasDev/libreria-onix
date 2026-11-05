@@ -1,3 +1,4 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 export function contentQuery(value: unknown): string {
@@ -27,7 +28,7 @@ async function directus<T>(path: string, query: URLSearchParams, fetchImpl: type
   return (await response.json() as { data: T }).data
 }
 
-export async function productContentBookId(scope: any, productId: string): Promise<string> {
+export async function productContentBookId(scope: MedusaContainer, productId: string): Promise<string> {
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product", fields: ["id", "metadata"], filters: { id: productId },
   })

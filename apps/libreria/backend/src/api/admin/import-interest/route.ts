@@ -2,6 +2,23 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { IMPORT_STAGES } from "../../../modules/wishlist/models/book-import-stage"
 
+type InterestRow = {
+  product_id: string
+  stage?: string | null
+  stage_updated_at?: Date | string | null
+  interested_customers?: string | number | null
+  with_notify?: string | number | null
+  pending_notify?: string | number | null
+  latest_interest?: Date | string | null
+}
+
+type InterestProduct = {
+  id: string
+  title: string
+  metadata?: Record<string, unknown> | null
+  sales_channels?: Array<{ id: string; name: string }> | null
+}
+
 /**
  * Imported books with readers' interest or an import stage, most wanted first.
  * Each store has its own product per ISBN, so every row is already one store's demand.
@@ -30,17 +47,17 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     .select("p.product_id", "s.stage", "s.updated_at as stage_updated_at", "c.interested_customers", "c.with_notify", "c.pending_notify", "c.latest_interest")
     .orderByRaw(`coalesce(c.interested_customers, 0) desc, c.latest_interest desc nulls last, p.product_id`)
     .limit(100).offset(offset)
-  const ids = rows.map((row: any) => row.product_id)
+  const ids = rows.map((row: InterestRow) => row.product_id)
   const { data } = ids.length ? await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product", fields: ["id", "title", "metadata", "sales_channels.id", "sales_channels.name"], filters: { id: ids },
   }) : { data: [] }
   res.setHeader("Cache-Control", "private, no-store")
-  res.json({ rows: rows.map((row: any) => {
-    const product: any = data.find((p: any) => p.id === row.product_id)
+  res.json({ rows: rows.map((row: InterestRow) => {
+    const product = (data as InterestProduct[]).find((p) => p.id === row.product_id)
     return { product_id: row.product_id, stage: row.stage ?? null, stage_updated_at: row.stage_updated_at ?? null,
       interested_customers: Number(row.interested_customers ?? 0), with_notify: Number(row.with_notify ?? 0),
       pending_notify: Number(row.pending_notify ?? 0), latest_interest: row.latest_interest ?? null,
       product: product ? { id: product.id, title: product.title, isbn: product.metadata?.isbn ?? null, supply_origin: product.metadata?.erpnext_supply_origin ?? null,
-        sales_channels: (product.sales_channels ?? []).filter(Boolean).map((c: any) => ({ id: c.id, name: c.name })) } : null }
+        sales_channels: (product.sales_channels ?? []).filter(Boolean).map((c) => ({ id: c.id, name: c.name })) } : null }
   }), offset, limit: 100 })
 }

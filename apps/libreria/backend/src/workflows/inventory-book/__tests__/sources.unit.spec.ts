@@ -1,3 +1,4 @@
+import type { AkeneoBook, DirectusBookParties } from "../types"
 import {
   determineCatalogStatus,
   mapAkeneoProduct,
@@ -309,12 +310,12 @@ describe("proyección de fuentes del catálogo", () => {
 describe("publisher extraction publication gate", () => {
   it("blocks incomplete extraction and stale Akeneo metadata without requiring optional assets", () => {
     process.env.DIRECTUS_PUBLIC_URL = "https://assets.example.test"
-    const akeneo: any = { isbn: "9788433980830", title: "Las gratitudes", enabled: true,
+    const akeneo = { isbn: "9788433980830", title: "Las gratitudes", enabled: true,
       description: "Sinopsis", pageCount: 176, productForm: "BC", publicationDate: "2021-02-10",
-      cover: { url: "https://assets.example.test/assets/cover" } }
-    const directus: any = { bookId: "book", title: "Las gratitudes", pageCount: 176, productForm: "BC",
+      cover: { url: "https://assets.example.test/assets/cover" } } as unknown as AkeneoBook
+    const directus = { bookId: "book", title: "Las gratitudes", pageCount: 176, productForm: "BC",
       enrichmentStatus: "completed", author: { name: "Delphine" }, publisher: { name: "Anagrama" },
-      assets: [{ url: akeneo.cover.url, contentType: "01", resourceMode: "03", mimeType: "image/jpeg" }] }
+      assets: [{ url: akeneo.cover!.url, contentType: "01", resourceMode: "03", mimeType: "image/jpeg" }] } as unknown as DirectusBookParties
     const check = (a = akeneo, d = directus, price = true) => determineCatalogStatus({ akeneo: a, directus: d, hasCopPrice: price, requirePublisherEnrichment: true })
     expect(check()).toBe("ready")
     expect(check(akeneo, directus, false)).toBe("awaiting_price")

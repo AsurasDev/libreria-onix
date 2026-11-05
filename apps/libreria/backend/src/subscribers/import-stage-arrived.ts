@@ -27,6 +27,8 @@ function bookUrl(origin: string | undefined, handle: string | null | undefined) 
 
 type Candidate = { id: string; wishlist_id: string; customer_id: string; sales_channel_id: string; updated_at: Date | string }
 type Sent = { idempotency_key: string | null; status: string }
+type ArrivedProduct = { id: string; title?: string | null; handle?: string | null }
+type ArrivedCustomer = { id: string; email?: string | null; first_name?: string | null }
 
 /**
  * One key per arming of the item: re-arming (notify back on) updates the row,
@@ -70,7 +72,7 @@ export async function notifyImportArrived(container: MedusaContainer, productId:
       // The DTO type omits idempotency_key, which the notification model stores and selects.
       { select: ["id", "idempotency_key", "status"], take: null }) as unknown as Promise<Sent[]>,
   ])
-  const product: any = products[0]
+  const product = (products as ArrivedProduct[])[0]
   let sent = 0, skipped = 0, failed = 0
   const markNotified = async (item: Candidate) => {
     await db("wishlist_item").where("id", item.id).whereNull("notified_at").update({ notified_at: db.fn.now(), updated_at: db.fn.now() })
@@ -78,7 +80,7 @@ export async function notifyImportArrived(container: MedusaContainer, productId:
     await ensureWishlistItem(service, item.wishlist_id, productId, "saved")
   }
   for (const item of candidates) {
-    const customer: any = customers.find((c: any) => c.id === item.customer_id)
+    const customer = (customers as ArrivedCustomer[]).find((c) => c.id === item.customer_id)
     if (!customer?.email) {
       logger.warn(`Aviso de llegada omitido: el cliente ${item.customer_id} no tiene correo (${item.id}).`)
       skipped++

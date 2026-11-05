@@ -1,4 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework"
+import type { RemoteQueryFilters } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import {
   createProductCategoriesWorkflow,
@@ -44,7 +45,7 @@ async function findDirectusCategory(
     fields: ["id", "metadata"],
     filters: {
       metadata: { directus_id: id, entity_type: entity },
-    } as any,
+    } as unknown as RemoteQueryFilters<"product_category">,
   })) as { data: { id: string; metadata: Record<string, unknown> | null }[] }
   return data[0] ?? null
 }

@@ -17,9 +17,6 @@ export default tseslint.config(
           caughtErrorsIgnorePattern: "^_",
         },
       ],
-      // Deuda conocida: 158 usos de any en módulos y workflows de Medusa.
-      // Se informa como aviso hasta tiparlos; no bloquea verify-quick.
-      "@typescript-eslint/no-explicit-any": "warn",
     },
   }
 )

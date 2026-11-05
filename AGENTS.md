@@ -53,7 +53,7 @@ Ejecuta todo desde la raíz. Estos comandos se suman al gate anterior y no lo su
 | `make verify-smoke BASE_URL=<url>` | Comprobación de solo lectura de un entorno desplegado. |
 | `python3 .agent-workflow/risk.py classify --base origin/main` | Muestra el nivel de riesgo del cambio actual. |
 
-Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VERIFY_ENV` significa que falta una herramienta, script o configuración y la comprobación no se ejecutó. Una comprobación omitida nunca cuenta como aprobada. Las pruebas de contrato, integración y E2E entre componentes viven en `test/quality`; el `verify-full` de cada componente Node solo cubre lint, tipos y sus pruebas propias. El build de Next ignora ESLint y TypeScript (`ignoreDuringBuilds`, `ignoreBuildErrors`): `verify-quick` es la única barrera de lint y tipos. En el backend, `no-explicit-any` es aviso (158 usos) hasta tiparlos.
+Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VERIFY_ENV` significa que falta una herramienta, script o configuración y la comprobación no se ejecutó. Una comprobación omitida nunca cuenta como aprobada. Las pruebas de contrato, integración y E2E entre componentes viven en `test/quality`; el `verify-full` de cada componente Node solo cubre lint, tipos y sus pruebas propias. El build de Next ignora ESLint y TypeScript (`ignoreDuringBuilds`, `ignoreBuildErrors`): `verify-quick` es la única barrera de lint y tipos. En el backend, `no-explicit-any` es error; `.medusa/types` no se versiona, así que `tsc` debe pasar con y sin esos tipos generados.
 
 ## Restricciones
 

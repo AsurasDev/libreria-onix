@@ -10,7 +10,39 @@ type AkeneoValue = { data?: unknown; locale?: string | null; scope?: string | nu
 
 const array = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 
-function akeneoValues(resource: Record<string, any>, ...codes: string[]): AkeneoValue[] {
+/** Producto de la API REST de Akeneo; solo se tipan los campos que se leen. */
+type AkeneoResource = {
+  identifier?: unknown
+  enabled?: unknown
+  categories?: unknown
+  values?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+/** Libro de Directus (colección books) con sus relaciones expandidas, sin validar. */
+type DirectusBookResource = {
+  id?: unknown
+  title?: string
+  page_count?: number
+  product_form?: string
+  enrichment_status?: string
+  contributors?: unknown
+  organizations?: unknown
+  supporting_resources?: unknown
+  [key: string]: unknown
+}
+type DirectusContributorRow = {
+  is_primary?: unknown
+  role_code?: string | null
+  display_name?: unknown
+  biography?: string
+  contributor_id?: unknown
+}
+type DirectusContributor = { id?: unknown; display_name?: unknown; biography?: string; image_file?: unknown }
+type DirectusOrganizationRow = { publishing_role?: unknown; name?: unknown; organization_id?: unknown }
+type DirectusPendingBookRow = { book_id?: unknown; extraction_status?: string }
+
+function akeneoValues(resource: AkeneoResource, ...codes: string[]): AkeneoValue[] {
   for (const code of codes) {
     const values = resource.values?.[code]
     if (Array.isArray(values) && values.length) return values
@@ -18,13 +50,13 @@ function akeneoValues(resource: Record<string, any>, ...codes: string[]): Akeneo
   return []
 }
 
-function firstString(resource: Record<string, any>, ...codes: string[]): string | undefined {
+function firstString(resource: AkeneoResource, ...codes: string[]): string | undefined {
   const value = akeneoValues(resource, ...codes)[0]?.data
   if (typeof value === "string" && value.trim()) return value.trim()
   return undefined
 }
 
-function firstNumber(resource: Record<string, any>, ...codes: string[]): number | undefined {
+function firstNumber(resource: AkeneoResource, ...codes: string[]): number | undefined {
   const data = akeneoValues(resource, ...codes)[0]?.data
   const value = data && typeof data === "object" && !Array.isArray(data)
     ? (data as { amount?: unknown }).amount
@@ -36,7 +68,7 @@ function firstNumber(resource: Record<string, any>, ...codes: string[]): number 
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-function firstStrings(resource: Record<string, any>, ...codes: string[]): string[] {
+function firstStrings(resource: AkeneoResource, ...codes: string[]): string[] {
   const value = akeneoValues(resource, ...codes)[0]?.data
   if (Array.isArray(value)) {
     return value.filter((entry): entry is string => typeof entry === "string")
@@ -44,7 +76,7 @@ function firstStrings(resource: Record<string, any>, ...codes: string[]): string
   return typeof value === "string" && value ? [value] : []
 }
 
-function firstCode(resource: Record<string, any>, ...codes: string[]): string | undefined {
+function firstCode(resource: AkeneoResource, ...codes: string[]): string | undefined {
   return firstStrings(resource, ...codes)[0] ?? firstString(resource, ...codes)
 }
 
@@ -107,7 +139,7 @@ function collectionSlug(genre: string | undefined): string | undefined {
 }
 
 function firstPrice(
-  resource: Record<string, any>,
+  resource: AkeneoResource,
   currencyCode: string,
   ...codes: string[]
 ): number | undefined {
@@ -186,7 +218,7 @@ function directusSupportingAsset(value: unknown): DirectusAssetReference | undef
   }
 }
 
-export function mapAkeneoProduct(resource: Record<string, any>): AkeneoBook {
+export function mapAkeneoProduct(resource: AkeneoResource): AkeneoBook {
   const isbn = String(resource.identifier ?? "")
   const coverUrl = firstString(resource, "onix_cover_url", "cover_url")
   const subjects = firstStrings(resource, "onix_thema", "onix_subjects", "subjects")
@@ -226,15 +258,15 @@ export function mapAkeneoProduct(resource: Record<string, any>): AkeneoBook {
   }
 }
 
-function nestedRecord(value: unknown): Record<string, any> {
-  if (value && typeof value === "object") return value as Record<string, any>
+function nestedRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object") return value as Record<string, unknown>
   return {}
 }
 
-export function mapDirectusBook(resource: Record<string, any>): DirectusBookParties | null {
-  const contributors = array<Record<string, any>>(resource.contributors)
-  const organizations = array<Record<string, any>>(resource.organizations)
-  const resources = array<Record<string, any>>(resource.supporting_resources)
+export function mapDirectusBook(resource: DirectusBookResource): DirectusBookParties | null {
+  const contributors = array<DirectusContributorRow>(resource.contributors)
+  const organizations = array<DirectusOrganizationRow>(resource.organizations)
+  const resources = array<Record<string, unknown>>(resource.supporting_resources)
 
   const authorRow =
     contributors.find((row) => row.is_primary && row.role_code === "A01") ??
@@ -243,7 +275,7 @@ export function mapDirectusBook(resource: Record<string, any>): DirectusBookPart
   const publisherRow =
     organizations.find((row) => row.publishing_role === "01") ?? organizations[0]
 
-  const contributor = nestedRecord(authorRow?.contributor_id)
+  const contributor = nestedRecord(authorRow?.contributor_id) as DirectusContributor
   const organization = nestedRecord(publisherRow?.organization_id)
   const authorName = contributor.display_name ?? authorRow?.display_name
   const publisherName = organization.name ?? publisherRow?.name
@@ -312,7 +344,7 @@ export async function fetchAkeneoBook(
   )
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Akeneo producto respondió HTTP ${response.status}.`)
-  return mapAkeneoProduct((await response.json()) as Record<string, any>)
+  return mapAkeneoProduct((await response.json()) as AkeneoResource)
 }
 
 export async function fetchDirectusBookParties(
@@ -354,7 +386,7 @@ export async function fetchDirectusBookParties(
     headers: { authorization: `Bearer ${token}` },
   })
   if (!response.ok) throw new Error(`Directus libros respondió HTTP ${response.status}.`)
-  const body = (await response.json()) as { data?: Record<string, any>[] }
+  const body = (await response.json()) as { data?: DirectusBookResource[] }
   const resource = body.data?.[0]
   if (resource && requireEnrichment) {
     const pendingQuery = new URLSearchParams({
@@ -364,8 +396,8 @@ export async function fetchDirectusBookParties(
       headers: { authorization: `Bearer ${token}` },
     })
     if (!pending.ok) throw new Error(`Directus extracción respondió HTTP ${pending.status}.`)
-    const row = ((await pending.json()) as { data?: any[] }).data?.[0]
-    resource.enrichment_status = row?.book_id === resource.id ? row.extraction_status : "pending"
+    const row = ((await pending.json()) as { data?: DirectusPendingBookRow[] }).data?.[0]
+    resource.enrichment_status = row?.book_id === resource.id ? row!.extraction_status : "pending"
   }
   return resource ? mapDirectusBook(resource) : null
 }

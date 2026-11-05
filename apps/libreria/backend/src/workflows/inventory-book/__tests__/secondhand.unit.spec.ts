@@ -1,3 +1,4 @@
+import type { AkeneoBook, DirectusBookParties } from "../types"
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "../secondhand"
 import { determineCatalogStatus } from "../sources"
 const item = { id: "inv_copy", sku: "segundazo-copia-1", metadata: {
@@ -23,8 +24,8 @@ it("requires actual uploaded photos and a nonempty condition", () => {
   }
 })
 it("accepts shared bibliography without editorial cover or optional assets only for inventory photos", () => {
-  const akeneo: any = { isbn: "9788433980830", title: "Las gratitudes", description: "Sinopsis", enabled: true }
-  const directus: any = { bookId: "b1", author: { name: "Delphine" }, publisher: { name: "Anagrama" }, assets: [] }
+  const akeneo = { isbn: "9788433980830", title: "Las gratitudes", description: "Sinopsis", enabled: true } as unknown as AkeneoBook
+  const directus = { bookId: "b1", author: { name: "Delphine" }, publisher: { name: "Anagrama" }, assets: [] } as unknown as DirectusBookParties
   expect(determineCatalogStatus({ akeneo, directus, hasCopPrice: true, inventoryCover: true })).toBe("ready")
   expect(determineCatalogStatus({ akeneo, directus, hasCopPrice: true })).toBe("awaiting_sources")
   expect(determineCatalogStatus({ akeneo: null, directus, hasCopPrice: true, inventoryCover: true })).toBe("awaiting_sources")

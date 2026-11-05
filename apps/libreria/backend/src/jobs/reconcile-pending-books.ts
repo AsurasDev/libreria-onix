@@ -1,4 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework"
+import type { IInventoryService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { inventoryBookIdentity } from "../workflows/inventory-book/secondhand"
 import { reconcileInventoryBookWorkflow } from "../workflows/inventory-book"
@@ -10,7 +11,7 @@ import {
 
 export default async function reconcilePendingBooks(container: MedusaContainer) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
-  const inventory = container.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
   const { data: products } = (await query.graph({
     entity: "product",
     fields: ["metadata", "variants.sku"],
@@ -51,7 +52,7 @@ export default async function reconcilePendingBooks(container: MedusaContainer) 
   const take = 500
   for (let skip = 0; ; skip += take) {
     const page = await inventory.listInventoryItems({}, { take, skip })
-    items.push(...page)
+    items.push(...(page as typeof items))
     if (page.length < take) break
   }
 

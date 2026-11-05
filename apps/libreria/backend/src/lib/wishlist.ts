@@ -3,7 +3,10 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import WishlistModuleService from "../modules/wishlist/service"
 import { WISHLIST_MODULE } from "../modules/wishlist"
 import { WISHLIST_ITEM_TYPES, type WishlistItemType } from "../modules/wishlist/models/wishlist-item"
-import { resolveBookOrigins, type BookOriginInfo } from "./book-origin"
+import { resolveBookOrigins, type BookOriginInfo, type OriginProduct } from "./book-origin"
+
+/** Campos de producto que leen los filtros de publicación por canal. */
+export type ChannelProduct = OriginProduct & { status?: string | null; sales_channels?: Array<{ id: string } | null> | null }
 
 export const INTEREST_COUNT_TTL = 300
 export const IMPORT_STAGE_CHANGED_EVENT = "wishlist.import_stage.changed"
@@ -151,9 +154,9 @@ export async function publicInterestCounts(scope: MedusaContainer, channelId: st
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product", fields: ["id", "status", "metadata", "sales_channels.id"], filters: { id: ids },
   })
-  const products = data.filter((p: any) => p.status === "published" && p.sales_channels?.some((c: any) => c?.id === channelId))
+  const products = (data as ChannelProduct[]).filter((p) => p.status === "published" && p.sales_channels?.some((c) => c?.id === channelId))
   const origins = await resolveBookOrigins(scope, channelId, products)
-  const imported = products.filter((p: any) => origins.get(p.id)?.origin === "import").map((p: any) => p.id as string)
+  const imported = products.filter((p) => origins.get(p.id)?.origin === "import").map((p) => p.id as string)
   return { ...counts, ...(imported.length ? await countInterest(scope, channelId, imported) : {}) }
 }
 
@@ -164,6 +167,6 @@ export async function publicBookOrigins(scope: MedusaContainer, channelId: strin
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product", fields: ["id", "status", "metadata", "sales_channels.id"], filters: { id: ids },
   })
-  const products = data.filter((p: any) => p.status === "published" && p.sales_channels?.some((c: any) => c?.id === channelId))
+  const products = (data as ChannelProduct[]).filter((p) => p.status === "published" && p.sales_channels?.some((c) => c?.id === channelId))
   return Object.fromEntries(await resolveBookOrigins(scope, channelId, products))
 }

@@ -1,4 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework"
+import type { IInventoryService, IPricingModuleService } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
   Modules,
@@ -68,7 +69,7 @@ async function assertLegacyCatalogIsUnambiguous(
   container: MedusaContainer,
   variants: LegacyVariant[]
 ): Promise<void> {
-  const inventory = container.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
   for (const isbn of LEGACY_CATALOG_ISBNS) {
     const matches = variants.filter((variant) => variant.sku === isbn)
     if (matches.length > 1) {
@@ -142,8 +143,8 @@ export default async function cleanupFiveIsbnLegacy({
 
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
-  const inventory = container.resolve(Modules.INVENTORY) as any
-  const pricing = container.resolve(Modules.PRICING) as any
+  const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
+  const pricing: IPricingModuleService = container.resolve(Modules.PRICING)
   const link = container.resolve(ContainerRegistrationKeys.LINK)
   const variants = await legacyVariants(container)
   await assertLegacyCatalogIsUnambiguous(container, variants)

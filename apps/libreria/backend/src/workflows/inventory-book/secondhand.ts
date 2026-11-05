@@ -26,7 +26,7 @@ export function secondhandPresentation(item: InventoryBook) {
   const m = item.metadata ?? {}
   const condition = typeof m.condition_description === "string" ? m.condition_description.trim() : ""
   const images = Array.isArray(m.inventory_images) ? m.inventory_images : []
-  if (!condition || !images.length || images.some((image: any) =>
+  if (!condition || !images.length || images.some((image: { file_id?: unknown; url?: unknown } | null) =>
       !image || typeof image.file_id !== "string" || !image.file_id ||
       typeof image.url !== "string" || !/^https?:\/\//.test(image.url))) {
     throw new Error("Segundazo requiere descripción de condición y fotografías cargadas al inventario (la primera es la portada).")

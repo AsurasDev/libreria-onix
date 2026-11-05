@@ -1,4 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import type { IInventoryService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { verifyAkeneoWebhookSignature } from "./verify-signature"
 import {
@@ -17,7 +18,7 @@ async function reconcileExistingInventoryBook(
   container: MedusaRequest["scope"],
   resource: AkeneoProductResource
 ): Promise<void> {
-  const inventory = container.resolve(Modules.INVENTORY) as any
+  const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
   const take = 500
   for (let skip = 0; ; skip += take) {
     const items = await inventory.listInventoryItems({}, { take, skip })

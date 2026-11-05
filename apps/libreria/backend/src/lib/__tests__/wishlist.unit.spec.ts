@@ -1,3 +1,4 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { addWishlistItem, countInterest, interestCountKey, interestCountVersionKey, removeWishlistItem, setInterestNotify } from "../wishlist"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../../modules/wishlist"
@@ -26,7 +27,7 @@ function setup(product: unknown = imported, local = false) {
   const cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn(), invalidate: jest.fn() }
   const services: Record<string, unknown> = { [ContainerRegistrationKeys.QUERY]: { graph }, [WISHLIST_MODULE]: service,
     [Modules.INVENTORY]: inventory, [Modules.CACHE]: cache }
-  const scope = { resolve: (key: string) => services[key] } as any
+  const scope = { resolve: (key: string) => services[key] } as unknown as MedusaContainer
   return { scope, service, cache, services }
 }
 const input = (type: "saved" | "interest", notify?: boolean) => ({ customerId: "customer", channelId: "channel", productId: "p", type, notify })
@@ -115,7 +116,7 @@ describe("interest counts", () => {
     const { scope, cache, services } = setup()
     cache.get.mockImplementation(async (key: string) => key === interestCountKey("channel", "cached") ? 7 : null)
     const calls: unknown[][] = []
-    const builder: any = new Proxy({}, { get: (_target, name) => name === "then"
+    const builder: object = new Proxy({}, { get: (_target, name) => name === "then"
       ? (resolve: (rows: unknown) => void) => resolve([{ product_id: "a", count: "2" }])
       : (...args: unknown[]) => { calls.push([name, ...args]); return builder } })
     services[ContainerRegistrationKeys.PG_CONNECTION] = () => builder
@@ -129,7 +130,7 @@ describe("interest counts", () => {
     const { scope, cache, services } = setup()
     let version: string | null = null
     cache.get.mockImplementation(async (key: string) => key === interestCountVersionKey("channel", "a") ? version : null)
-    const builder: any = new Proxy({}, { get: (_target, name) => name === "then"
+    const builder: object = new Proxy({}, { get: (_target, name) => name === "then"
       ? (resolve: (rows: unknown) => void) => { version = "bumped"; resolve([{ product_id: "a", count: "1" }]) }
       : () => builder })
     services[ContainerRegistrationKeys.PG_CONNECTION] = () => builder

@@ -1,3 +1,4 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { bookOrigin, resolveBookOrigins } from "../book-origin"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../../modules/wishlist"
@@ -35,7 +36,7 @@ describe("resolveBookOrigins", () => {
     }
     const service = { listBookImportStages: jest.fn().mockResolvedValue([{ product_id: "arrived", stage: "local" }, { product_id: "road", stage: "camino" }]) }
     const services: Record<string, unknown> = { [ContainerRegistrationKeys.QUERY]: { graph }, [Modules.INVENTORY]: inventory, [WISHLIST_MODULE]: service }
-    return { scope: { resolve: (key: string) => services[key] } as any, graph, inventory, service }
+    return { scope: { resolve: (key: string) => services[key] } as unknown as MedusaContainer, graph, inventory, service }
   }
   const products = [
     { id: "local", metadata: { isbn: "111", erpnext_supply_origin: "import" } },

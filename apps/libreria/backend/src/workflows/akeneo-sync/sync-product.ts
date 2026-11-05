@@ -1,4 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework"
+import type { RemoteQueryFilters } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils"
 import {
   deleteProductsWorkflow,
@@ -29,7 +30,7 @@ export async function unpublishProduct(
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({ entity: "product", fields: ["id", "title", "metadata"],
-    filters: { metadata: { akeneo_code: akeneoCode } } as any, pagination: { take: 10000 } })
+    filters: { metadata: { akeneo_code: akeneoCode } } as unknown as RemoteQueryFilters<"product">, pagination: { take: 10000 } })
   for (const existing of data) {
     const e2eRunId = existing.metadata?.e2e_run_id
     const isE2EProduct =

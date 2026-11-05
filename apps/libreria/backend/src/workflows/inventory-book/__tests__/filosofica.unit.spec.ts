@@ -1,3 +1,4 @@
+import type { AkeneoBook, DirectusBookParties } from "../types"
 import { inventoryBookIdentity } from "../secondhand"
 import { determineCatalogStatus } from "../sources"
 const isbn = "9788433980830"
@@ -14,7 +15,7 @@ it.each([
   { ...book, metadata: { ...book.metadata, bookstore_id: "unknown" } },
 ])("rejects inconsistent new-book ownership", item => expect(() => inventoryBookIdentity(item)).toThrow())
 it("keeps Literaria's publication rules, without the used-copy image exception", () => {
-  const akeneo: any = { isbn, title: "Filosofía", description: "Descripción", enabled: true }
-  const directus: any = { bookId: "b", author: {}, publisher: {}, assets: [] }
+  const akeneo = { isbn, title: "Filosofía", description: "Descripción", enabled: true } as unknown as AkeneoBook
+  const directus = { bookId: "b", author: {}, publisher: {}, assets: [] } as unknown as DirectusBookParties
   expect(determineCatalogStatus({ akeneo, directus, hasCopPrice: true })).toBe("awaiting_sources")
 })

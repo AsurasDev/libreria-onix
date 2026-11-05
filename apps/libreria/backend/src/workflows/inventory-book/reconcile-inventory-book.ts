@@ -1,6 +1,7 @@
 import { hasAvailableLocalOffer } from "./local-availability"
 import { reconcileLocalSupply } from "./reconcile-local-supply"
 import { MedusaContainer } from "@medusajs/framework"
+import type { IInventoryService, RemoteQueryFilters } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
   Modules,
@@ -59,8 +60,8 @@ type ExistingBook = {
 }
 
 async function inventoryItem(container: MedusaContainer, id: string): Promise<InventoryItem> {
-  const service = container.resolve(Modules.INVENTORY) as any
-  return service.retrieveInventoryItem(id)
+  const service: IInventoryService = container.resolve(Modules.INVENTORY)
+  return service.retrieveInventoryItem(id) as Promise<InventoryItem>
 }
 
 async function markInventoryError(
@@ -69,7 +70,7 @@ async function markInventoryError(
   reason: string
 ): Promise<void> {
   if (!shouldWriteCatalogSyncError(item.metadata, reason)) return
-  const service = container.resolve(Modules.INVENTORY) as any
+  const service: IInventoryService = container.resolve(Modules.INVENTORY)
   await service.updateInventoryItems({
     id: item.id,
     metadata: {
@@ -227,7 +228,7 @@ async function ensureInventoryLink(
     inventoryItemId
   )
   if (staleIds.length) {
-    const inventory = container.resolve(Modules.INVENTORY) as any
+    const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
     const levels = await inventory.listInventoryLevels(
       { inventory_item_id: staleIds },
       { take: 10_000 }
@@ -512,9 +513,9 @@ async function executeReconcileInventoryBook(
   const placeholder = await ensurePlaceholder(container, item, isbn)
   const presentation = identity.used ? secondhandPresentation(item) : null
   if (identity.used) {
-    const inventory = container.resolve(Modules.INVENTORY) as any
+    const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
     const levels = await inventory.listInventoryLevels({ inventory_item_id: item.id }, { take: 10000 })
-    const total = levels.reduce((sum: number, level: any) => sum + Number(level.stocked_quantity), 0)
+    const total = levels.reduce((sum: number, level) => sum + Number(level.stocked_quantity), 0)
     if (!Number.isInteger(total) || total < 0 || total > 1) throw new Error("Cada ejemplar de Segundazo admite cero o una unidad física en total.")
   }
   const erpManaged = Boolean(item.metadata?.erpnext_item_code)
@@ -709,7 +710,7 @@ export async function reconcileInventoryBook(
       // Withdraw by inventory ID even when the current identity is malformed.
       const query = container.resolve(ContainerRegistrationKeys.QUERY)
       const { data: linked } = await query.graph({ entity: "product", fields: ["id", "metadata"],
-        filters: { metadata: { inventory_item_id: item.id } } as any })
+        filters: { metadata: { inventory_item_id: item.id } } as unknown as RemoteQueryFilters<"product"> })
       for (const product of linked) await updateProductsWorkflow(container).run({ input: {
         products: [{ id: product.id, status: ProductStatus.DRAFT, metadata: { ...product.metadata, catalog_sync_status: "error", catalog_sync_error: reason } }],
       } })

@@ -1,3 +1,4 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { contentQuery, contentInteger, contentExcerpt, searchBookContent, readBookContent, productContentBookId } from "../book-content"
 
 describe("internal full book content", () => {
@@ -44,7 +45,7 @@ describe("internal full book content", () => {
   })
   it("resolves the Directus book from Medusa product metadata", async () => {
     const graph=jest.fn().mockResolvedValue({data:[{metadata:{directus_book_id:"eea87bf3-d0af-4b3e-ac46-7f9ea2edd847"}}]})
-    const scope={resolve:()=>({graph})}
+    const scope={resolve:()=>({graph})} as unknown as MedusaContainer
     expect(await productContentBookId(scope,"prod-demo")).toBe("eea87bf3-d0af-4b3e-ac46-7f9ea2edd847")
     graph.mockResolvedValue({data:[]})
     await expect(productContentBookId(scope,"missing")).rejects.toThrow("no tiene")

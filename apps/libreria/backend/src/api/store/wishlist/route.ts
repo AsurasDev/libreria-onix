@@ -4,7 +4,9 @@ import WishlistModuleService from "../../../modules/wishlist/service"
 import { WISHLIST_MODULE } from "../../../modules/wishlist"
 import { addWishlistItemWorkflow } from "../../../workflows/add-wishlist-item"
 import { resolveBookOrigins } from "../../../lib/book-origin"
-import { countInterest, isWishlistItemType, productIdParam, requestChannel } from "../../../lib/wishlist"
+import { countInterest, isWishlistItemType, productIdParam, requestChannel, type ChannelProduct } from "../../../lib/wishlist"
+
+type WishlistProduct = ChannelProduct & { title: string; handle: string; thumbnail?: string | null }
 
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const channelId = requestChannel(req)
@@ -19,13 +21,13 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const { data } = ids.length ? await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product", fields: ["id", "title", "handle", "thumbnail", "metadata", "status", "sales_channels.id"], filters: { id: ids },
   }) : { data: [] }
-  const products = data.filter((p: any) => p.status === "published" && p.sales_channels?.some((c: any) => c?.id === channelId))
+  const products = (data as WishlistProduct[]).filter((p) => p.status === "published" && p.sales_channels?.some((c) => c?.id === channelId))
   const origins = await resolveBookOrigins(req.scope, channelId, products)
-  const imported = products.filter((p: any) => origins.get(p.id)?.origin === "import").map((p: any) => p.id as string)
+  const imported = products.filter((p) => origins.get(p.id)?.origin === "import").map((p) => p.id as string)
   const counts = imported.length ? await countInterest(req.scope, channelId, imported) : {}
   res.setHeader("Cache-Control", "private, no-store")
   res.json({ items: items.map(item => {
-    const product: any = products.find((p: any) => p.id === item.product_id)
+    const product = products.find((p) => p.id === item.product_id)
     const origin = origins.get(item.product_id)
     return { id: item.id, product_id: item.product_id, type: item.type, notify: item.notify, notified_at: item.notified_at, created_at: item.created_at,
       // An unpublished book stays listed so the reader can still remove it.

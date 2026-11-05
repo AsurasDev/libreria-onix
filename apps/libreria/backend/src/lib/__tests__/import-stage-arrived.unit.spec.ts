@@ -1,3 +1,4 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
 import handler, { arrivalKey, config, notifyImportArrived } from "../../subscribers/import-stage-arrived"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../../modules/wishlist"
@@ -6,11 +7,20 @@ const saved = { ...process.env }
 afterEach(() => { process.env = { ...saved } })
 type Row = { id: string; wishlist_id: string; customer_id: string; sales_channel_id: string; notify: boolean; notified_at: Date | null; type: string; updated_at: Date }
 
+type FakeBuilder = {
+  join: () => FakeBuilder
+  whereNull: () => FakeBuilder
+  select: () => FakeBuilder
+  where: (column: string, value: unknown) => FakeBuilder
+  update: (values: { notified_at: unknown }) => Promise<number>
+  then: (resolve: (value: unknown) => void) => void
+}
+
 /** A tiny stand-in for the two knex statements the subscriber runs against wishlist_item. */
 function fakeDb(rows: Row[]) {
-  const db: any = (table: string) => {
+  const db = (table: string) => {
     let id: string | undefined
-    const builder: any = {
+    const builder: FakeBuilder = {
       join: () => builder, whereNull: () => builder, select: () => builder,
       where: (column: string, value: unknown) => { if (column === "id") id = value as string; return builder },
       update: async (_values: { notified_at: unknown }) => {
@@ -47,10 +57,11 @@ function setup(rows: Row[], customers = [{ id: "c1", email: "ana@example.com", f
     [ContainerRegistrationKeys.LOGGER]: { warn, error }, [ContainerRegistrationKeys.PG_CONNECTION]: fakeDb(rows),
     [ContainerRegistrationKeys.QUERY]: { graph }, [Modules.NOTIFICATION]: { createNotifications, listNotifications }, [WISHLIST_MODULE]: service,
   }
-  return { container: { resolve: (key: string) => services[key] } as any, createNotifications, sentLog, stage, warn, error, service }
+  return { container: { resolve: (key: string) => services[key] } as unknown as MedusaContainer, createNotifications, sentLog, stage, warn, error, service }
 }
 const row = (id: string, customer: string, notify = true): Row =>
   ({ id, wishlist_id: `w-${customer}`, customer_id: customer, sales_channel_id: "filosofica", notify, notified_at: null, type: "interest", updated_at: new Date(1000) })
+type HandlerArgs = Parameters<typeof handler>[0]
 const key = (id: string, armedAt = 1000) => `import-arrived:${id}:${armedAt}`
 
 describe("import arrival e-mail", () => {
@@ -76,7 +87,7 @@ describe("import arrival e-mail", () => {
     const rows = [row("i1", "c1")]
     const { container, createNotifications } = setup(rows)
     for (const stage of ["local", "camino", "local"]) {
-      await handler({ event: { name: config.event as string, data: { product_id: "p", stage } }, container } as any)
+      await handler({ event: { name: config.event as string, data: { product_id: "p", stage } }, container } as unknown as HandlerArgs)
     }
     expect(createNotifications).toHaveBeenCalledTimes(1)
   })
@@ -130,14 +141,14 @@ describe("import arrival e-mail", () => {
   it("does not count a send that created nothing and leaves the reader pending", async () => {
     const rows = [row("i1", "c1")]
     const { container, createNotifications } = setup(rows)
-    createNotifications.mockImplementationOnce(async () => undefined as any)
+    createNotifications.mockImplementationOnce(async () => undefined as unknown as { id: string; status: string })
     expect(await notifyImportArrived(container, "p")).toEqual({ sent: 0, skipped: 1, failed: 0 })
     expect(rows[0].notified_at).toBeNull()
   })
   it("ignores a queued local event when the book is no longer local", async () => {
     const { container, createNotifications, stage } = setup([row("i1", "c1")])
     stage.current = "camino"
-    await handler({ event: { name: config.event as string, data: { product_id: "p", stage: "local" } }, container } as any)
+    await handler({ event: { name: config.event as string, data: { product_id: "p", stage: "local" } }, container } as unknown as HandlerArgs)
     expect(createNotifications).not.toHaveBeenCalled()
   })
   it("builds one key per arming and the next retry key after failures", () => {
@@ -149,7 +160,7 @@ describe("import arrival e-mail", () => {
   })
   it("ignores stages other than local", async () => {
     const { container, createNotifications } = setup([row("i1", "c1")])
-    await handler({ event: { name: config.event as string, data: { product_id: "p", stage: "camino" } }, container } as any)
+    await handler({ event: { name: config.event as string, data: { product_id: "p", stage: "camino" } }, container } as unknown as HandlerArgs)
     expect(createNotifications).not.toHaveBeenCalled()
   })
 })
