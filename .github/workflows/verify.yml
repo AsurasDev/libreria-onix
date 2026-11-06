@@ -40,7 +40,24 @@ jobs:
   verify-pr:
     name: verify-pr
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # El nivel critical ejecuta verify-full, que incluye el gate Docker (make qa-pr-check).
+    timeout-minutes: 120
+    # La integración del backend (medusaIntegrationTestRunner) crea su propia base en
+    # este PostgreSQL desechable; sin Redis, Medusa usa uno en memoria.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,6 +113,20 @@ jobs:
     name: verify-full
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
     steps:
       - name: Require ready-to-merge on this commit
         env:
