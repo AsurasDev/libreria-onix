@@ -1,3 +1,47 @@
 .DS_Store
 *.log
 .env
+.local-integration/
+.production-integration/
+test/integracion/production/.env
+
+# Docker quality suite (local credentials, receipts and generated reports)
+.local-quality/
+test/quality/__pycache__/
+test/quality/**/__pycache__/
+test/quality/.pytest_cache/
+
+# Local dependencies and generated browser artifacts
+node_modules
+__pycache__/
+.pytest_cache/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Local credentials, state and generated artifacts
+.env.*
+!.env.example
+!.env.template
+.commerce.env
+*.dump
+*.sql.gz
+**/backups/
+**/ACCESO.md
+**/.railway/
+**/.venv/
+**/venv/
+**/dist/
+**/build/
+**/coverage/
+**/.next/
+**/.medusa/
+
+# Historical generated audit sessions remain local
+/apps/libreria/qa/
+
+/archive/
+.pnpm-store/
+# Telemetry sources are required by application Docker build contexts.
+*.pem
+*.key

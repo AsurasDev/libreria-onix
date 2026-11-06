@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Editorial Pasaje</title>
+  <desc id="desc">Ventana y camino en mostaza y borgoña.</desc>
+  <rect width="720" height="420" rx="34" fill="#f4e9cf"/>
+  <rect x="78" y="78" width="205" height="264" rx="102" fill="#8a3342"/>
+  <path d="M181 307c-4-78 45-87 45-158" fill="none" stroke="#e5b53f" stroke-width="19" stroke-linecap="round"/>
+  <circle cx="226" cy="145" r="15" fill="#f4e9cf"/>
+  <text x="333" y="173" fill="#8a3342" font-family="Georgia,serif" font-size="43">EDITORIAL</text>
+  <text x="333" y="237" fill="#b77d1b" font-family="Georgia,serif" font-size="62" font-weight="700">PASAJE</text>
+</svg>

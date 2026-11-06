@@ -1,0 +1,22 @@
+services:
+  commerce-bridge:
+    image: frappe/erpnext:v16.36.1
+    restart: unless-stopped
+    command: ["/home/frappe/frappe-bench/env/bin/python", "/opt/libreria/commerce_bridge.py"]
+    env_file: .commerce.env
+    environment:
+      COMMERCE_POLL_SECONDS: "30"
+      ERP_WAREHOUSE: "Estanteria Demo - LAD"
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - ./scripts:/opt/libreria:ro
+      - logs:/home/frappe/frappe-bench/logs
+    networks:
+      - frappe_network
+      - commerce_network
+    depends_on:
+      - backend
+networks:
+  commerce_network:
+    external: true
+    name: libreria-onix-e2e-network

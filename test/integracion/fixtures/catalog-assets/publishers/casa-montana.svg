@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Casa de la Montaña</title>
+  <desc id="desc">Casa y montaña en carbón y naranja.</desc>
+  <rect width="720" height="420" rx="34" fill="#252627"/>
+  <path d="M58 279l105-151 67 91 48-58 92 118z" fill="#d96b3b"/>
+  <path d="M128 280v-67l51-39 51 39v67m-70 0v-39h38v39" fill="none" stroke="#f2e7d5" stroke-width="11" stroke-linejoin="round"/>
+  <text x="405" y="171" fill="#f2e7d5" font-family="Arial,sans-serif" font-size="43" letter-spacing="2">CASA DE LA</text>
+  <text x="405" y="231" fill="#d96b3b" font-family="Arial,sans-serif" font-size="52" font-weight="700">MONTAÑA</text>
+</svg>

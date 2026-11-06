@@ -1,0 +1,199 @@
+{
+  "templateId": "10a06a4e-a6a8-4186-9819-9ed50a2703fa",
+  "patch": {
+    "config": {
+      "buckets": {},
+      "services": {
+        "afd8a274-7948-46a1-8521-225cd68a82b6": {
+          "deploy": {
+            "healthcheckPath": null,
+            "restartPolicyMaxRetries": 10,
+            "restartPolicyType": "ON_FAILURE",
+            "startCommand": "/usr/local/bin/akeneo-entrypoint",
+            "requiredMountPath": "/srv/pim/var"
+          },
+          "icon": "https://avatars.githubusercontent.com/akeneo",
+          "name": "Akeneo",
+          "networking": {
+            "serviceDomains": {
+              "<hasDomain>:8080": {
+                "port": 8080
+              }
+            }
+          },
+          "source": {
+            "repo": "https://github.com/AsurasDev/pim-community-standard/tree/agent/railway-deployment",
+            "rootDirectory": "/",
+            "branch": "agent/railway-deployment"
+          },
+          "variables": {
+            "APP_ENV": {
+              "defaultValue": "prod",
+              "isOptional": false
+            },
+            "APP_DEBUG": {
+              "defaultValue": "0",
+              "isOptional": false
+            },
+            "PORT": {
+              "defaultValue": "8080",
+              "isOptional": false
+            },
+            "APP_DATABASE_HOST": {
+              "defaultValue": "${{MySQL.RAILWAY_PRIVATE_DOMAIN}}",
+              "isOptional": false
+            },
+            "APP_DATABASE_PORT": {
+              "defaultValue": "3306",
+              "isOptional": false
+            },
+            "APP_DATABASE_NAME": {
+              "defaultValue": "${{MySQL.MYSQL_DATABASE}}",
+              "isOptional": false
+            },
+            "APP_DATABASE_USER": {
+              "defaultValue": "${{MySQL.MYSQL_USER}}",
+              "isOptional": false
+            },
+            "APP_DATABASE_PASSWORD": {
+              "defaultValue": "${{MySQL.MYSQL_PASSWORD}}",
+              "isOptional": false
+            },
+            "APP_INDEX_HOSTS": {
+              "defaultValue": "http://${{Elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200",
+              "isOptional": false
+            },
+            "APP_SECRET": {
+              "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+              "isOptional": false
+            },
+            "AKENEO_PIM_URL": {
+              "defaultValue": "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+              "isOptional": false
+            },
+            "AKENEO_ADMIN_USERNAME": {
+              "defaultValue": "admin",
+              "isOptional": false
+            },
+            "AKENEO_ADMIN_PASSWORD": {
+              "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+              "isOptional": false,
+              "description": "Generated administrator password. Read this variable in Railway after deployment."
+            },
+            "AKENEO_ADMIN_EMAIL": {
+              "defaultValue": "admin@example.com",
+              "isOptional": false,
+              "description": "Administrator email. Replace admin@example.com with your email before deploying."
+            },
+            "MAILER_DSN": {
+              "defaultValue": "null://null",
+              "isOptional": false
+            },
+            "LOGGING_LEVEL": {
+              "defaultValue": "NOTICE",
+              "isOptional": false
+            }
+          },
+          "volumeMounts": {
+            "afd8a274-7948-46a1-8521-225cd68a82b6": {
+              "mountPath": "/srv/pim/var"
+            }
+          },
+          "build": {
+            "builder": "DOCKERFILE",
+            "dockerfilePath": "Dockerfile"
+          }
+        },
+        "dd3efdea-dcaf-4020-99aa-047ae8dcfe53": {
+          "deploy": {
+            "healthcheckPath": null,
+            "restartPolicyMaxRetries": 10,
+            "restartPolicyType": "ON_FAILURE",
+            "startCommand": "bash -lc 'chown -R elasticsearch:root /usr/share/elasticsearch/data && exec runuser -u elasticsearch -- /usr/local/bin/docker-entrypoint.sh eswrapper'",
+            "requiredMountPath": "/usr/share/elasticsearch/data"
+          },
+          "icon": "https://devicons.railway.app/i/elasticsearch.svg",
+          "name": "Elasticsearch",
+          "source": {
+            "image": "elasticsearch:8.17.0"
+          },
+          "variables": {
+            "RAILWAY_RUN_UID": {
+              "defaultValue": "0",
+              "isOptional": false
+            },
+            "ES_JAVA_OPTS": {
+              "defaultValue": "-Xms512m -Xmx512m",
+              "isOptional": false
+            },
+            "discovery.type": {
+              "defaultValue": "single-node",
+              "isOptional": false
+            },
+            "indices.id_field_data.enabled": {
+              "defaultValue": "true",
+              "isOptional": false
+            },
+            "node.store.allow_mmap": {
+              "defaultValue": "false",
+              "isOptional": false
+            },
+            "xpack.security.enabled": {
+              "defaultValue": "false",
+              "isOptional": false
+            }
+          },
+          "volumeMounts": {
+            "dd3efdea-dcaf-4020-99aa-047ae8dcfe53": {
+              "mountPath": "/usr/share/elasticsearch/data"
+            }
+          }
+        },
+        "f742e988-5baf-4d46-95d4-aea5438794c6": {
+          "deploy": {
+            "healthcheckPath": null,
+            "restartPolicyMaxRetries": 10,
+            "restartPolicyType": "ON_FAILURE",
+            "startCommand": "docker-entrypoint.sh mysqld --log-bin-trust-function-creators=1",
+            "requiredMountPath": "/var/lib/mysql"
+          },
+          "icon": "https://devicons.railway.app/i/mysql.svg",
+          "name": "MySQL",
+          "source": {
+            "image": "mysql:8.0.34"
+          },
+          "variables": {
+            "MYSQL_DATABASE": {
+              "defaultValue": "akeneo",
+              "isOptional": false
+            },
+            "MYSQL_USER": {
+              "defaultValue": "akeneo",
+              "isOptional": false
+            },
+            "MYSQL_PASSWORD": {
+              "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+              "isOptional": false
+            },
+            "MYSQL_ROOT_PASSWORD": {
+              "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+              "isOptional": false
+            }
+          },
+          "volumeMounts": {
+            "f742e988-5baf-4d46-95d4-aea5438794c6": {
+              "mountPath": "/var/lib/mysql"
+            }
+          }
+        }
+      }
+    },
+    "metadata": {
+      "name": "Akeneo PIM Community Edition",
+      "description": "Akeneo CE 2026.3 with MySQL, Elasticsearch and persistent storage",
+      "category": "CMS",
+      "readme": "# Deploy and Host Akeneo PIM Community Edition on Railway\n\nAkeneo CE 2026.3 centralizes product information, attributes, families, categories, assets and translations. This template is based on the Railway adaptation in AsurasDev/pim-community-standard.\n\n## About Hosting Akeneo PIM\n\nThree services are included: Akeneo with Nginx, PHP-FPM and a Symfony Messenger worker; MySQL 8.0.34; and Elasticsearch 8.17.0. Each service has a persistent volume. Only Akeneo exposes an HTTP endpoint. Database and search traffic use Railway private networking.\n\nOn first startup the application waits for MySQL and Elasticsearch, installs the minimal catalog, and creates the administrator. Subsequent starts check the database installation marker and preserve existing data. The initial build compiles PHP and frontend dependencies and may take several minutes.\n\n## Why Deploy Akeneo PIM on Railway?\n\nThe template includes private service references, per-installation generated secrets, persistent storage, MySQL function-creation settings, and Elasticsearch volume ownership handling. The source uses the agent/railway-deployment branch; the upstream main branch does not contain this runtime.\n\n## Common Use Cases\n\n- Product catalog enrichment and classification.\n- Multilingual product information for commerce integrations.\n- Independent PIM installations with a minimal starting catalog.\n\n## Dependencies for Akeneo PIM\n\n### Deployment Dependencies\n\n- Akeneo CE 2026.3, PHP 8.3 and the Node 18 build environment from the reference implementation.\n- MySQL 8.0.34 and Elasticsearch 8.17.0.\n- Persistent mounts: /srv/pim/var, /var/lib/mysql, /usr/share/elasticsearch/data.\n- Sufficient Railway build memory for Composer and frontend compilation; the Dockerfile permits up to 4 GB for these processes.\n\n## First login\n\nSet AKENEO_ADMIN_EMAIL before deployment. Once the installation completes, open the generated Akeneo domain and sign in with AKENEO_ADMIN_USERNAME (admin by default) and the generated AKENEO_ADMIN_PASSWORD from Railway Variables. Existing administrator passwords are not changed on restart.\n\nMAILER_DSN defaults to null://null. Configure an SMTP provider if email delivery is needed. This template starts with an empty minimal catalog; it does not include the reference installation's products, files, credentials, ONIX, Directus, Medusa or n8n integrations.\n\n## Validation status\n\nConfiguration, service references, sources and persistent mounts were checked. A complete fresh deployment and first login have not yet been tested. The template remains unpublished pending that validation.\n\nSource: https://github.com/AsurasDev/pim-community-standard/tree/agent/railway-deployment\n"
+    }
+  },
+  "merge": false
+}

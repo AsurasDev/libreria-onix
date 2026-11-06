@@ -1,0 +1,73 @@
+{
+  "repository": "AsurasDev/libreria-onix",
+  "projects": [
+    {
+      "path": "apps/catalogo-libros",
+      "remote": "https://github.com/AsurasDev/onix-directus.git",
+      "revision": "c8ba3eead88ee15d8350c82f88bfdb9c86cd2836"
+    },
+    {
+      "path": "apps/integraciones/n8n",
+      "remote": "https://github.com/AsurasDev/onix-n8n.git",
+      "revision": "4ca0d94d59448a1d1409943129ef3a59df01bb2f"
+    },
+    {
+      "path": "apps/pim",
+      "remote": "https://github.com/AsurasDev/pim-community-standard.git",
+      "revision": "7bcf914fc39fa615ad58c6a70fc9f28a0dbb4008"
+    },
+    {
+      "path": "apps/libreria",
+      "remote": "https://github.com/AsurasDev/libreria-medusa.git",
+      "revision": "3704be5bcf3e7d0e9cacbbe0a7661aa0b6dbe4f8"
+    },
+    {
+      "path": "apps/libreria/mercadopago",
+      "remote": "https://github.com/AsurasDev/medusa-payment-mercadopago.git",
+      "revision": "7c6a843c356440a15aca8ad4ae18aabf54a5142d"
+    },
+    {
+      "path": "apps/inventario"
+    },
+    {
+      "path": "apps/enriquecimiento-editorial"
+    },
+    {
+      "path": "apps/monitoring"
+    }
+  ],
+  "shared": [
+    ".github",
+    ".githooks",
+    "test/quality",
+    "test/integracion",
+    "docs",
+    "Makefile"
+  ],
+  "required_build_inputs": [
+    "apps/libreria/backend/telemetry/package.json",
+    "apps/libreria/backend/telemetry/package-lock.json",
+    "apps/libreria/backend/telemetry/build.cjs",
+    "apps/libreria/backend/telemetry/preload.cjs",
+    "apps/libreria/backend/telemetry/routes.cjs",
+    "apps/libreria/backend/telemetry/browser.js",
+    "apps/libreria/frontends/literaria/telemetry/package.json",
+    "apps/libreria/frontends/literaria/telemetry/package-lock.json",
+    "apps/libreria/frontends/literaria/telemetry/build.cjs",
+    "apps/libreria/frontends/literaria/telemetry/preload.cjs",
+    "apps/libreria/frontends/literaria/telemetry/routes.cjs",
+    "apps/libreria/frontends/literaria/telemetry/browser.js",
+    "apps/libreria/frontends/filosofica/telemetry/package.json",
+    "apps/libreria/frontends/filosofica/telemetry/package-lock.json",
+    "apps/libreria/frontends/filosofica/telemetry/build.cjs",
+    "apps/libreria/frontends/filosofica/telemetry/preload.cjs",
+    "apps/libreria/frontends/filosofica/telemetry/routes.cjs",
+    "apps/libreria/frontends/filosofica/telemetry/browser.js",
+    "apps/libreria/frontends/segundazo/telemetry/package.json",
+    "apps/libreria/frontends/segundazo/telemetry/package-lock.json",
+    "apps/libreria/frontends/segundazo/telemetry/build.cjs",
+    "apps/libreria/frontends/segundazo/telemetry/preload.cjs",
+    "apps/libreria/frontends/segundazo/telemetry/routes.cjs",
+    "apps/libreria/frontends/segundazo/telemetry/browser.js"
+  ]
+}

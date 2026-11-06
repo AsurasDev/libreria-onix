@@ -1,0 +1,12 @@
+modules:
+  http_store:
+    prober: http
+    timeout: 15s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: true
+      valid_status_codes: [200]
+      headers:
+        User-Agent: LiterariaMonitor/1.0
+        X-Literaria-Synthetic: '1'
+      fail_if_not_ssl: true

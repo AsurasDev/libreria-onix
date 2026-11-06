@@ -1,0 +1,19 @@
+{
+  "name": "libreria-onix-production-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:playwright": "node --env-file=.env node_modules/@playwright/test/cli.js test",
+    "test:prod": "./run-production.sh",
+    "test:headed": "playwright test --headed",
+    "test:unit": "node --test scripts/*.test.mjs",
+    "test:retention": "node --test scripts/retention-state.test.mjs",
+    "install-browser": "playwright install chromium",
+    "cleanup": "./cleanup-production.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}

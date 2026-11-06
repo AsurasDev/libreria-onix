@@ -1,0 +1,1 @@
+{"name":"@literaria/store-synthetics","private":true,"version":"1.0.0","type":"module","scripts":{"start":"node runner.mjs"},"dependencies":{"playwright":"1.56.1"}}

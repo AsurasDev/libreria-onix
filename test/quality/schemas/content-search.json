@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "query",
+    "results",
+    "limit",
+    "offset",
+    "has_more"
+  ],
+  "properties": {
+    "query": {
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "has_more": {
+      "type": "boolean"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "book_id",
+          "chunk_id",
+          "title",
+          "position",
+          "character_offset",
+          "excerpt"
+        ],
+        "properties": {
+          "book_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "character_offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 482
+          }
+        }
+      }
+    }
+  }
+}

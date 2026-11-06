@@ -4,38 +4,49 @@ Cadena de catálogo editorial: los libros se describen en **ONIX for Books** den
 Directus, se proyectan a **Akeneo PIM** como productos, y de ahí llegan a una tienda
 **Medusa**. **n8n** orquesta. Todo corre en Railway.
 
-Este repositorio no contiene código: es el mapa. Los cuatro componentes son submódulos.
+Este **monorepo contiene el código de todos los proyectos**. Los componentes se agrupan en `apps/`; las pruebas permanecen en `test/` y la documentación en `docs/`. CI, Make, hooks y documentación compartida viven en la raíz.
+
+La estructura detallada está en [docs/organizacion-proyecto.md](docs/organizacion-proyecto.md).
 
 ```bash
-git clone --recurse-submodules https://github.com/AsurasDev/libreria-onix.git
+git clone https://github.com/AsurasDev/libreria-onix.git
+cd libreria-onix
+make clone     # comprueba los proyectos incluidos; no descarga otros repositorios
+make qa-ci
 ```
 
-Si ya lo clonaste sin submódulos: `make clone`.
+## Los proyectos
 
-## Los componentes
+| Carpeta | Proyecto |
+| --- | --- |
+| [onix-directus](apps/catalogo-libros/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
+| [onix-n8n](apps/integraciones/n8n/) | Orquestación del webhook Directus → Akeneo |
+| [akeneo-pim](apps/pim/) | Aplicación Akeneo PIM y extensiones ONIX |
+| [libreria-medusa](apps/libreria/) | Backend Medusa y tienda Next.js |
+| [medusa-payment-mercadopago](apps/libreria/mercadopago/) | Proveedor de pagos Checkout Pro |
+| [erpnext-production](apps/inventario/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
+| [erpnext-local](apps/inventario/) | Configuración local, scripts y pruebas puras de ERPNext |
+| [publisher-enrichment](apps/enriquecimiento-editorial/) | Enriquecimiento editorial y extracción de recursos |
 
-| Submódulo | Qué es | Proyecto Railway |
-| --- | --- | --- |
-| [`onix-directus`](https://github.com/AsurasDev/onix-directus) | Modelo ONIX (18 colecciones), migraciones y el servicio `onix-sync` que proyecta hacia Akeneo | `directus-onix-books` |
-| [`onix-n8n`](https://github.com/AsurasDev/onix-n8n) | Dockerfile y los dos flujos que mueven la cadena | `directus-onix-books` |
-| [`akeneo-pim`](https://github.com/AsurasDev/pim-community-standard) | Fork de Akeneo PIM Community 2026.3 | `akeneo-pim-community` |
-| [`libreria-medusa`](https://github.com/AsurasDev/libreria-medusa) | Backend Medusa v2 + storefront Next.js, con el conector que recibe los webhooks | `libreria-medusa` |
+[projects.json](projects.json) conserva las revisiones de origen de los proyectos importados. [docs/monorepo.md](docs/monorepo.md) documenta la migración y los límites con los entornos existentes.
+
+GitHub Actions hace un único checkout con su credencial automática. No necesita un token para leer otros repositorios. Los cambios entre aplicaciones se revisan en un solo PR.
 
 ## El flujo
 
 ```
-┌─────────────┐   cron 15 min    ┌─────────────┐   cron 10 min    ┌─────────────┐
-│  Directus   │ ───────────────▶ │   Akeneo    │ ───────────────▶ │   Medusa    │
-│    ONIX     │   onix-sync      │     PIM     │  webhook + HMAC  │   tienda    │
-└─────────────┘                  └─────────────┘                  └─────────────┘
-   autoría          n8n · flujo 01      catálogo      n8n · flujo 02    comercio
- bibliográfica                        comercial
+┌─────────────┐  Event Hook firmado  ┌─────────────┐ /sync/products/async ┌─────────────┐
+│  Directus   │ ───────────────────▶ │    n8n      │ ───────────────▶ │   Akeneo    │
+│ ONIX/MinIO  │      webhook         │  flujo 01   │    onix-sync     │     PIM     │
+└─────────────┘                      └─────────────┘                  └──────┬──────┘
+       ▲                                                                    │
+       └──────── consultas por ISBN ───── Medusa/inventario ────────────────┘
 ```
 
-Un cambio en Directus llega al storefront en **25 minutos como máximo**. Las dos
-ventanas se solapan unos minutos a propósito: es preferible reprocesar que perder un
-cambio. Ninguna etapa borra en la siguiente — un libro inactivo viaja como
-`enabled: false`.
+Cada alta o cambio de catálogo dispara el webhook inmediatamente. El flujo no tiene
+cron: valida su secreto, confirma la recepción con `202` y encola la sincronización.
+`onix-sync` fusiona las ráfagas y las procesa en segundo plano, sin ocupar una
+ejecución de n8n durante cada reconciliación de Akeneo.
 
 ## Quién manda sobre cada dato
 
@@ -62,9 +73,64 @@ es una convención de equipo: los campos de origen ONIX llevan prefijo `onix_`.
 ## Comandos
 
 ```bash
-make clone     # trae o actualiza los cuatro submódulos
+make clone     # comprueba que el checkout incluye todos los proyectos
 make test      # pruebas del modelo ONIX
 make verify    # verificación contra los servicios desplegados
 make sync      # dispara una sincronización Directus → Akeneo a mano
 make status    # estado de los tres proyectos de Railway
+make test-local # E2E local con Docker, sin Docker Compose
+make test-production # E2E Playwright de 5 libros contra Railway production
 ```
+
+## Prueba local repetible
+
+`make test-local` levanta contenedores individuales en una red Docker dedicada. Usa
+Directus y Akeneo reales, dispara el flujo 01 mediante un Event Hook real, completa un campo comercial
+directamente en Akeneo y repite la sincronización para comprobar que ese campo se
+conserva. El flujo 02 permanece retirado; Medusa se reconcilia desde el inventario
+nativo y comprueba todos los campos del producto.
+
+La prueba no usa Docker Compose. Sus nombres empiezan por `libreria-onix-e2e-` y se
+limpian automáticamente. Para conservar el entorno al fallar:
+
+```bash
+KEEP_CONTAINERS=1 make test-local
+make clean-local
+```
+
+La primera ejecución construye una imagen de Akeneo orientada solo a API y puede tardar
+varios minutos. Los detalles y el alcance están en
+[`test/integracion/README.md`](test/integracion/README.md).
+
+## Prueba de producción con Playwright
+
+`make test-production` crea cinco libros activos por la interfaz de Directus con
+título, subtítulo, precio, autor, editorial, materias y descripción; espera y verifica
+el Event Hook de Directus y el webhook publicado de n8n, completa `marketing_copy` en Akeneo y comprueba en
+Medusa los cinco productos publicados, sus descripciones finales y el precio real de
+sus variantes.
+Cada ejecución guarda un manifiesto bajo `.production-integration/` y limpia por
+ISBN, por lo que no depende de datos anteriores ni borra registros ajenos.
+
+La preparación, las variables requeridas y el modo de conservar o limpiar los datos
+están documentados en
+[`test/integracion/production/README.md`](test/integracion/production/README.md).
+La última ejecución se conserva para inspección y se limpia automáticamente justo al
+iniciar la siguiente; use `RETAIN_LAST_RUN=0` para limpieza inmediata.
+
+## Calidad reproducible para cambios locales y PR
+
+La entrada actual es `make qa-up` + `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
+
+Consulta [test/quality/README.md](test/quality/README.md) para elegir dos o varias aplicaciones, actualizar referencias visuales, instalar el hook `pre-push` y crear PR mediante `make pr`. El gate conserva recibos ligados a las fuentes; GitHub requiere activar el check obligatorio para bloquear una fusión desde la web.
+
+## Segundazo Libros
+
+[Segundazo Libros](apps/libreria/frontends/segundazo/configuracion/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
+
+[Filosófica y cargas por librería](apps/libreria/frontends/filosofica/configuracion/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
+
+
+## Aplicaciones de tienda
+
+Los tres frontends tienen código fuente independiente dentro del mismo repositorio: `apps/libreria/frontends/literaria` (Literaria), `apps/libreria/frontends/segundazo` y `apps/libreria/frontends/filosofica`. Cada uno tiene sus propias rutas, componentes, estilos y Dockerfile. Ver [mapa y desarrollo de los frontends](apps/libreria/FRONTENDS.md).

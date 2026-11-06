@@ -1,0 +1,206 @@
+{
+  "environmentId": "9cf87256-57af-4eac-b100-0c36140dfcfc",
+  "patch": {
+    "services": {
+      "0a8f50e3-e754-4fc8-a0f4-ca9b56169890": {
+        "source": {
+          "repo": "AsurasDev/pim-community-standard",
+          "branch": "agent/railway-deployment",
+          "rootDirectory": "/"
+        },
+        "build": {
+          "builder": "DOCKERFILE",
+          "dockerfilePath": "Dockerfile"
+        },
+        "deploy": {
+          "restartPolicyType": "ON_FAILURE",
+          "restartPolicyMaxRetries": 10,
+          "numReplicas": 1,
+          "multiRegionConfig": {
+            "us-west2": {
+              "numReplicas": 1
+            },
+            "us-east4-eqdc4a": null
+          },
+          "sleepApplication": false,
+          "startCommand": "/usr/local/bin/akeneo-entrypoint",
+          "requiredMountPath": "/srv/pim/var"
+        },
+        "variables": {
+          "APP_ENV": {
+            "value": "prod",
+            "defaultValue": "prod",
+            "isOptional": false
+          },
+          "APP_DEBUG": {
+            "value": "0",
+            "defaultValue": "0",
+            "isOptional": false
+          },
+          "PORT": {
+            "value": "8080",
+            "defaultValue": "8080",
+            "isOptional": false
+          },
+          "APP_DATABASE_HOST": {
+            "value": "${{MySQL.RAILWAY_PRIVATE_DOMAIN}}",
+            "defaultValue": "${{MySQL.RAILWAY_PRIVATE_DOMAIN}}",
+            "isOptional": false
+          },
+          "APP_DATABASE_PORT": {
+            "value": "3306",
+            "defaultValue": "3306",
+            "isOptional": false
+          },
+          "APP_DATABASE_NAME": {
+            "value": "${{MySQL.MYSQL_DATABASE}}",
+            "defaultValue": "${{MySQL.MYSQL_DATABASE}}",
+            "isOptional": false
+          },
+          "APP_DATABASE_USER": {
+            "value": "${{MySQL.MYSQL_USER}}",
+            "defaultValue": "${{MySQL.MYSQL_USER}}",
+            "isOptional": false
+          },
+          "APP_DATABASE_PASSWORD": {
+            "value": "${{MySQL.MYSQL_PASSWORD}}",
+            "defaultValue": "${{MySQL.MYSQL_PASSWORD}}",
+            "isOptional": false
+          },
+          "APP_INDEX_HOSTS": {
+            "value": "http://${{Elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200",
+            "defaultValue": "http://${{Elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200",
+            "isOptional": false
+          },
+          "APP_SECRET": {
+            "value": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "isOptional": false
+          },
+          "AKENEO_PIM_URL": {
+            "value": "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+            "defaultValue": "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+            "isOptional": false
+          },
+          "AKENEO_ADMIN_USERNAME": {
+            "value": "admin",
+            "defaultValue": "admin",
+            "isOptional": false
+          },
+          "AKENEO_ADMIN_PASSWORD": {
+            "value": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "isOptional": false
+          },
+          "AKENEO_ADMIN_EMAIL": {
+            "value": "admin@example.com",
+            "defaultValue": "admin@example.com",
+            "isOptional": false
+          },
+          "MAILER_DSN": {
+            "value": "null://null",
+            "defaultValue": "null://null",
+            "isOptional": false
+          },
+          "LOGGING_LEVEL": {
+            "value": "NOTICE",
+            "defaultValue": "NOTICE",
+            "isOptional": false
+          }
+        }
+      },
+      "8de3ceba-a52e-4fd4-9c17-ee91df6e74cf": {
+        "source": {
+          "image": "mysql:8.0.34"
+        },
+        "deploy": {
+          "restartPolicyType": "ON_FAILURE",
+          "restartPolicyMaxRetries": 10,
+          "numReplicas": 1,
+          "multiRegionConfig": {
+            "us-west2": {
+              "numReplicas": 1
+            },
+            "us-east4-eqdc4a": null
+          },
+          "sleepApplication": false,
+          "startCommand": "docker-entrypoint.sh mysqld --log-bin-trust-function-creators=1",
+          "requiredMountPath": "/var/lib/mysql"
+        },
+        "variables": {
+          "MYSQL_DATABASE": {
+            "value": "akeneo",
+            "defaultValue": "akeneo",
+            "isOptional": false
+          },
+          "MYSQL_USER": {
+            "value": "akeneo",
+            "defaultValue": "akeneo",
+            "isOptional": false
+          },
+          "MYSQL_PASSWORD": {
+            "value": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "isOptional": false
+          },
+          "MYSQL_ROOT_PASSWORD": {
+            "value": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\") }}",
+            "isOptional": false
+          }
+        }
+      },
+      "a4bc49c8-8627-403e-bde8-700c41ed1cb9": {
+        "source": {
+          "image": "elasticsearch:8.17.0"
+        },
+        "deploy": {
+          "restartPolicyType": "ON_FAILURE",
+          "restartPolicyMaxRetries": 10,
+          "numReplicas": 1,
+          "multiRegionConfig": {
+            "us-west2": {
+              "numReplicas": 1
+            },
+            "us-east4-eqdc4a": null
+          },
+          "sleepApplication": false,
+          "startCommand": "bash -lc 'chown -R elasticsearch:root /usr/share/elasticsearch/data && exec runuser -u elasticsearch -- /usr/local/bin/docker-entrypoint.sh eswrapper'",
+          "requiredMountPath": "/usr/share/elasticsearch/data"
+        },
+        "variables": {
+          "RAILWAY_RUN_UID": {
+            "value": "0",
+            "defaultValue": "0",
+            "isOptional": false
+          },
+          "ES_JAVA_OPTS": {
+            "value": "-Xms512m -Xmx512m",
+            "defaultValue": "-Xms512m -Xmx512m",
+            "isOptional": false
+          },
+          "discovery.type": {
+            "value": "single-node",
+            "defaultValue": "single-node",
+            "isOptional": false
+          },
+          "indices.id_field_data.enabled": {
+            "value": "true",
+            "defaultValue": "true",
+            "isOptional": false
+          },
+          "node.store.allow_mmap": {
+            "value": "false",
+            "defaultValue": "false",
+            "isOptional": false
+          },
+          "xpack.security.enabled": {
+            "value": "false",
+            "defaultValue": "false",
+            "isOptional": false
+          }
+        }
+      }
+    }
+  }
+}

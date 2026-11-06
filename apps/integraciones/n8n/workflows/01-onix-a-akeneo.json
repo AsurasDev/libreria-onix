@@ -1,0 +1,115 @@
+{
+  "name": "01 · ONIX (Directus) → Akeneo",
+  "settings": { "executionOrder": "v1", "timezone": "America/Bogota" },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onix-directus-akeneo-v1",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "b1000000-0000-4000-8000-000000000001",
+      "name": "Webhook Directus",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-260, 0],
+      "webhookId": "dbbb4aed-2a48-4b49-b663-a1806322e087"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Acepta únicamente eventos firmados por el Flow administrado de Directus.\nconst headers = $json.headers ?? {};\nconst provided = headers['x-onix-webhook-secret'] ?? headers['X-Onix-Webhook-Secret'];\nconst expected = $env.DIRECTUS_WEBHOOK_SECRET;\n\nif (!expected || !provided || provided !== expected) {\n  throw new Error('Webhook Directus no autorizado.');\n}\n\nconst event = $json.body ?? {};\nif (typeof event.collection !== 'string') {\n  throw new Error(`Evento Directus no soportado: ${event.event ?? 'sin-evento'}.`);\n}\nconst collectionPrefix = `${event.collection}.`;\nconst normalizedEvent = String(event.event ?? '').startsWith(collectionPrefix)\n  ? String(event.event).slice(collectionPrefix.length)\n  : String(event.event ?? '');\nconst allowedEvents = new Set(['items.create', 'items.update']);\nif (!allowedEvents.has(normalizedEvent)) {\n  throw new Error(`Evento Directus no soportado: ${event.event ?? 'sin-evento'}.`);\n}\n\n// Si el propio registro books trae el ISBN se limita la primera pasada. Los\n// cambios en relaciones o actualizaciones parciales solicitan una reconciliación\n// completa: así no se pierde ningún metadato aunque el evento solo tenga el UUID.\nconst candidate = event.collection === 'books' ? event.payload?.isbn13 : null;\nconst isbns = /^97[89]\\d{10}$/.test(String(candidate ?? '')) ? [String(candidate)] : null;\n\nreturn [{ json: {\n  since: null,\n  isbns,\n  sourceEvent: {\n    event: event.event,\n    normalizedEvent,\n    collection: event.collection,\n    key: event.key ?? null,\n    keys: event.keys ?? null\n  }\n} }];"
+      },
+      "id": "b1000000-0000-4000-8000-000000000002",
+      "name": "Validar evento Directus",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-40, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ONIX_SYNC_URL }}/sync/products/async",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ since: $json.since, ...($json.isbns ? { isbns: $json.isbns } : {}) }) }}",
+        "options": { "timeout": 15000, "response": { "response": { "neverError": true, "fullResponse": true } } }
+      },
+      "id": "b1000000-0000-4000-8000-000000000003",
+      "name": "Sincronizar a Akeneo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [180, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const respuesta = $json.body ?? $json;\nconst aceptado = $json.statusCode === 202 && respuesta.accepted === true;\n\nreturn [{ json: {\n  ok: aceptado,\n  codigo: $json.statusCode,\n  aceptado,\n  enCola: respuesta.queue?.pending ?? 0,\n  escaneoCompletoPendiente: respuesta.queue?.pendingFullScan ?? false,\n  errores: aceptado ? [] : [`onix-sync no aceptó el evento: HTTP ${$json.statusCode}`]\n} }];"
+      },
+      "id": "b1000000-0000-4000-8000-000000000004",
+      "name": "Evaluar sincronización",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "id": "cond-ok",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1000000-0000-4000-8000-000000000005",
+      "name": "¿Sin fallos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [620, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "console.log('[onix→akeneo:webhook] OK', JSON.stringify($json));\nreturn $input.all();"
+      },
+      "id": "b1000000-0000-4000-8000-000000000006",
+      "name": "Registrar éxito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, -100]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Sincronización ONIX → Akeneo con fallos: {{ JSON.stringify($json.errores) }}"
+      },
+      "id": "b1000000-0000-4000-8000-000000000007",
+      "name": "Detener con error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [860, 100]
+    }
+  ],
+  "connections": {
+    "Webhook Directus": { "main": [[{ "node": "Validar evento Directus", "type": "main", "index": 0 }]] },
+    "Validar evento Directus": { "main": [[{ "node": "Sincronizar a Akeneo", "type": "main", "index": 0 }]] },
+    "Sincronizar a Akeneo": { "main": [[{ "node": "Evaluar sincronización", "type": "main", "index": 0 }]] },
+    "Evaluar sincronización": { "main": [[{ "node": "¿Sin fallos?", "type": "main", "index": 0 }]] },
+    "¿Sin fallos?": {
+      "main": [
+        [{ "node": "Registrar éxito", "type": "main", "index": 0 }],
+        [{ "node": "Detener con error", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

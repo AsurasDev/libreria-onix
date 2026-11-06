@@ -1,0 +1,29 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: sustained server errors page above minimum traffic
+    interval: 1m
+    input_series:
+      - series: 'store_http_requests_total{service="medusa",traffic="real",status="200"}'
+        values: '0+90x20'
+      - series: 'store_http_requests_total{service="medusa",traffic="real",status="503"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: StoreHighErrorRate
+        exp_alerts:
+          - exp_labels: {service: medusa, severity: critical}
+            exp_annotations:
+              summary: 'Más del 5% de errores 5xx en medusa'
+              description: 'Revisar rutas afectadas, último despliegue y dependencias antes de reintentar operaciones comerciales.'
+  - name: low traffic and synthetic failures do not trigger real error rate
+    interval: 1m
+    input_series:
+      - series: 'store_http_requests_total{service="storefront",traffic="real",status="503"}'
+        values: '0+1x20'
+      - series: 'store_http_requests_total{service="medusa",traffic="synthetic",status="503"}'
+        values: '0+100x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: StoreHighErrorRate
+        exp_alerts: []

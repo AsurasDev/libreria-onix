@@ -1,0 +1,349 @@
+# PROGRESS
+
+Estado vivo del trabajo. La sección Estado vigente registra el trabajo activo; los resúmenes y seguimientos posteriores conservan el historial.
+
+## Estado vigente — corrección de issues, 1 nov 2026
+
+Usuario autoriza corregir los bugs registrados por prioridad, delegar a Claude, validar con Playwright y publicar solo tras aprobar.
+
+- Claude completó las entregas priority, catalog y fidelity, más la corrección de layout de direcciones. El coordinador revisó y completó las guardas de todas las rutas privadas/pedidos, la lectura explícita de address_name, los alias de Bogotá en bolsa y la restauración de catálogos grandes.
+- P1 #4/#10: 3/3 Playwright reales aprobadas (teclado en escritorio/móvil y expiración real del JWT QA con 401 del backend y login en seis rutas privadas).
+- P2 y visual: catálogo 5/5, cuenta/etiquetas 5/5 e inicio 5/5. Son 19 regresiones nuevas tras añadir la carga lenta del menú. Se descubrió y registró #14 (formulario desbordado interceptaba clics); corregido por Claude y probado sin force a 1280/390 px. TypeScript y 364 unitarias de las tres tiendas aprobadas (129/116/119).
+- #5/#6 anteriores se conservan; la corrección #6 se completa para la estimación de bolsa y se amplía la prueba integrada. Deben pasar nuevamente junto con las integraciones existentes en el gate final.
+- Baselines: generados con make qa-baselines, diez imágenes inspeccionadas y make qa-visual 10/10. Comparación original/corregida del encuadre tipográfico: cero píxeles distintos por encima de delta16, escritorio y móvil. No se afirma paridad de toda la página ni se cambian ajustes A1–A4/features de #2.
+- Informe versionado: docs/validaciones/issues-storefront-20261101.md. Evidencia completa local: .local-quality/issue-fixes-20261101/. Los intentos fallidos se conservan; no cuentan como aprobación.
+- Primer gate, commit a587b9e: bloqueado en la prueba móvil existente (19/20 E2E seleccionadas, ninguna publicación). Investigación de Claude y reproducción con 13 scripts reales diferidos confirmaron clic perdido antes de hidratar; registrado #15. Nav corregido en las tres tiendas y nueve unitarias nuevas. Playwright definitivo de inicio/menú: 7/7, incluida la prueba existente intacta y la regresión de carga lenta. Evidencia: menu-cold-before.json, menu-verified.log, final-gate.log; no se oculta el intento fallido.
+- Siguiente paso exacto del cierre: guardar estas fuentes/referencias en un commit limpio; ejecutar make qa-pr-check (CI + full por el alcance acumulado), push con hook, exportar ese Git y desplegar las tres tiendas; comprobarlas anónimamente y actualizar issues. No crear otro PR: ya existe #1. Nunca publicar un intento fallido ni omitir el gate.
+- Registro final de esas operaciones: .local-quality/issue-fixes-20261101/release-state.json, junto con .local-quality/pr-receipt.json. Registrar allí HEAD, resultado real y deployments sin alterar fuentes ya validadas. Las issues recibirán el enlace al commit y sus resultados. #2 conserva pendientes de ajustes/decisiones aunque se resuelvan B1/B2.
+- Coordinación: un único gate Docker a cargo del coordinador; no iniciar QA/reset/reseed concurrente. QA aislado sin credenciales productivas, compras/cobros reales ni stock ficticio en producción.
+
+## Resumen previo (histórico; el estado vigente está arriba)
+
+## Completado y verificado
+
+- Reorganización por componentes bajo `apps/`: catálogo de libros, PIM, inventario, librería (backend, tres frontends y Mercado Pago), integraciones/n8n, enriquecimiento editorial y monitoring. Pruebas bajo `test/`; sin archive, Odoo ni sandbox-pagos.
+- Colima reconstruida desde cero con autorización del usuario. Make configura VZ/Rosetta, 4 CPU, 12 GiB RAM y 100 GiB; Docker operativo.
+- Referencias visuales actualizadas con autorización, inspeccionadas y comparadas de nuevo: 10/10 aprobadas.
+- Inventario local: conflictos ERP reintentados con rollback, apertura de stock con cuenta nativa, snapshot protegido por locks/canal/contador de entregas, reducción de reservas Medusa corregida sin persistir backorder, sincronización aislada por pedido. Confirmación de bolsa estable en las tres tiendas.
+- Claude entregó ajustes y cobertura; se revisaron y ejecutaron independientemente. ERP nativo 3/3, Medusa/PostgreSQL 9/9, HTTP CSV 8/8 y escenarios reales de compra mixta, publicación, agotamiento y UI incluidos en el gate.
+- `make qa-pr-check` completo aprobado sobre `61d29cabe9ba26f3e708a6a68f1b5f5a242a9456`: CI + full, 61 pruebas integradas, unitarias, contratos, E2E, visuales y rendimiento. Sin fallos; los 28 deselected pertenecen a otras selecciones, no a omisiones del recorrido full. Evidencia: `.local-quality/completion-20261031/packaged-gate.log` y `packaged/`.
+- Push de ese commit verificado en `origin/codex/quality-gate`; pre-push aprobó las fuentes exactas. PR #1 existente recibe la rama, no se creó otro PR.
+- Corregido empaquetado: telemetry requerido por los Dockerfiles ahora está versionado en backend y tres tiendas. Build desde exportación Git aprobado; control de inputs obligatorios impide aprobar archivos presentes solo en el equipo (18 pruebas del gate).
+- Railway aplicaciones: nueve servicios desplegados desde exportación Git de 61d29ca, todos en SUCCESS: backend, storefront, filosofica, segundazo-libros, ERPNext, Akeneo, n8n, Publisher-Enrichment y onix-sync. Rutas de construcción alineadas con `docs/railway-componentes.json`; bases y volúmenes conservados.
+- Railway monitoring: collector, prometheus, alertmanager, blackbox, grafana y synthetic en SUCCESS con raíz `apps/monitoring`, Dockerfiles, puertos y healthchecks corregidos. Grafana `/api/health` responde 200 con database=ok.
+- Comprobación pública: backend health, ERP ping, n8n health y las tres tiendas responden 200; cada frontend muestra su propia marca. `literaria.com.co` responde 200 desde Railway.
+
+## En curso
+
+- Monitor sintético verificado tras sustituir el libro retirado 9788433980830 por Pajaritos preñados (9788433950819): `store_synthetic_success 1`, las seis etapas sin fallos, 44 segundos; búsqueda, ficha, bolsa, incremento/decremento y limpieza completos. Configuración aplicada en Railway, despliegue d9a75911-2c9a-492c-b3a7-b6bd09b33985.
+- La repetición sobre el cierre documental terminó 60/61: el recorrido ERP abrió una ficha recién publicada antes de revalidar su caché independiente. Test corregido para capturar el href real antes de navegar y recargar la ficha con espera acotada de 90s, exigiendo título y stock. Comprobación específica definitiva: 1/1 aprobada en 59s (`product-cache-final.log`). Falta el gate completo del nuevo commit; no se reutiliza el recibo de 61d29ca ni se considera aprobado el intento 60/61.
+
+## Pendiente fuera de la certificación actual
+
+- Habilitar inventario local real únicamente tras conciliar saldo ERP y contador de entregas. El despliegue de código no certifica ese saldo ni activa stock real.
+- Resolver y auditar las incidencias editoriales heredadas; no se afirma que las 367 históricas estén resueltas.
+- Verificar compra/pagos/Google en dominios reales según alcance autorizado. QA usa servicios propios aislados y no credenciales de producción.
+- Verificar protección de `main` con `quality-gate` obligatorio y decidir fusión del PR; no se ha fusionado.
+- Límites de cobertura: compensación verificada en módulo/PG y rollback, no toda falla distribuida HTTP posible; calendario probado con helper ERP y feriado configurado, sin cambiar el reloj del servidor.
+
+## Siguiente paso exacto
+
+Completar el gate del commit de documentación y publicar con el pre-push vigente. Conservar los informes locales y comunicar cualquier fallo real sin marcarlo aprobado.
+
+## Historial anterior (estados históricos superados)
+
+## Objetivo actual
+
+Cerrar el **inventario local** (carga CSV en ERPNext → variantes local/Celesa en Medusa → tiendas) sin riesgo de sobreventa, validarlo con la suite real y entregarlo en el PR del monorepo con el gate aprobado.
+
+## En curso
+
+### 1. Inventario local (ERPNext + Medusa + tiendas)
+- **Qué es:** CSV `isbn,cantidad,precio_cop` con revisión previa y conciliación nativa ERP; variantes local y Celesa con precio/stock independientes; selección de origen en tienda; plazos 1/5/15 días hábiles.
+- **Dónde quedó:** rama `codex/quality-gate`, **sin commit**. Archivos nuevos principales:
+  - `erpnext-{local,production}/bookstore_imports/bookstore_imports/local_inventory*.py`, `local_stock_ledger.py`, `local_inventory_form.js`
+  - `erpnext-{local,production}/scripts/local_order_policy.py`
+  - `apps/libreria/backend/src/api/admin/erpnext/local-snapshot/`
+  - Docs: [docs/inventario-local.md](docs/inventario-local.md), [casos de integración](docs/validaciones/inventario-local-casos-integracion.md)
+- **Estado de pruebas:** unitarias y TypeScript documentadas como aprobadas (no re-ejecutadas en esta sesión). Integración real: **sin ejecutar**.
+- **Hecho cuando:** el caso *snapshot atrasado* esté resuelto en código; los 24 casos de `inventario-local-casos-integracion.md` pasen contra servicios reales (`make qa QA_PATH=erp-medusa` o `full`); revisión visual aprobada; cambios en commit.
+
+### 2. Tiendas independientes (Literaria, Filosófica, Segundazo)
+- **Qué es:** tres storefronts separados (`apps/libreria/frontends/literaria*`), mismo backend con canal y clave propios; auth propia, Mercado Pago return, wishlist-demand, acceso de usados.
+- **Dónde quedó:** código local sin commit (`filosofica/`, `segundazo/`, `apps/libreria/FRONTENDS.md`, `api/store/bookstore-auth/`, `api/hooks/…`). El despliegue del 21-oct fue rechazado por la incidencia de Railway (`Deploys have been paused temporarily`).
+- **Hecho cuando:** los tres servicios Railway están en `SUCCESS` con la fuente separada y cada URL muestra su marca. Comando en [FRONTENDS.md](apps/libreria/FRONTENDS.md#L32).
+- 31-oct: no se ha publicado nada después del 21-oct. Los servicios `filosofica` y `segundazo-libros` existen en Railway, pero aún no tienen despliegues (ver *Bloqueado*).
+
+### 3. Enriquecimiento editorial / Celesa
+- **Qué es:** extractores (Anagrama, Asteroide, Periférica, Acantilado, Impedimenta, Seix Barral), carga secuencial y selector editorial.
+- **Dónde quedó:** informes en `docs/validaciones/celesa-*-2026-10-1x.md` sin commit; `apps/inventario/scripts/load_celesa_catalog.py` nuevo. Corte del 22-oct: 1.605 publicados, 367 incidencias.
+- **Hecho cuando:** (?) no hay un criterio documentado. ¿Incidencias en cero? ¿Ajustes locales desplegados?
+
+### 5. Guardados (♡) + «Me interesa que lo traigan»
+- **Qué es:** lista personal de guardados en las 3 tiendas, más una señal de interés de importación (no es una compra) en Literaria y Filosófica, con etapas evaluación → en camino → local y un correo cuando el libro llega. El plan aprobado está en `~/.claude/plans/pasted-content-id-88fa-prompt-quiet-melody.md`.
+- **Dónde quedó:** implementado, **sin commit**, en la rama `codex/quality-gate`.
+  - **Backend:** módulo `wishlist` reescrito (items `saved`/`interest` con `notify`, tabla `book_import_stage`), `lib/book-origin.ts`, rutas `/store/wishlist*`, `/store/interest-counts`, `/store/products/:id/interest-count` y `/store/book-origins`, admin `import-interest` y el subscriber `import-stage-arrived`. Se usa `notification-local`.
+  - **Storefronts:** `SaveButton`, `InterestButton`, `OriginTag`, `WishModal`, toasts y las páginas `/account/saved` y `/account/import-interest` en los tres storefronts (Segundazo sin interés). Las rutas antiguas se eliminaron.
+  - **Calidad:** contratos y E2E reescritos (`test/quality/tests/{contracts,e2e}/test_wishlist.py`) y el seed con un libro importado y uno local.
+- **Verificado el 30-oct:**
+  - backend: `tsc` OK; `test:unit` 24 suites y 194 pruebas OK;
+  - storefronts: `tsc` OK; `npm test` 113, 105 y 102 OK;
+  - `py_compile` y `node --check` OK; sin «pedido» en los textos de interés; sin referencias a las rutas antiguas.
+- **Sin verificar:** contratos, E2E, revisión visual a 360 px y en escritorio, referencias visuales y gate (Docker caído). ESLint no arranca: `@eslint/eslintrc` falla con un error de `ajv`.
+- **Hecho cuando:** `make qa QA_PATH=medusa-storefront` pase; `make qa-baselines` se ejecute y se inspeccione; haya revisión manual a 360 px; los cambios estén en commit con `make qa-pr-check` aprobado.
+- **Pendientes conocidos:**
+  - 31-oct: corregidos los clics de `integration/test_catalog.py`, `test_erp.py` y `visual/test_pages.py` para usar `.book-row__link`. Sintaxis Python verificada; ejecución real pendiente. `performance/test_budgets.py` solo cuenta filas y no requiere este cambio.
+  - Medir la carga de `/store/book-origins` con el catálogo real.
+  - Si `LITERARIA_STOREFRONT_URL` está vacía, el correo sale sin enlace.
+
+### 4. PR #1 «Unifica la librería en un monorepo con CI compartido»
+- **Dónde quedó:** abierto, **no es borrador**; `quality-gate` = SUCCESS **solo para `3815c9f` (17-oct)**. Los 218 cambios locales posteriores (110 modificados, 108 nuevos; ~1.600 líneas en archivos versionados) no están validados ni en commit.
+- **Hecho cuando:** cambios en commits temáticos, `make qa-pr-check` aprobado sobre HEAD y PR actualizado.
+- (?) ¿Todo esto va en el PR #1 o en PRs nuevos?
+
+## Pendiente
+
+Prioridad de mayor a menor:
+
+1. **Recuperar Docker local** y liberar disco (ver *Bloqueado*).
+2. **Resolver el snapshot atrasado** ERP → Medusa (una entrega en Medusa entre la lectura ERP y la escritura del snapshot no debe reponer unidades).
+3. **Integración completa del inventario local**: última unidad, reservas simultáneas, rollback, repetición, cancelación, despacho, compra mixta, calendario/feriados.
+4. **Revisión visual + `make qa-full`** sobre las fuentes actuales (la aprobación del 16-oct no cubre lo posterior).
+5. **Organizar commits** de los 218 cambios por tema (inventario local, tiendas, editorial, docs) y ejecutar `make qa-pr-check`.
+6. **Publicar los tres frontends** en Railway y verificarlos.
+7. **Reparar el puente automático de catálogo** (se detiene cerca de 137 artículos, errores de bloqueo, propagación lenta).
+8. **Resolver las 367 incidencias editoriales** y desplegar ajustes locales.
+9. **Validar la compra en los dominios reales** (Mercado Pago, Google), según el alcance que se autorice.
+10. **Investigar el rendimiento** (latencia variable en fichas y respuestas grandes de búsqueda).
+11. **Comprobar en GitHub** que `quality-gate` es un check obligatorio en `main`.
+12. Baja prioridad: TODO heredados de la plantilla Medusa en los storefronts (Toaster, actualización de email/contraseña, máximo de inventario real en `cart/components/item`). El último está relacionado con el inventario local.
+
+## Bloqueado
+
+- **Docker local caído:** `docker info` falla (comprobado el 29-oct; ya fallaba el 26-oct). Bloquea la integración, E2E, visual, rendimiento y `qa-pr-check`. La recuperación corre a cargo del usuario.
+- ~~Disco insuficiente~~: resuelto el 31-oct (28 GB libres; la guía pide 25 GB y 12 GB de RAM para `qa-full`). Docker sigue sin arrancar ese día.
+- **Habilitar inventario local con stock real:** bloqueado por diseño hasta cerrar el snapshot atrasado y la integración.
+- **Despliegues Railway:** la incidencia del 21-oct ya pasó; hay acceso por MCP (usuario `asurasdev`). Estado del proyecto `libreria` (entorno production) consultado el 31-oct:
+  - **SUCCESS** (redeploy del 27-oct): Postgres, Redis, ERPNext-DB, ERPNext-Redis, Akeneo, Akeneo-MySQL, Akeneo-Elasticsearch, Directus, Directus-PostGIS, Directus-Redis y MinIO.
+  - **FAILED**: `backend` (21-oct), `storefront` (30-ago), `ERPNext` (6-oct), `Publisher-Enrichment` (7-oct) y `n8n` (29-ago). Sus despliegues del 21-oct pasaron a REMOVED el 24-oct, así que esos servicios no están en línea.
+  - **Sin despliegues:** `filosofica`, `segundazo-libros` y `onix-sync`.
+  - No se debe desplegar el código local sin commit ni validar (el gate exige `qa-pr-check`).
+  - **Diagnóstico (31-oct, solo lectura):**
+    - `backend` (21-oct 03:06): falla en `pnpm install --prod --frozen-lockfile` con `ERR_PNPM_OUTDATED_LOCKFILE`. El snapshot subido tenía un `pnpm-lock.yaml` sin las devDependencies de `package.json` y un Dockerfile sin etapa `builder` que no coincide con el actual.
+    - El `pnpm-lock.yaml` local está sincronizado: `pnpm install --frozen-lockfile --lockfile-only` pasa. El Dockerfile local ya no usa `--frozen-lockfile` en la etapa `deps`.
+    - `storefront`, `ERPNext` y `n8n`: sus despliegues del 21-oct llegaron a ejecutarse. La tienda respondía `Store API 404` porque el backend estaba caído. Los cuatro se eliminaron a la vez el 24-oct a las 12:24 UTC (causa desconocida).
+    - El FAILED del 30-ago de `storefront` (rootDirectory no encontrado) y el del 6-oct de `ERPNext` son anteriores y ya no aplican.
+
+## Decisiones
+
+- **Monorepo único** con CI compartido (`e66e9ca`); PRs solo mediante `make pr`, con el gate local (`make qa-pr-check`) y el recibo ligado a HEAD.
+- **ERPNext es la fuente de verdad** para stock, ofertas Celesa, costos y precio COP; Medusa recibe el precio ya calculado y **no lo reconvierte**.
+- **Los snapshots de inventario son saldos absolutos**, no deltas. Un libro omitido en el CSV conserva su stock; para agotarlo se carga con cantidad 0.
+- **Local y Celesa son variantes del mismo producto**, con stock y precio independientes. Agotar local no cambia en silencio a Celesa ni habilita backorder.
+- **El precio local en COP no depende** de la tasa EUR ni de los costos de importación.
+- **Frontends separados** sin imports ni symlinks compartidos; las correcciones comunes se aplican en cada app.
+- **Segundazo:** cada ejemplar usado tiene SKU propio, condición, fotos, precio y una sola unidad.
+- **Guardados e interés (29-oct):**
+  - La etapa de importación va en una tabla propia, porque el job de conciliación reescribe `product.metadata`.
+  - El interés se cuenta por tienda (un producto por ISBN y tienda).
+  - Textos en tú y con plazos reales (Celesa ~15 días hábiles; local 1 día en Bogotá y 5 en otras ciudades).
+  - Modelo C por defecto; el modelo A con `NEXT_PUBLIC_WISHLIST_MODEL=A`.
+  - Segundazo no tiene interés.
+  - El correo es idempotente: clave `import-arrived:{item}:{updated_at}`, de modo que reactivar el aviso vuelve a enviarlo.
+- **Calidad:** sin mocks de servicios propios ni credenciales de producción; las referencias visuales solo cambian con `make qa-baselines`; el adaptador del migrador QEMU solo se usa en local.
+
+## Siguiente paso
+
+1. Arranca Docker Desktop y libera disco hasta tener ≥25 GB libres. Luego verifica:
+   ```sh
+   docker info >/dev/null && echo OK; df -h /
+   ```
+2. Implementa la protección contra el snapshot atrasado en `apps/libreria/backend/src/api/admin/erpnext/local-snapshot/` y en `local_stock_ledger.py`, y ejecuta:
+   ```sh
+   make qa QA_PATH=erp-medusa
+   ```
+
+3. Cuando Docker funcione, valida Guardados e interés:
+   ```sh
+   make qa QA_PATH=medusa-storefront
+   make qa-baselines   # inspeccionar test/quality/baselines/*.png antes de guardarlas
+   ```
+   Si falla, ajusta primero los selectores de `.book-row` en los tests que aún hacen clic en el centro de la fila.
+4. Pendiente de decisión: proveedor de correo y dominio remitente para producción (`NOTIFICATION_PROVIDER` en `.env.template`).
+
+## Última actualización
+
+**2026-10-31.** Se revisó Railway por MCP. Los servicios de datos funcionan; `backend`, `storefront`, `ERPNext`, `n8n` y `Publisher-Enrichment` están caídos (FAILED o REMOVED), y `filosofica` y `segundazo-libros` no tienen despliegues. No se desplegó nada.
+
+**2026-10-30.**
+- Se implementó Guardados e interés de importación en el backend, en los 3 storefronts y en la suite de calidad, con revisión adversarial. Las pruebas unitarias y `tsc` pasan en las 4 apps; la integración, el E2E y la parte visual siguen bloqueados por Docker.
+- Se configuró `.claude/settings.local.json` (allow amplio, ask para push forzado y secretos, deny `sudo`) y se añadió a `AGENTS.md` la sección «Comandos sin avisos de permiso».
+- Sin commits.
+
+**2026-10-29.** Se creó el sistema de continuidad (`PROGRESS.md` y una sección en `AGENTS.md`).
+
+**Continuación 2026-10-31:** selectores de navegación corregidos en tres pruebas. La protección de snapshots ya contiene un contador acumulado y rechazo en trigger; falta auditar y validar la lectura ERP concurrente. `docker info` falla con permiso denegado al socket de Colima, por lo que no se ejecutó integración. Siguiente paso: recuperar acceso Docker y ejecutar `make qa QA_PATH=erp-medusa`; no dar por cerrado snapshot atrasado.
+
+**Continuación Docker e inventario 2026-10-31:**
+- Docker/Colima operativo: el permiso denegado era la restricción de ejecución de la sesión; acceso ampliado funciona, sin cambiar permisos del socket.
+- Puente local y production: confirmar transacción ERP tras `sync_orders` antes de publicar saldos/confirmaciones a Medusa, evitando revertir entregas ya reconocidas ante fallos HTTP posteriores. Sintaxis Python correcta.
+- Importador: 14 pruebas unitarias OK. Backend Docker: 24 suites, 194 pruebas OK; compilación OK.
+- `make qa QA_PATH=erp-medusa` llegó a fallar en guardrails por colisión de módulos `test_wishlist.py`; renombrado E2E a `test_wishlist_browser.py`.
+- `make qa-test QA_PATH=erp-medusa QA_SUITE=integration`: 1 prueba real aprobada. El recorrido selecciona solo la prueba ERP existente: NO demuestra los 24 casos del inventario local ni la concurrencia del snapshot. No declarar cerrado el inventario.
+- Siguiente paso exacto: ampliar la integración real con los 24 casos de `docs/validaciones/inventario-local-casos-integracion.md`, empezando por snapshot atrasado y rollback; repetir gate completo después de corregir la colisión de pruebas. Docker ya no bloquea.
+
+
+**Seguimiento Celesa/inventario 2026-10-31 09:35 Colombia:** Docker responde con acceso ampliado. Se encontró una ejecución ya activa `test/quality/run.py all --path full` (PID 30849), por lo que este seguimiento NO inició otra construcción ni modificó código funcional durante ella. El reporte ERP integration.xml de 14:32 UTC contiene una prueba aprobada; no acredita los casos nuevos de inventario. Recoger resultado de la ejecución activa antes de iniciar nuevas pruebas. Mantener la solicitud abierta: falta integración específica del inventario local y despliegue/verificación.
+
+## Organización 31 oct 2026
+Monorepo trasladado a BooksStores conservando historial y cambios. Documentación y capturas reunidas en docs; copias anteriores en archive/local-workspaces (ignorado). Publicación y validación funcional pendientes.
+
+
+**Seguimiento 2026-10-31 10:38 Colombia:** Se confirmó el traslado a la raíz BooksStores y se actualizó el seguimiento automático para usarla y leer este archivo primero. La ejecución full PID 30849 ya no aparece. Directus, Medusa, ERPNext, Akeneo, n8n y bases responden healthy en Compose, pero no existe ready.json y los reportes de integración siguen siendo de una sola prueba ERP; no afirmar full aprobado. Siguiente: revisar resultado/causa de fin de la preparación full antes de reconstruir, completarla si hace falta y añadir/ejecutar los casos específicos del inventario local. No repetir importaciones editoriales ni sobrescribir evidencia histórica.
+
+## Reorganización por componentes — 31 oct 2026
+Fuentes agrupadas en pim, catalogo-libros, libreria, integraciones y test. ERPNext unificado sin duplicar código por entorno. Workspaces, rutas de CI, Docker y Make actualizados. Validación de estructura y sintaxis en curso; integración Docker pendiente.
+
+Verificación reorganización: make clone y make help correctos; sintaxis Python correcta. Gate unitario: 16 pasan, 1 falla por Pillow sin get_flattened_data (comparador visual existente). Docker no responde; integración real pendiente. No publicado.
+
+
+**Seguimiento inventario 2026-10-31 11:39 Colombia:** Se leyeron rutas reorganizadas. Docker responde con acceso ampliado, servicios ERP/PIM/Medusa healthy y sin otro quality/run.py activo. Se corrigió compatibilidad del comparador visual con Pillow: get_flattened_data si existe, getdata como fallback; conserva tolerancias/referencias. Gate unitario test_guardrails.py: 17 aprobadas. Se inició UNA preparación `make qa-up QA_PATH=full`, sesión 58519, log persistente `.local-quality/celesa-full-prepare-20261031.log`. No lanzar otra suite mientras siga activa. Siguiente exacto: recoger esa sesión/log, comprobar ready/huellas y añadir/ejecutar pruebas reales específicas del inventario local, empezando por snapshot/rollback. No considerar una prueba ERP existente como cierre de los 24 casos. Sin despliegue.
+
+
+**Seguimiento 2026-10-31 12:40 Colombia:** Preparación 58519 terminó con error en generación TLS. Causa verificada tras reorganización: runner montaba test/ en /workspace (.. en vez de ../..) y el proxy refería /test/quality/tls-proxy.cjs aunque monta /quality. Se corrigieron ambas rutas y un contenedor runner comprobó projects.json, pytest.ini y directorio TLS reales (salida 0). Se reintenta UNA preparación full; log `.local-quality/celesa-full-prepare-20261031-retry.log`. No se generaron referencias visuales ni se declaró integración aprobada. Recoger la sesión anotada en el registro Celesa antes de iniciar otra suite.
+
+
+**Seguimiento 2026-10-31 13:40 Colombia:** Sesión 98389 terminó con MODULE_NOT_FOUND para /test/quality/install-content-index.mjs. Se corrigieron en run.py/extras.py las rutas internas de los scripts a /quality, coherentes con el montaje (sin alterar rutas del repo). Un tools real verificó tres scripts presentes; 17 guardrails aprobados. Nueva preparación única full sesión 56740, log `.local-quality/celesa-full-prepare-20261031-retry2.log`. Recoger antes de otra ejecución. Se observó test-local-stock-guard.cjs añadido al runner por la sesión compartida; no se sobrescribió ni se contabiliza aprobado sin ejecutarlo.
+
+
+**Seguimiento 2026-10-31 14:43 Colombia:** Sesión 56740 finalizó por import roto de setup-akeneo: buscaba /app/test/src/akeneo-client.mjs. Se alinearon imports de scripts con apps/catalogo-libros/src y su ubicación test/integracion/scripts tanto en host como imagen tools, conservando aliases internos del servidor y fixtures. Extras usa las rutas nuevas. Sintaxis setup-akeneo y 17 guardrails OK. Reintento full único sesión 85042, log `.local-quality/celesa-full-prepare-20261031-retry3.log`; recoger antes de iniciar otro QA. No hubo integración local aprobada ni despliegue.
+
+## Auditoría de rutas y preparación Git/Railway — 31 oct 2026
+Corregidas 13 referencias relativas de scripts de integración y 2 symlinks de dependencias del sandbox. Inventario de componentes correcto; 17 guardrails y 5 contratos estáticos Node aprobados. Railway: rutas corregidas de 9 servicios preparadas con --stage, no aplicadas (sin redeploy). Mapa versionable en docs/railway-componentes.json. Docker 29.2.1 accesible con permisos elevados; el fallo anterior era de acceso al socket. Siguiente paso: guardar commit, ejecutar make qa-pr-check y solo publicar/aplicar Railway si pasa. El commit también conservará los cambios funcionales previos pendientes que ahora residen en las rutas nuevas.
+
+Gate del commit 34d61ee bloqueado al instalar frontend: la migración alteró URL del tarball @algolia/monitoring en package-lock.json. URL corregida; enlaces README adicionales guardados en e678b90. Se repite gate sobre commit corregido; Railway no aplicado y sin push.
+
+## ERPNext como componente propio — 31 oct 2026
+Movido a apps/inventario/ en la raíz. Actualizadas rutas de Make, QA, manifiesto, documentación y mapa esperado Railway. Sin cambios remotos; el cambio Railway preparado anteriormente requiere regenerarse antes de aplicarse.
+
+## Monitoring como componente propio — 31 oct 2026
+Movido apps/integraciones/monitoring a apps/monitoring/ en raíz. Referencias de scripts/documentación actualizadas e incorporado al manifiesto de componentes. Sin cambios remotos ni despliegues.
+Validación monitoring: 2 pruebas Node y 17 guardrails aprobados; sync-agent.py --check correcto para backend y las tres tiendas. Corregido sync-agent.py para las rutas nuevas.
+
+## Enriquecimiento editorial como componente propio — 31 oct 2026
+Movido a apps/enriquecimiento-editorial/ en raíz. Actualizadas referencias de QA, manifiesto, documentación y mapa esperado Railway. No se aplicaron cambios remotos ni despliegues; configuración Railway pendiente de regenerar/aplicar tras el gate.
+Verificación: manifiesto correcto, 17 guardrails aprobados, sintaxis Python y ruta Dockerfile Railway correctas. Suite específica intentada: no aprobada; 9 errores de importación por dependencias ausentes en Python host (incluye pypdf). No se ejecutó integración Docker.
+
+## Ubicación de pagos — 31 oct 2026
+Proveedor Mercado Pago movido a apps/libreria/mercadopago; sandbox de pagos a test/sandbox-pagos. Referencias actualizadas y symlinks locales de dependencias del sandbox reparados. Sin despliegues ni cambios remotos.
+Verificación de pagos: manifiesto correcto, 17 guardrails aprobados y build + 20 pruebas del proveedor Mercado Pago aprobados. Dependencias enlazadas del sandbox accesibles; diff sin errores de espacios. Integración real completa pendiente.
+
+## Retirada del sandbox de pagos — 31 oct 2026
+Eliminado test/sandbox-pagos por petición del usuario. Retirado del manifiesto y documentación de estructura. El proveedor apps/libreria/mercadopago se conserva. Sin eliminación de servicios remotos.
+
+## Retirada de Odoo — 31 oct 2026
+Eliminado apps/integraciones/odoo por petición del usuario y retirado del manifiesto y documentación de estructura. Las copias históricas en archive no se modificaron.
+
+## Inventario — 31 oct 2026
+Carpeta erpnext renombrada a inventario por petición del usuario. Actualizadas rutas de código, QA, manifiesto y mapa esperado Railway. Los nombres de servicios, endpoints ERPNext y dominios conservan sus identificadores técnicos. Sin cambios remotos.
+
+## Catálogo de libros — 31 oct 2026
+Renombrado catalogo-onix a catalogo-libros. Actualizadas referencias de código, documentación, Make, QA, manifiesto y mapa esperado Railway. Sin cambios remotos ni despliegues.
+Validación: manifiesto de proyectos correcto; 17 guardrails y 4 contratos estáticos de workflows aprobados; diff sin errores.
+
+
+**Seguimiento 2026-10-31 17:51 Colombia:** El gate compartido ya no está activo. Su log `.local-quality/reorganizacion/qa-pr-check-final.log` termina con fallo al extraer la imagen de Medusa: `read-only file system` en el almacenamiento containerd; `reports/docker.log` registra además `input/output error`. No es una aprobación de integración ni un fallo funcional demostrado del inventario. No se reinició Docker (el usuario indicó recuperación manual), no se repitió la suite ni se desplegó. Las nuevas reorganizaciones sitúan ERP en `apps/inventario/`, catálogo en `apps/catalogo-libros/` y extractor en `apps/enriquecimiento-editorial/`; se conservaron los cambios de la otra sesión. Siguiente paso exacto: una vez recuperado el almacenamiento Docker, comprobar que no haya otro QA activo, guardar las rutas actuales en commits y ejecutar la integración específica pendiente y el gate sobre esas fuentes. Mantener inventario local sin habilitar hasta verificar los 24 casos.
+
+## Eliminación de archivo histórico — 31 oct 2026
+Eliminada archive y su contenido por solicitud explícita del usuario. Retirada su descripción de la documentación de estructura. Comprobado que la carpeta ya no existe.
+
+## Componentes agrupados en apps — 31 oct 2026
+Movidos catálogo, PIM, inventario, librería, enriquecimiento, monitoring e integraciones a apps/. Actualizados manifiesto, mapa esperado Railway y referencias del repositorio. Sin cambios remotos ni despliegues. Validación rápida en curso; integración completa mantiene el bloqueo de almacenamiento Docker documentado.
+Verificación apps: manifiesto correcto; 17 guardrails y 5 contratos Node aprobados; agente monitoring sincronizado; fuentes COPY Docker compartidas y rutas esperadas Railway comprobadas. Corregida también variable ONIX de Make que conservaba onix-directus. No se ejecutó suite Docker por el bloqueo de almacenamiento pendiente.
+
+## Publicación solicitada — 31 oct 2026
+Se prepara commit de la estructura final apps/ y retiradas autorizadas de Odoo, sandbox y archive. Docker responde (29.2.1), host con 63 GiB libres. Siguiente paso: ejecutar make qa-pr-check sobre commit limpio y hacer push de codex/quality-gate si pasa.
+
+Resultado de publicación solicitada: commit c5690fd guardado. make qa-pr-check falla durante limpieza QA: containerd no puede escribir /var/lib/containerd/io.containerd.metadata.v1.bolt/meta.db (input/output error) al retirar contenedores. Hay 63 GiB libres, pero Docker sigue con almacenamiento dañado. No se omitió hook ni se hizo push. Log: .local-quality/reorganizacion/push-gate.log. Siguiente paso: recuperar Docker/Colima manualmente, repetir gate y publicar codex/quality-gate.
+
+## Validación desde cero autorizada — 31 oct 2026
+Usuario autoriza eliminar todos los datos Colima, incluidos otros procesos. Instancia default eliminada con --force --data; sin otras instancias ni discos en _disks. Se recrea default con 4 CPU, 12 GiB RAM y 100 GiB disco. Se ejecutará make qa-pr-check desde cero sin credenciales de producción; aprobación solo si pasa completo.
+
+## Setup Colima en Make — 31 oct 2026
+Añadidos setup-local (Colima VZ/Rosetta, 4 CPU, 12 GiB, 100 GiB) y qa-local-full (setup + gate full forzado). Rosetta registrado en binfmt_misc. Primera reconstrucción limpia falló por aserción libuv bajo QEMU; se reintenta con Rosetta. No se aprueba sin completar todas las suites.
+
+Gate Rosetta: compilaciones backend y tiendas correctas; falla Jest por setupFiles apuntando a test/integracion en vez de integration-tests interno del backend. Corregida configuración y guía del backend; se repite gate completo.
+
+Gate con Jest corregido: backend 24 suites/194 pruebas aprobadas. Falla comando n8n por cd onix-n8n antiguo dentro de tools. Alineado a /app/integraciones/n8n (ruta interna Docker). Se repite gate.
+
+Gate: backend 194, catálogo 51, n8n 8, pagos 20 e inventario 28 pruebas pasan. Runner falla recolección de integración por paquete quality ausente del sys.path. Añadido pythonpath=.. en pytest.ini (test/ contiene quality/). Se verifica en Docker y repite gate integral.
+
+## Resultado Colima/Rosetta y gate — 31 oct 2026
+Make setup-local y qa-local-full guardados (8d57533). Colima reconstruida limpia, Docker operativo con VZ/Rosetta, 4 CPU/12 GiB/100 GiB. Reparados Jest setup interno, comando n8n interno tools y pythonpath de pytest. Último gate: unitarias backend 194, catálogo 51, n8n 8, pagos 20, reglas ERP 28 y guardrails 17 pasan; contratos smoke 5, integración editorial 4 y E2E smoke 2 pasan. Visual: 6 fallos/4 aprobadas, referencias distintas de UI actual (incluye Guardados y distribución de navegación; product desktop 8.23% vs 0.10%). No actualizadas referencias. Gate no aprobado; performance y recorrido full adicional no ejecutados porque falla fase CI visual. Log .local-quality/reorganizacion/rosetta-full-retry3.log. Siguiente paso: revisar/autorizar diseño actual, actualizar referencias solo con make qa-baselines e inspección según AGENTS, guardar commit y repetir gate completo. Sin push ni despliegues.
+
+
+**Seguimiento inventario 2026-10-31 19:46 Colombia:** Sin gate activo al comprobar procesos. Se conserva el resultado compartido: Docker recuperado, gate detenido por 6 diferencias visuales; no se actualizaron referencias ni se repitió la suite. Auditoría de cobertura: `test/quality/tests/integration/test_erp.py` sigue conteniendo el alta de Item pendiente y la compra integrada genérica; no incluye los 24 casos específicos CSV/variantes locales/snapshot atrasado. Aunque se resuelva visual, ese resultado no certificará por sí solo el inventario local. Siguiente trabajo independiente: añadir integración específica de importación local (permisos, repetición, rollback y ausentes) con ERP real y después concurrencia/reserva/snapshot en Medusa. Fuentes actuales bajo `apps/`; sin despliegue ni habilitación de stock real.
+
+## Referencias visuales autorizadas — 31 oct 2026
+Usuario autoriza actualizar visuales por cambios de interfaz. make qa-baselines ajustado para usar QA existente sin teardown ni reseed; QUALITY_REPORT_DIR separa artefactos. Guardadas referencias previas en .local-quality/visual-refresh-20261031/previous-baselines. Generación: 10/10; inspección de diez capturas desktop/mobile correcta; verificación independiente make qa-visual: 10/10 aprobadas. Guardrails: 17/17. Artefactos en generated y verification; no se borraron informes previos. Esto aprueba solo la suite visual, no el gate integral; rendimiento y full siguen pendientes.
+
+## Ajustes delegados a Claude — 31 oct 2026
+Gate full inicial: fase CI (visuales 10 y rendimiento 4) pasa; full 36 pasan/3 fallan. Claude corrigió dos E2E wishlist (fondo inert y URL canónica de retorno); verificación real 2/2 aprobada. Corregido commerce_bridge: usa ISBN de snapshot para usados/filosofica, en vez de custom_commerce_isbn siempre; caso real ERP ejemplares usados 1/1 pasa tras recargar solo worker QA. Claude implementa cobertura específica de importación local, pendiente revisión y ejecución. Sin push ni despliegue.
+
+## Integración local ampliada — 31 oct 2026
+Claude entregó 8 pruebas HTTP ERP + 2 nativas. Ejecución inicial detecta QueryDeadlockError 1020 en aplicación simultánea: apply_import ahora reintenta conflictos transaccionales hasta 3 veces con rollback. Tras recarga QA: HTTP 8/8 y nativas rollback/precio COP 2/2 aprobadas. Suite nativa añadida al gate erp-medusa/full. Claude sigue con pruebas de concurrencia Medusa y correcciones de local-snapshot. No se certifican aún los 24 casos ni hay publicación.
+
+Medusa local: script real de módulo/PG inicialmente 8/9; el despacho parcial revela validación nativa de reducción contra disponibilidad temporal negativa. Parche acotado a Medusa 2.15.3 para validación transitoria (sin mutar allow_backorder persistido) aplicado en Dockerfile; 9/9 en QA con parche. Se reconstruye imagen completa para verificar rutas HTTP y compras de extremo a extremo.
+
+Validación específica: ERP CSV 8/8; nativas ERP 3/3 (incluye viernes+feriado); Medusa módulo/PG 9/9; HTTP local 7/7; publicación/agotamiento/fuentes 2/2; interfaz mixta 4/4 y compra mixta ERP 1/1. Añadida guarda de canal en local-snapshot para impedir publicar ubicación sin enlace al canal. Aislados errores por pedido en sync_orders con rollback y estado partial explícito. Se prepara commit y gate final; sin publicar ni desplegar hasta aprobación.
+
+Gate final 59fcff3 detectó primer inventario ERP sin ledger: se corrigió propósito/cuenta de apertura con helper nativo (suite Frappe 3/3 sobre vacío). Preflight completo: visual 10/10; HTTP 60/61 (único fallo: confirmación de bolsa se agotaba durante transición React). Corregido temporizador en las tres tiendas para iniciarse tras commit visible; verificación UI en curso. Se conservaron informes en completion-20261031. Próximo paso: guardar ajustes, make qa-pr-check desde cero y publicar/desplegar si pasa.
+Confirmación de bolsa corregida: cuatro pruebas desktop/mobile aprobadas. Corrección de apertura ERP: nativas 3/3 sobre instalación sin ledger. Se guardan los ajustes y se repite make qa-pr-check sobre el commit limpio.
+
+## Publicación y empaquetado — 31 oct 2026
+Gate completo aprobado sobre 8afe47c: CI + full, 61 integradas, visuales/rendimiento/unitarias/nativas sin fallos. Push a codex/quality-gate verificado en GitHub. Rutas de nueve servicios aplicadas en Railway. Primer build backend 53af031c falla porque Git excluía telemetry/ aunque los Dockerfiles lo requieren y Colima usaba copias locales. Retirada la exclusión; se versionan las seis fuentes del agente en backend y tres frontends (dist/dependencias siguen ignorados). Se validará el contexto exportado desde Git y se repetirá el gate antes de publicar el ajuste. No hay despliegue nuevo saludable todavía.
+Backend exportado desde Git con fuentes de telemetry versionadas: build Docker correcto. Añadida lista de inputs obligatorios de despliegue en projects.json y control Git de presencia/versionado, con regresión para archivo presente pero ignorado. Se repite gate sobre este ajuste de empaquetado.
+
+
+**Seguimiento 2026-10-31 23:53 Colombia:** Consulta Railway CLI de solo lectura confirma entorno production del proyecto 6b86d28f-e338-4b4a-bb62-ee8489f183a8: backend d0fe21f7, ERPNext 19d449a7, storefront 511e43f8, filosofica 6616b877, segundazo-libros bdb7f1c4, onix-sync d74966f8 y Publisher-Enrichment 2bb24bd2 en SUCCESS (también servicios de datos/n8n). Evidencia `.local-quality/celesa-railway-status-20261031-2353.json`. No se lanzó ningún despliegue desde este seguimiento. Recibo local full finalizado 23:29 con unit/contracts/integration/e2e/visual/performance; no había gate activo. SUCCESS de Railway acredita despliegue, todavía falta comprobar configuración y funcionamiento del inventario local en producción sin stock ficticio ni compras reales; no declarar alcance completo.
+
+
+**Seguimiento 2026-11-01 09:14 Colombia:** Se corrigió la guía `docs/inventario-local.md`, cuyo encabezado aún indicaba Docker caído y pruebas reales sin ejecutar. Ahora distingue la validación QA documentada y los despliegues SUCCESS de la configuración productiva todavía pendiente de verificar; conserva la prohibición de cargar stock ficticio. No se ejecutaron cargas, compras ni cambios remotos. Siguiente: comprobar formulario/plantilla, bodegas y calendario reales y guardas instaladas en producción antes de habilitar inventario físico.
+
+
+## Comparación Playwright contra Claude Design — 1 nov 2026
+Usuario solicita validar www.literaria.com.co por píxeles frente al original, distinguiendo novedades autorizadas de fallos. MCP claude_design conectado y acceso real al proyecto 019e2912-e7b5-7656-8e52-62b855bf1765 verificado. Se recuperaron 21 archivos de texto originales por read_file (respuestas de herramientas, entidades XML decodificadas una vez), con etags y SHA256 en .local-quality/design-audit-20261101/reference-canonical/manifest.json. Capturas Playwright/Chrome, escala 1, escritorio 1280x900 y móvil 390x844: ocho vistas más buscador del pie, 18 parejas. Ninguna comparación bruta cumple 0,1% con delta RGB >16; incluye diferencias de datos, textos, Guardados y controles reales, no equivale a 18 regresiones. Inicio: 11,947%/10,039%; bolsa vacía: 1,962%/3,194%. Las cuatro comprobaciones de repetición del inicio dan 0 píxeles sobre delta16; original móvil tiene variación estricta subumbral. Métricas del título difieren pese al mismo tamaño CSS. Verificación con movimiento normal: introducción desktop opacidad 0 al inicio y 1 tras scroll220, mientras el original la muestra inicialmente. Claude revisó independientemente inicio/bolsa y coincide en ausencia de paridad. Todas las 32 vistas capturadas responden 200, sin errores JS ni desbordamiento horizontal en los tamaños inspeccionados. Búsqueda repetida con estado vacío equivalente; primeros intentos esperaban h1 inexistente y no cuentan como fallo del sitio. Informe interactivo y evidencia: .local-quality/design-audit-20261101/reports/comparison.html, pixel-results.json, audit-summary.json y captures/. No se cambió código, baselines ni despliegues; no se ejecutó gate porque es auditoría de solo lectura. Se preservan modificaciones anteriores de PROGRESS.md y docs/inventario-local.md. Siguiente paso: revisar/autorizar correcciones de métricas tipográficas, reveal inicial y silueta/énfasis, separar datos dinámicos antes de establecer una referencia de regresión original aprobada. No declarar pixel-perfect.
+
+
+## Issue de fidelidad visual — 1 nov 2026
+A petición del usuario, creada y verificada por respuesta del conector GitHub la issue #2: https://github.com/AsurasDev/libreria-onix/issues/2. Clasificación: B1 introducción oculta al cargar desktop, B2 métricas tipográficas distintas; F1 Guardados/contador y F2 menú móvil a preservar; A1 silueta SVG, A2 cursiva, A3 composición de cabecera y A4 contenido comercial/datos dinámicos. Etiquetas existentes bug y enhancement. Incluye reproducción, prioridades P2, tabla de 18 comparaciones, límites de interpretación y criterios de cierre. La flecha de bolsa no se registra como cambio de carácter: ambos códigos usan →; diferencia de render se trata en B2. Evidencia continúa local en .local-quality/design-audit-20261101/, no adjunta a GitHub y así se declara en la issue. Borrador exacto en github-issue-body.md de esa carpeta. No se modificó código ni se ejecutaron despliegues. Siguiente paso: implementar correcciones de bugs y confirmar ajustes de diseño manteniendo features; repetir validación conforme a AGENTS antes de publicar arreglos.
+
+
+## Auditoría funcional e issues — 1 nov 2026
+Usuario solicita buscar bugs de funcionamiento y publicarlos en GitHub. Auditoría de Literaria (tienda pública en desktop1280 y móvil390, más comprador ficticio y servicios reales Compose QA); no equivale a revisar exhaustivamente administración de todo el monorepo. Claude aportó ocho candidatos por lectura de código; se contrastaron con Playwright y reglas reales. Creadas 11 issues independientes, todas bug, sin duplicar la visual #2: #3 filtro de búsqueda obsoleto, #4 bloqueo de Tab/Escape en Guardados dentro del buscador (P1), #5 error global al superar stock local (QA), #6 variantes de Bogotá con plazo incorrecto (funciones TS/Python), #7 error de Google sin aviso, #8 filtros/orden/vista perdidos al volver al catálogo, #9 estado seleccionado no accesible, #10 perfil servido con JWT caducado desde caché (P1, QA; backend401 frente a layout privado con campos poblados; no se probó cruce entre clientes ni producción), #11 etiquetas sin asociación en perfil/direcciones (QA), #12 etiqueta de dirección no guardada (QA), #13 vaciado de celular de dirección no persistido (QA). URLs https://github.com/AsurasDev/libreria-onix/issues/3 a /13.
+Evidencia y registro exacto de URLs en .local-quality/functional-audit-20261101/issues-created.json y reports/audit-summary.json; capturas y JSON locales no adjuntos a GitHub, así se declara en issues. Verificaciones finales positivas: Guardados/interés autenticados añaden, listan y retiran correctamente; perfil guarda; menú móvil abre/cierra/navega; bolsa incrementa/reduce; prueba final retira sus líneas; direcciones ficticias de la auditoría eliminadas. Token antiguo de fixture estaba vencido; se generó en memoria una sesión corta solo QA con secreto QA declarado en Compose, sin modificar fixture.json ni tocar credenciales de producción. Las primeras incidencias del automatismo (selectores dinámicos, navegación sin esperar, aria-busy optimista, etiquetas transformadas en mayúsculas y formulario que cambia DOM) no se publican como bugs; se conservaron logs y se repitieron correctamente. No se publican como bugs los estados vacíos de colecciones sin títulos ni un supuesto duplicado de direcciones: el formulario limpia campos correctamente.
+No se cambiaron fuentes de aplicaciones, referencias, despliegues ni inventario de producción. Sin pagos, pedidos reales ni acceso OAuth completo; administración ERP/PIM/Directus/n8n y todos sus procesos no quedan certificados. No se afirma que la app esté libre de más bugs. Siguiente paso: corregir primero #4/#10, después P2, con regresiones en servicios aislados y gate según AGENTS antes de publicar arreglos. Las issues siguen ABIERTAS y los bugs no se marcan corregidos.
+
+
+**Seguimiento inventario 2026-11-01 10:18 Colombia:** La auditoría funcional compartida documentó incidencias abiertas que afectan al alcance local: #5 error global al superar stock local y #6 variantes del nombre Bogotá con plazo incorrecto. El despliegue SUCCESS y el gate anterior no cierran estos comportamientos. Mantener el inventario local sin certificar hasta corregirlos con regresiones y volver a validar/publicar; no repetir compras ni sembrar stock productivo. Se preservan fuentes y evidencias de la sesión de auditoría. Siguiente paso específico de este alcance: verificar correcciones #5/#6, además de bodegas/calendario/formulario productivos.
+
+
+**Seguimiento 2026-11-01 11:20 Colombia:** Sin QA activo al comprobar procesos. Corrección acotada de #6 en Literaria y política ERP: normalizar puntuación/espacios del distrito sin coincidencias parciales (Bogotana conserva 5 días). Regresiones ERP 3/3 aprobadas. Las pruebas nuevas no se aplican a Filosófica/Segundazo, cuyos adaptadores no aceptan supplyType local; se retiraron allí tras detectar esa diferencia. Repetir prueba de Literaria y gate antes de commit/publicación. #5 y configuración productiva siguen pendientes; sin cambios remotos.
+
+
+**Seguimiento 2026-11-01 14:25 Colombia:** Corrección Bogotá 1cb7d80 aprobó gate full (61 combinadas y etapas obligatorias) y push verificado; evidencia `.local-quality/celesa-bogota-gate-20261101.log` y `celesa-bogota-push-20261101.log`. Sin QA activo, se preparó manejo local de error en BagItemQty para #5: conservar cantidad confirmada y mostrar aviso accesible al rechazar incremento, en vez de lanzar a error global. Este nuevo ajuste aún NO está validado ni publicado. Siguiente: regresión Playwright real de incremento superior al stock con bolsa preservada; luego commit/gate y despliegue de correcciones. Configuración productiva continúa pendiente.
+
+
+**Seguimiento 2026-11-01 15:20 Colombia:** Añadida regresión real desktop/móvil a la bolsa mixta: alcanzar el stock local, rechazar una unidad adicional, conservar las tres líneas y comprobar cantidad persistida en API; después reducir nuevamente. Sin mocks ni compras productivas. Se guarda corrección #5 y se inicia gate completo único, log `.local-quality/celesa-bag-gate-20261101.log`; no lanzar otro QA mientras esté activo. No marcar #5 corregida en producción antes de resultado y despliegue.
+
+
+**Seguimiento 2026-11-01 17:25 Colombia:** Corrección de bolsa #5 en 014bbac: primer gate tuvo 60/61 (falló apertura de menú móvil, no regresión local). Repetición íntegra sin cambios pasó todas las etapas y 61/61 combinadas; log `.local-quality/celesa-bag-gate-retry-20261101.log`. Push verificado por hook/servidor en `.local-quality/celesa-bag-push-20261101.log`. Incluye confirmación de cantidad persistida al rechazar sobrestock en desktop y móvil. #5/#6 están corregidas en rama, todavía no se afirma que estén desplegadas. Siguiente exacto: desplegar fuentes Git 014bbac con Railway para Literaria y ERPNext, verificar versión/salud, y revisar guardas SQL, ubicación/bodega y calendario reales sin importar stock de prueba. No repetir importaciones editoriales ni mediciones históricas.
+
+
+**Seguimiento 2026-11-01 18:22 Colombia:** Se verificó contexto production/proyecto y servicios SUCCESS antes de mutar. Se exportó Git 014bbac a `.local-quality/celesa-release-014bbac` (sin modificaciones locales) y se inició despliegue Literaria 25fbba5f-c20a-4ea8-8e6f-67eb32024125; carga ERPNext iniciada sesión 29368, log `.local-quality/celesa-erp-deploy-20261101.log`. No se alteraron stock ni configuración. Siguiente: recoger esa sesión y consultar ambos despliegues hasta resultado, verificar salud y formulario/configuración productiva; no afirmar aplicadas las correcciones hasta SUCCESS y comprobación.
+
+
+**Seguimiento 2026-11-01 19:27 Colombia:** Railway confirma ambos despliegues de Git 014bbac en SUCCESS/RUNNING: Literaria 25fbba5f-c20a-4ea8-8e6f-67eb32024125 y ERPNext 45aff69b-6cec-4502-bed5-63ec21203787. Evidencia `.local-quality/celesa-postdeploy-20261101.json`; consulta HTTP de salud en `celesa-health-20261101.json`. Las correcciones #5/#6 ya están en imágenes productivas. Aún falta inspección autenticada del formulario, correspondencia bodega/ubicación, calendario y guardas; no se cargaron cantidades de prueba ni se realizaron compras.
+
+
+**Verificación productiva 2026-11-01 21:27 Colombia:** Inspección Frappe de solo lectura por Railway SSH desde bench/sites correcta. DocType Local Inventory Import existe. Única empresa configurada: `Pruebas Integracion Libreria`, `default_holiday_list=null`; bodegas existentes conservan sufijo PIL, incluida Pruebas Contrato. Evidencia `.local-quality/celesa-erp-config-audit-sites-20261101.log`. No se inventó empresa/bodega/calendario ni se cambió stock. Bloqueo operativo verificable: falta identificar la empresa/bodega física y configurar su calendario real antes de habilitar inventario local. Siguiente: revisar correspondencia Medusa y guardas sin mutaciones; solicitar datos operativos si no constan en configuración autorizada.

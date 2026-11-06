@@ -1,15 +1,15 @@
-# Entrada única del sistema. Cada objetivo actúa sobre los submódulos.
+# Entrada única del monorepo. Cada proyecto conserva su propio directorio.
 SHELL := /bin/bash
-ONIX  := onix-directus
+ONIX  := apps/catalogo-libros
 RW    := railway
 
 .DEFAULT_GOAL := help
 
 help: ## Muestra esta ayuda
-	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@rg --no-filename '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
-clone: ## Trae o actualiza los cuatro submódulos
-	git submodule update --init --recursive --remote
+clone: ## Comprueba que los proyectos están incluidos en el checkout
+	python3 test/quality/check_projects.py
 
 test: ## Pruebas del modelo ONIX
 	cd $(ONIX) && npm ci --silent && npm test
@@ -28,7 +28,176 @@ sync: ## Dispara una sincronización Directus → Akeneo a mano
 
 status: ## Estado de los tres proyectos de Railway
 	@for p in directus-onix-books akeneo-pim-community libreria-medusa; do \
-	  echo "── $$p"; $(RW) status --project "$$p" 2>/dev/null | grep -E '^\s+-|Status' || true; \
+		echo "── $$p"; $(RW) status --project "$$p" 2>/dev/null | grep -E '^\s+-|Status' || true; \
 	done
 
-.PHONY: help clone test verify sync status
+test-local: ## Prueba local Directus → n8n → Akeneo → frontera Medusa
+	./test/integracion/run-local.sh
+
+clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba local
+	./test/integracion/cleanup-local.sh
+
+test-production: ## E2E Playwright de cinco libros contra Railway production
+	./test/integracion/production/run-production.sh
+
+clean-production: ## Elimina los libros del manifiesto de la prueba de producción
+	./test/integracion/production/cleanup-production.sh
+
+.PHONY: help clone test verify sync status test-local clean-local test-production clean-production
+
+# Requieren variables del entorno local de pruebas, nunca las de producción.
+test-contracts: ## Contratos reales de las APIs de la librería
+	node test/integracion/pool/run.mjs contracts
+
+test-integration-paths: ## Recorrido de catálogo entre Directus, Akeneo y Medusa
+	node test/integracion/pool/run.mjs paths
+
+test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa
+	node test/integracion/pool/run.mjs erp
+
+.PHONY: test-contracts test-integration-paths test-erp-path
+
+test-pricing: ## PVP más importación y cruce TRM × USD por EUR
+	python3 -m unittest discover -s apps/inventario/scripts -p 'test_*py'
+
+.PHONY: test-pricing
+
+test-pool-local: ## Contratos y recorridos reales contra los contenedores locales existentes
+	python3 test/integracion/pool/run-local-pool.py all
+
+test-fx-live: ## Contrato de consulta real a SFC y BCE (solo lectura)
+	python3 apps/inventario/scripts/verify_fx_live.py
+
+.PHONY: test-pool-local test-fx-live
+
+test-erp-production: ## Contratos reales con cinco libros ficticios y retirada final de publicación
+	node --env-file=test/integracion/production/.env test/integracion/production/scripts/run-erp-contracts.mjs
+
+.PHONY: test-erp-production
+
+# Suite Docker reproducible. No usa los entornos heredados ni producción.
+QA_PATH ?= core
+QA_SUITE ?= all
+PR_ARGS ?= --draft --fill
+
+qa-up: ## Levanta y prepara el recorrido QA_PATH (core por defecto)
+	python3 test/quality/run.py up --path $(QA_PATH)
+
+qa-test: ## Ejecuta QA_SUITE en el entorno preparado, sin reconstruir
+	python3 test/quality/run.py test --suite $(QA_SUITE) --path $(QA_PATH)
+
+qa: ## Prepara Docker y ejecuta todas las suites del recorrido elegido
+	python3 test/quality/run.py all --path $(QA_PATH)
+
+qa-all: qa ## Alias de qa; QA_PATH=full incluye todas las aplicaciones
+
+qa-full: ## Recorre todas las aplicaciones y ejecuta todas las suites
+	python3 test/quality/run.py all --path full
+
+qa-ci: ## Conjunto rápido obligatorio: contratos, integración, E2E, visual y rendimiento
+	python3 test/quality/run.py ci
+
+qa-contracts: ## Contratos Python contra los servicios locales preparados
+	python3 test/quality/run.py test --suite contracts --path $(QA_PATH)
+
+qa-integration: ## Integración real del recorrido elegido con QA_PATH
+	python3 test/quality/run.py test --suite integration --path $(QA_PATH)
+
+qa-e2e: ## E2E de la tienda con Playwright Python y Chromium
+	python3 test/quality/run.py test --suite e2e
+
+qa-visual: ## Compara la tienda con las capturas aprobadas
+	python3 test/quality/run.py test --suite visual
+
+qa-performance: ## Valida presupuestos HTTP, carga y uso del navegador
+	python3 test/quality/run.py test --suite performance
+
+qa-baselines: ## Genera referencias visuales para revisión explícita, nunca en CI
+	python3 test/quality/run.py baseline
+
+qa-down: ## Elimina solo los contenedores y volúmenes literaria-quality
+	python3 test/quality/run.py down
+
+qa-hooks: ## Instala el gate pre-push en el repositorio y sus submódulos
+	python3 test/quality/pr_gate.py install
+
+qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
+	python3 test/quality/pr_gate.py check
+
+pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
+	python3 test/quality/pr_gate.py create-pr -- $(PR_ARGS)
+
+.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
+
+# Entorno de pruebas reproducible en macOS Apple Silicon.
+COLIMA_CPU ?= 4
+COLIMA_MEMORY ?= 12
+COLIMA_DISK ?= 100
+
+setup-local: ## Configura Colima y Rosetta, y comprueba Docker
+	@command -v colima >/dev/null || { echo "Instala Colima antes de continuar."; exit 1; }
+	@command -v docker >/dev/null || { echo "Instala Docker CLI antes de continuar."; exit 1; }
+	@uname -s | rg -qx Darwin && uname -m | rg -qx arm64 || { echo "Este setup requiere macOS Apple Silicon."; exit 1; }
+	@if colima status >/dev/null 2>&1; then colima stop; fi
+	colima start --runtime docker --vm-type vz --vz-rosetta --cpu $(COLIMA_CPU) --memory $(COLIMA_MEMORY) --disk $(COLIMA_DISK)
+	docker --context colima info >/dev/null
+	colima ssh -- test -f /proc/sys/fs/binfmt_misc/rosetta
+	colima ssh -- cat /proc/sys/fs/binfmt_misc/rosetta
+
+qa-local-full: setup-local ## Configura Colima y ejecuta el gate completo
+	DOCKER_CONTEXT=colima python3 test/quality/pr_gate.py check --path full --force
+
+.PHONY: setup-local qa-local-full
+
+# Contrato agent-workflow: recorre VERIFY_DIRS en orden y se detiene en el
+# primer fallo. Cada carpeta tiene su adaptador Makefile. verify-pr clasifica
+# el cambio con .agent-workflow/risk.py: low -> verify-low, normal ->
+# verify-normal, critical o desconocido -> verify-full. Solo el código 0 aprueba.
+VERIFY_DIRS := apps/libreria/backend apps/libreria/frontends/literaria apps/libreria/frontends/filosofica apps/libreria/frontends/segundazo apps/libreria/mercadopago apps/catalogo-libros apps/integraciones/n8n apps/inventario/bookstore_imports apps/enriquecimiento-editorial test/quality
+
+BASE ?= origin/main
+PYTHON ?= python3
+REPO_ROOT := $(CURDIR)
+RISK ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/risk.py
+SMOKE ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/smoke.py
+VERIFY_LEVEL ?=
+BASE_URL ?=
+EXPECTED_COMMIT ?=
+
+check-dirs:
+	@if [ -z "$(strip $(VERIFY_DIRS))" ]; then \
+		echo "VERIFY_ENV: VERIFY_DIRS is empty; list component folders in the root Makefile"; \
+		exit 1; \
+	fi
+
+verify-quick: check-dirs ## Comprobaciones rápidas de cada componente antes de terminar una tarea
+verify-normal: check-dirs ## Lint, tipos y pruebas de cada componente (riesgo normal)
+verify-full: check-dirs ## Suite completa de cada componente, incluido el gate Docker
+deps: check-dirs ## Instala las dependencias de cada componente
+
+verify-quick verify-normal verify-full deps:
+	@for dir in $(VERIFY_DIRS); do \
+		echo "==> $@ in $$dir"; \
+		$(MAKE) --no-print-directory -C "$$dir" $@ REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)" || { echo "VERIFY_FAIL: $@ ($$dir)"; exit 1; }; \
+	done
+
+verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
+	@level="$(VERIFY_LEVEL)"; \
+	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
+	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
+	echo "verify-pr: risk level $$level"; \
+	case "$$level" in \
+		low) $(MAKE) --no-print-directory verify-low ;; \
+		normal) $(MAKE) --no-print-directory verify-normal ;; \
+		*) $(MAKE) --no-print-directory verify-full ;; \
+	esac
+
+verify-low: ## Comprobaciones de archivos para cambios de riesgo bajo
+	@[ -f "$(REPO_ROOT)/.agent-workflow/risk.py" ] || { echo "VERIFY_ENV: .agent-workflow/risk.py not found"; exit 1; }
+	@$(RISK) lint-files --root "$(REPO_ROOT)" --base "$(BASE)" || { echo "VERIFY_FAIL: $@"; exit 1; }
+
+verify-smoke: ## Comprobación de solo lectura de un entorno desplegado (BASE_URL=...)
+	@[ -f "$(REPO_ROOT)/.agent-workflow/smoke.py" ] || { echo "VERIFY_ENV: .agent-workflow/smoke.py not found"; exit 1; }
+	@$(SMOKE) --base-url "$(BASE_URL)" --expected-commit "$(EXPECTED_COMMIT)"
+
+.PHONY: verify-quick verify-pr verify-full verify-smoke verify-low verify-normal deps check-dirs
