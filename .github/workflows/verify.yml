@@ -82,6 +82,14 @@ jobs:
           case "$level" in low|normal|critical) ;; *) level=critical ;; esac
           echo "level=$level" >> "$GITHUB_OUTPUT"
 
+      # Las dependencias de los 10 componentes y las imágenes del gate Docker no caben en el
+      # disco por defecto del runner; se libera igual que en quality.yml.
+      - name: Prepare hosted runner disk
+        if: steps.risk.outputs.level != 'low' && runner.environment == 'github-hosted'
+        env:
+          QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
+        run: bash test/quality/scripts/prepare-ci.sh prepare
+
       - name: Validate agent-risk.yml
         run: |
           classifier="$RUNNER_TEMP/agent-workflow-base/risk.py"
@@ -146,6 +154,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Prepare hosted runner disk
+        if: runner.environment == 'github-hosted'
+        env:
+          QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
+        run: bash test/quality/scripts/prepare-ci.sh prepare
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
