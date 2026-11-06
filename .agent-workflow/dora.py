@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Record DORA metrics as fields of the GitHub user Project, for its Insights charts.
+
+Python standard library only. Runs in .github/workflows/dora.yml, always from the
+default branch, never with code from a pull request.
+
+A deployment is a pull request merged into the default branch (Railway deploys it).
+An incident is an issue with the `incident` label. Fields written on each item:
+
+  DORA              Despliegue | Incidente
+  Semana            ISO week of the merge or of the incident report, e.g. 2026-W45
+  Lead time (h)     first commit of the PR -> merge
+  Recuperación (h)  incident opened -> closed (cleared while it is open)
+
+Change failure rate is incidents / deployments per Semana; Insights cannot divide,
+so a stacked chart shows both counts.
+
+Environment:
+  PROJECT_TOKEN    token with access to the user Project and read access to the repo
+  PROJECT_OWNER    user that owns the Project
+  PROJECT_NUMBER   Project number
+  GITHUB_REPOSITORY, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH (set by Actions)
+
+workflow_dispatch backfills every merged pull request and incident. Use --dry-run
+to print the records without calling any API.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import sys
+
+from project_status import graphql
+
+INCIDENT_LABEL = "incident"
+DORA_FIELD, WEEK_FIELD = "DORA", "Semana"
+LEAD_FIELD, RECOVERY_FIELD = "Lead time (h)", "Recuperación (h)"
+DEPLOY, INCIDENT = "Despliegue", "Incidente"
+
+
+def parse_time(value):
+    return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def week_label(value):
+    year, week, _ = parse_time(value).isocalendar()
+    return "%d-W%02d" % (year, week)
+
+
+def hours_between(start, end):
+    return round((parse_time(end) - parse_time(start)).total_seconds() / 3600, 1)
+
+
+def deploy_record(pr):
+    """pr: number, mergedAt, createdAt and the authoredDate of its first commit (or None)."""
+    start = pr.get("firstCommitAt") or pr["createdAt"]
+    return {"kind": "pr", "number": pr["number"], "dora": DEPLOY, "week": week_label(pr["mergedAt"]),
+            "lead": hours_between(start, pr["mergedAt"])}
+
+
+def incident_record(issue):
+    closed = issue.get("closedAt") if issue.get("state", "").upper() == "CLOSED" else None
+    return {"kind": "issue", "number": issue["number"], "dora": INCIDENT, "week": week_label(issue["createdAt"]),
+            "recovery": hours_between(issue["createdAt"], closed) if closed else None}
+
+
+def decide(event_name, payload, default_branch="main"):
+    """Map an event to what must be recorded. Pure function; no network.
+
+    Returns ("none", None), ("backfill", None), ("pr", number) or ("issue", number)."""
+    action = payload.get("action")
+    if event_name == "workflow_dispatch":
+        return "backfill", None
+    if event_name in ("pull_request", "pull_request_target"):
+        pr = payload["pull_request"]
+        if action == "closed" and pr.get("merged") and pr["base"]["ref"] == default_branch:
+            return "pr", pr["number"]
+        return "none", None
+    if event_name == "issues":
+        issue = payload["issue"]
+        labels = {l["name"] for l in issue.get("labels", [])}
+        label = (payload.get("label") or {}).get("name")
+        if action == "labeled" and label == INCIDENT_LABEL:
+            return "issue", issue["number"]
+        if action in ("opened", "closed", "reopened") and INCIDENT_LABEL in labels:
+            return "issue", issue["number"]
+    return "none", None
+
+
+# ---- API --------------------------------------------------------------------
+
+PR_FIELDS = "id number createdAt mergedAt commits(first: 1) { nodes { commit { authoredDate } } }"
+ISSUE_FIELDS = "id number createdAt closedAt state"
+
+
+def _pr_dict(node):
+    commits = node["commits"]["nodes"]
+    return dict(node, firstCommitAt=commits[0]["commit"]["authoredDate"] if commits else None)
+
+
+def fetch_one(token, repo, kind, number):
+    owner, name = repo.split("/")
+    field, fields = ("pullRequest", PR_FIELDS) if kind == "pr" else ("issue", ISSUE_FIELDS)
+    data = graphql(token, """
+      query($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) { %s(number: $number) { %s } }
+      }""" % (field, fields), {"owner": owner, "name": name, "number": number})
+    repository = data["repository"]
+    if not repository or not repository.get(field):
+        raise RuntimeError("%s #%s is not readable: PROJECT_TOKEN needs read access to %s" % (kind, number, repo))
+    node = repository[field]
+    return node["id"], (deploy_record(_pr_dict(node)) if kind == "pr" else incident_record(node))
+
+
+def fetch_all(token, repo, default_branch):
+    owner, name = repo.split("/")
+    found = []
+    for connection, fields, extra in (
+            ("pullRequests", PR_FIELDS, 'states: MERGED, baseRefName: "%s"' % default_branch),
+            ("issues", ISSUE_FIELDS, 'labels: ["%s"]' % INCIDENT_LABEL)):
+        cursor = None
+        while True:
+            data = graphql(token, """
+              query($owner: String!, $name: String!, $cursor: String) {
+                repository(owner: $owner, name: $name) {
+                  %s(first: 50, after: $cursor, %s) { pageInfo { hasNextPage endCursor } nodes { %s } }
+                }
+              }""" % (connection, extra, fields), {"owner": owner, "name": name, "cursor": cursor})
+            page = data["repository"][connection]
+            for node in page["nodes"]:
+                found.append((node["id"], deploy_record(_pr_dict(node)) if connection == "pullRequests"
+                              else incident_record(node)))
+            if not page["pageInfo"]["hasNextPage"]:
+                break
+            cursor = page["pageInfo"]["endCursor"]
+    return found
+
+
+class Project(object):
+    """The Project fields this script writes, created on first use."""
+
+    QUERY = """
+      query($owner: String!, $number: Int!) {
+        user(login: $owner) { projectV2(number: $number) { id fields(first: 50) { nodes {
+          ... on ProjectV2Field { id name dataType }
+          ... on ProjectV2SingleSelectField { id name dataType options { id name color description } }
+        } } } }
+      }"""
+
+    def __init__(self, token, owner, number):
+        self.token, self.owner, self.number = token, owner, number
+        self._load()
+        changed = False
+        for name, data_type, options in ((DORA_FIELD, "SINGLE_SELECT", [DEPLOY, INCIDENT]),
+                                         (WEEK_FIELD, "SINGLE_SELECT", []),
+                                         (LEAD_FIELD, "NUMBER", None),
+                                         (RECOVERY_FIELD, "NUMBER", None)):
+            if name not in self.fields:
+                self._create_field(name, data_type, options)
+                changed = True
+        if changed:
+            self._load()
+
+    def _load(self):
+        project = graphql(self.token, self.QUERY, {"owner": self.owner, "number": self.number})["user"]["projectV2"]
+        if not project:
+            raise RuntimeError("Project %s/%s was not found" % (self.owner, self.number))
+        self.id = project["id"]
+        self.fields = {f["name"]: f for f in project["fields"]["nodes"] if f}
+
+    def _create_field(self, name, data_type, options):
+        field = {"projectId": self.id, "dataType": data_type, "name": name}
+        if data_type == "SINGLE_SELECT":
+            # GitHub needs at least one option; Semana gets each week as it appears.
+            field["singleSelectOptions"] = [{"name": o, "color": "GRAY", "description": ""}
+                                            for o in (options or ["(sin semana)"])]
+        graphql(self.token, """
+          mutation($input: CreateProjectV2FieldInput!) {
+            createProjectV2Field(input: $input) { projectV2Field { ... on ProjectV2FieldCommon { id } } }
+          }""", {"input": field})
+
+    def option_id(self, field_name, option):
+        field = self.fields[field_name]
+        for existing in field["options"]:
+            if existing["name"] == option:
+                return existing["id"]
+        # Keep every existing option id so items already set do not lose their value.
+        options = [{"id": o["id"], "name": o["name"], "color": o["color"], "description": o["description"] or ""}
+                   for o in field["options"]] + [{"name": option, "color": "BLUE", "description": ""}]
+        options.sort(key=lambda o: o["name"])
+        updated = graphql(self.token, """
+          mutation($input: UpdateProjectV2FieldInput!) {
+            updateProjectV2Field(input: $input) { projectV2Field {
+              ... on ProjectV2SingleSelectField { options { id name color description } }
+            } }
+          }""", {"input": {"fieldId": field["id"], "singleSelectOptions": options}})
+        field["options"] = updated["updateProjectV2Field"]["projectV2Field"]["options"]
+        return next(o["id"] for o in field["options"] if o["name"] == option)
+
+    def record(self, content_id, record):
+        item = graphql(self.token, """
+          mutation($project: ID!, $content: ID!) {
+            addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } }
+          }""", {"project": self.id, "content": content_id})["addProjectV2ItemById"]["item"]["id"]
+        values = [(DORA_FIELD, {"singleSelectOptionId": self.option_id(DORA_FIELD, record["dora"])}),
+                  (WEEK_FIELD, {"singleSelectOptionId": self.option_id(WEEK_FIELD, record["week"])})]
+        number_field = LEAD_FIELD if record["dora"] == DEPLOY else RECOVERY_FIELD
+        number = record.get("lead") if record["dora"] == DEPLOY else record.get("recovery")
+        if number is not None:
+            values.append((number_field, {"number": number}))
+        for name, value in values:
+            graphql(self.token, """
+              mutation($project: ID!, $item: ID!, $field: ID!, $value: ProjectV2FieldValue!) {
+                updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
+                  value: $value}) { projectV2Item { id } }
+              }""", {"project": self.id, "item": item, "field": self.fields[name]["id"], "value": value})
+        if number is None:
+            # A reopened incident is not recovered yet.
+            graphql(self.token, """
+              mutation($project: ID!, $item: ID!, $field: ID!) {
+                clearProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field}) {
+                  projectV2Item { id } }
+              }""", {"project": self.id, "item": item, "field": self.fields[number_field]["id"]})
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="record DORA metrics in the Project")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--event-name", default=os.environ.get("GITHUB_EVENT_NAME", ""))
+    parser.add_argument("--event-path", default=os.environ.get("GITHUB_EVENT_PATH", ""))
+    args = parser.parse_args(argv)
+
+    with open(args.event_path, "r", encoding="utf-8") as fh:
+        payload = json.load(fh)
+    default_branch = (payload.get("repository") or {}).get("default_branch") or "main"
+    action, number = decide(args.event_name, payload, default_branch)
+    if args.dry_run or action == "none":
+        print(json.dumps({"action": action, "number": number}))
+        return 0
+
+    token = os.environ.get("PROJECT_TOKEN", "")
+    owner = os.environ.get("PROJECT_OWNER", "")
+    project_number = os.environ.get("PROJECT_NUMBER", "")
+    if not token or not owner or not project_number:
+        print("::error::PROJECT_TOKEN, PROJECT_OWNER and PROJECT_NUMBER are required")
+        return 1
+    repo = os.environ["GITHUB_REPOSITORY"]
+    found = fetch_all(token, repo, default_branch) if action == "backfill" else [fetch_one(token, repo, action, number)]
+    project = Project(token, owner, int(project_number))
+    for content_id, record in found:
+        project.record(content_id, record)
+        print("DORA %s %s #%s %s %s" % (record["dora"], record["kind"], record["number"], record["week"],
+                                         record.get("lead", record.get("recovery"))))
+    print("%d items recorded" % len(found))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
