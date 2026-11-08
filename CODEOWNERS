@@ -23,5 +23,10 @@ CLAUDE.md               @AsurasDev
 /apps/libreria/backend/src/modules/*/migrations/ @AsurasDev
 /apps/libreria/frontends/*/src/app/*/auth/ @AsurasDev
 /apps/libreria/frontends/*/src/modules/checkout/ @AsurasDev
+/apps/libreria/frontends/*/src/app/*/(checkout)/ @AsurasDev
+/apps/libreria/frontends/*/src/app/api/mercadopago/ @AsurasDev
+/apps/libreria/backend/src/api/store/mercadopago/ @AsurasDev
+/apps/libreria/backend/src/api/store/bookstore-auth/ @AsurasDev
+/apps/libreria/backend/src/api/store/customers/ @AsurasDev
 /**/AGENTS.md           @AsurasDev
 /**/CLAUDE.md           @AsurasDev

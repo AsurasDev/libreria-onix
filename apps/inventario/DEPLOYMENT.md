@@ -25,8 +25,8 @@ Se redondea al peso superior. Las referencias incluyen fecha y fuente; errores
 no escriben tasas parciales. Reintenta cada 15 minutos. Los pedidos conservan su
 precio de compra. Solo se sincronizan artículos con la integración activada.
 
-Pruebas de producción: `../test/integracion/production/scripts/run-erp-contracts.mjs`.
-Los contratos crean un grupo nuevo de cinco libros ficticios y retiran su
+Pruebas de producción (`run-erp-contracts.mjs`, retirado el 2026-11-07 con `test/integracion/production`; recuperable con `git show 23fb343:test/integracion/production/scripts/run-erp-contracts.mjs`; sustituto previsto: staging).
+Los contratos creaban un grupo nuevo de cinco libros ficticios y retiran su
 publicación al terminar, conservando documentos y existencias para auditoría.
 No crean pagos, facturas ni mensajes a proveedores.
 
@@ -97,8 +97,8 @@ Una respuesta HTTP perdida se reconcilia leyendo de nuevo antes de reintentar.
 Las marcas locales se confirman después de la escritura remota. Reimportar Celesa
 vuelve a comprobar el ISBN, sin sobrescribir editoriales ya presentes en Directus.
 
-Esquema y permisos de la cuenta de integración:
-`test/integracion/production/scripts/setup-pending-books.mjs` en libreria-onix.
+Esquema y permisos de la cuenta de integración: `setup-pending-books.mjs`,
+retirado el 2026-11-07 con `test/integracion/production`; recuperable con `git show 23fb343:test/integracion/production/scripts/setup-pending-books.mjs`.
 Permisos mínimos añadidos: read/create en pending_books; no publicación pública.
 La cola conserva sus filas cuando se crea posteriormente la ficha completa;
 resolver o archivar esos pendientes es un paso editorial separado.

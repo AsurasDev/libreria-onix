@@ -103,7 +103,9 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
 2. `.github/workflows/quality.yml` ejecuta el único `quality-gate`, usando el token automático de GitHub Actions con `contents: read`. No se configura `SUBMODULES_READ_TOKEN` ni se heredan secretos desde repositorios de componentes. Las suites locales no necesitan credenciales productivas.
-3. En las reglas de la rama de destino exigir el check **`quality-gate`** y una rama actualizada. La configuración de una workflow no activa por sí sola esta protección remota.
+3. En las reglas de la rama de destino exigir los checks **`quality-gate`**, **`verify-pr`** y **`verify-full`**, la revisión de CODEOWNERS y una rama actualizada. La configuración de una workflow no activa por sí sola esta protección remota.
+   - El gate Docker corre una sola vez por commit, en `quality-gate`. `verify-pr` (`verify.yml`) y `verify-full` (`verify-full.yml`) ejecutan `make verify-*` con `QUALITY_GATE_WAIT=1`: el adaptador de `test/quality` espera a que `quality-gate` termine en el mismo SHA (`.agent-workflow/wait_check.py`, permiso `checks: read`) en vez de reconstruir las imágenes.
+   - `verify-full` vive en su propio workflow: las etiquetas (`ready-to-merge`) lo disparan sin cancelar `verify-pr`.
 4. El workflow se ejecuta en cada PR, sin filtros de rutas que puedan dejar el check obligatorio pendiente. Usa caché de imágenes/dependencias, ejecuta el core rápido y añade recorridos afectados. Sube informes siempre y limpia únicamente su proyecto Compose.
 
 Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.

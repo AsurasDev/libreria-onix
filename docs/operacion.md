@@ -167,11 +167,10 @@ workspace BooksStores. `prepare.py` sincroniza los módulos usados en local ante
 de publicar la imagen; las credenciales son variables de Railway, nunca archivos
 copiados dentro de la imagen.
 
-`make test-erp-production` crea un grupo con identificador `ERP-PROD-*`, cinco
-libros ficticios e ISBN sintéticos. Verifica APIs reales y precios diarios y
-retira las fichas de publicación al terminar. No toca el lote canónico anterior
-ni ejecuta su limpieza. Los resultados y el manifiesto quedan en
-`.production-integration/ERP-PROD-*/`.
+`make test-erp-production` (contratos ERP contra producción con cinco libros
+ficticios) se retiró el 2026-11-07 junto con `test/integracion/production`; los
+contratos ERP se ejecutan en el gate Docker (`QA_PATH=erp-medusa` o `full`) y,
+cuando exista, en staging. El código sigue en el historial de Git.
 
 La recuperación de Akeneo usa un snapshot firmado de Debian fechado el
 2026-08-31 porque los paquetes Bullseye desaparecieron del espejo activo.

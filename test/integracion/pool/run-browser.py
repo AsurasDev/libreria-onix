@@ -8,5 +8,5 @@ raise SystemExit(subprocess.call([
  'docker','run','--rm','--network','libreria-onix-e2e-network',
  '-v',str(root)+':/workspace','-w','/workspace','-e','STOREFRONT_URL=http://storefront:8000',
  'libreria-onix-e2e-playwright:local','node',
- 'test/integracion/production/node_modules/@playwright/test/cli.js','test',
+ 'test/integracion/browser/node_modules/@playwright/test/cli.js','test',
  '--config=test/integracion/pool/browser/playwright.config.mjs']))

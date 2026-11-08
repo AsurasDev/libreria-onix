@@ -10,7 +10,10 @@ def replace(name,image,info):
     # Only these disposable application containers are eligible, never databases.
     assert name in ['libreria-onix-e2e-medusa','libreria-onix-e2e-storefront']
     alias='medusa' if name.endswith('medusa') else 'storefront'
-    with tempfile.NamedTemporaryFile(mode='w',prefix='local-app-env-',delete=False) as file:
+    # Inside the ignored repo state folder, never the system temp dir (AGENTS.md);
+    # mkstemp creates the file with mode 0600 before any secret is written.
+    state=root/'.local-integration';state.mkdir(mode=0o700,exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w',prefix='local-app-env-',dir=state,delete=False) as file:
         file.write('\n'.join(info['Config']['Env'])+'\n');envpath=file.name
     try:
         os.chmod(envpath,0o600)

@@ -27,8 +27,20 @@ paths:
     - "apps/libreria/backend/src/modules/*/migrations/**"
     - "apps/libreria/frontends/*/src/app/*/auth/**"
     - "apps/libreria/frontends/*/src/modules/checkout/**"
+    - "apps/libreria/frontends/*/src/app/*/(checkout)/**"
+    - "apps/libreria/frontends/*/src/app/api/mercadopago/**"
+    - "apps/libreria/backend/src/api/store/mercadopago/**"
+    - "apps/libreria/backend/src/api/store/bookstore-auth/**"
+    - "apps/libreria/backend/src/api/store/customers/**"
     - "**/AGENTS.md"
     - "**/CLAUDE.md"
-  normal: []
+  # The highest matching level wins, so the critical paths above stay critical
+  # inside these folders (auth, checkout, payments, customers).
+  normal:
+    - "apps/libreria/frontends/*/src/**"
+    - "apps/libreria/backend/src/api/store/**"
+    - "apps/catalogo-libros/src/**"
+    - "apps/enriquecimiento-editorial/**"
+    - "apps/integraciones/n8n/workflows/**"
   low:
     - "docs/**"
