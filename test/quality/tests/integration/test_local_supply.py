@@ -202,7 +202,10 @@ def test_concurrent_first_snapshots_create_one_inventory_level_and_variant(local
     b = local_env['canonical'](23)
     responses = concurrently(*[lambda: snapshot(admin_clone(medusa), local_env, b, 2) for _ in range(3)])
     statuses = [r.status_code if hasattr(r, 'status_code') else repr(r) for r in responses]
-    assert statuses == [200, 200, 200], f'altas simultáneas: {statuses}'
+    if statuses != [200, 200, 200]:
+        failures = [f'HTTP {r.status_code} {r.text[:300]}' if hasattr(r, 'status_code') else repr(r)
+                    for r in responses if getattr(r, 'status_code', None) != 200]
+        pytest.fail(f'altas simultáneas: {statuses}; rechazos: {failures}')
     accept(medusa, local_env, b, 2)  # explicit retry of the same absolute snapshot
     state = local_state(medusa, local_env, b)
     assert state['stocked'] == 2 and state['rows'] == 0
