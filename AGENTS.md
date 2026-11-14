@@ -26,7 +26,7 @@ Monorepo de tres librerías en línea de Colombia (Literaria, Filosófica y Segu
 
 ## Arquitectura
 
-Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos, integraciones, despliegue y rutas críticas. Las decisiones de arquitectura viven en [docs/adr/](docs/adr/README.md); el mapa de servicios Railway está en `docs/railway-componentes.json`. Despliegue, smoke posterior (`/health`, `/version`) e incidentes: [docs/runbooks/production.md](docs/runbooks/production.md).
+Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos, integraciones, despliegue y rutas críticas. Las decisiones de arquitectura viven en [docs/adr/](docs/adr/README.md); el mapa de servicios Railway está en `docs/railway-componentes.json`. Despliegue, smoke posterior (`/health`, `/version`) e incidentes: [docs/runbooks/production.md](docs/runbooks/production.md). Métricas DORA en el GitHub Project (despliegue = merge a `main`, incidente = issue `incident`): [docs/metricas-dora.md](docs/metricas-dora.md).
 
 | Componente | Ruta | Pruebas que conecta su adaptador |
 |---|---|---|
