@@ -19,7 +19,7 @@ test('filosofica: the real catalog client generates its Medusa contract', async 
         region_id: fromProviderState('regionId', 'reg_pact_example'),
         order: 'created_at',
         handle: fromProviderState('handle', '9780000000002'),
-        fields: 'id,title,handle,metadata,*variants.calculated_price',
+        fields: 'id,title,handle,metadata,variants.id,*variants.calculated_price',
       });
     })
     .willRespondWith(200, (builder) => {
@@ -44,7 +44,7 @@ test('filosofica: the real catalog client generates its Medusa contract', async 
       const result = await fetchCatalogBatch(sdk.client, {
         regionId: 'reg_pact_example', offset: 0,
         query: { handle: '9780000000002' },
-        fields: 'id,title,handle,metadata,*variants.calculated_price',
+        fields: 'id,title,handle,metadata,variants.id,*variants.calculated_price',
         headers: {},
       });
       assert.equal(result.count, 1);
