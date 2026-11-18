@@ -1,0 +1,16 @@
+{
+  "name": "booksstores-pact-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:consumer": "node run.mjs consumer",
+    "test:provider": "node run.mjs provider",
+    "test": "node run.mjs all"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "@pact-foundation/pact": "17.1.4",
+    "@medusajs/js-sdk": "2.15.3"
+  }
+}

@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(git rev-parse --show-toplevel)
 REPO=$(git rev-parse --show-toplevel)
 # Git exports repository-local variables to hooks. Clear them before the gate
 # reads the monorepo root with git -C.

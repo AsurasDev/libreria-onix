@@ -8,6 +8,11 @@ ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_
 STATE=ROOT/'.local-quality'
 PATHS=json.loads((ROOT/'test/quality/paths.json').read_text())
 ENV={**os.environ,'COMPOSE_BAKE':'false','COMPOSE_PROJECT_NAME':'literaria-quality','DOCKER_BUILDKIT':'1'}
+# Mount the common Git directory at its original absolute path so .git files
+# in linked worktrees keep resolving inside the QA runner.
+ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
+    ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
+    text=True).strip()
 COMPOSE=['docker','compose','--project-name','literaria-quality','-f',str(ROOT/'test/quality/compose.yaml')]
 
 def run(args, **kwargs):

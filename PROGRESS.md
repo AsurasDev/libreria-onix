@@ -1,6 +1,34 @@
 # PROGRESS
 
+## Ajuste en preparación — pruebas aplicables y revisión documental
+
+Rama local `chore/review-only-changes` en `.local-quality/docs-test-selection/`, basada en el snapshot `f32a88f` del PR #21. GitHub informa que #21 sigue abierto y ahora está en `776cb6d`; la actualización del clon falló por DNS (`Could not resolve host: github.com`). Antes de publicar, actualizar/reconciliar con esa rama o con main tras su fusión.
+
+El usuario autorizó evitar pruebas cuando solo cambian documentos e instrucciones que requieren revisión humana. Se añadió una política explícita desde la rama base para documentos de raíz, docs (Markdown/RST/AsciiDoc), documentos de componentes, specs escritas e instrucciones Markdown de agentes/skills. Se excluyen datos, configuración, scripts, recursos, fixtures, plantillas, rutas desconocidas, enlaces simbólicos y permisos ejecutables. Los cambios mixtos ejecutan las pruebas habituales. Sin política base o sin diff conocido, se ejecutan pruebas.
+
+CI conserva los nombres quality-gate, verify-pr y verify-full y la condición humana ready-to-merge. En un PR solo documental, los pasos de build/dependencias/pruebas no se ejecutan. Make verify-* y el gate/hook aplican la misma selección. El recibo review-only contiene passed vacío y review_required verdadero; no acredita pruebas ni aprobación humana, y no cubre código. La política tendrá efecto para los PR documentales después de incorporarse a la rama base.
+
+Validación local: 53 pruebas focalizadas aprobadas. Suite completa del gate: 161 aprobadas, 8 errores de entorno porque el sandbox impide bind de sockets locales. make verify-quick en el clon: código 2, VERIFY_FAIL: lint y VERIFY_FAIL: verify-quick (apps/libreria/backend), por falta de node_modules/eslint. Docker deniega acceso al socket. El ajuste está guardado en un commit local. make qa-pr-check también salió con código 2 al no poder acceder a Docker; no se emitió recibo ni se creó PR. No se declara terminada la validación. Rutas críticas tocadas: .github/workflows, .agent-workflow/test_scope.py, Makefile, AGENTS.md y test/quality.
+
+Siguiente paso: recuperar DNS/dependencias y acceso Docker, actualizar la base del clon, ejecutar verify-quick y make qa-pr-check sobre las fuentes finales y crear el PR mediante make pr. La revisión humana y la publicación siguen pendientes.
+
+
 Estado vivo del trabajo. La sección Estado vigente registra el trabajo activo; los resúmenes y seguimientos posteriores conservan el historial.
+
+## Implementación activa — Pact y selección por impacto (18 nov 2026)
+
+Worktree dedicado `.local-quality/wt-pact-impact`, rama `feat/pact-impact-tests`, basado en main `f7bc650` después de la fusión de #21. Se reúne el ajuste documental anterior y esta ampliación en una única PR.
+
+Implementado: planes review-only/component/integration/full con la política de la rama base; componentes y consumidores transitivos explícitos; selección local/CI y recibos ligados al plan; Pact JS 17.1.4 con lockfile propio y artefactos por SHA; contratos del transporte real de catálogo de las tres tiendas; verificación Medusa usando fixtures QA; consumidor n8n que ejecuta el workflow 01 real en un contenedor desechable; verificador del handler/cola reales de onix-sync con el trabajo externo aislado. Los demás contratos y recorridos conservan integración real. Pact Broker queda fuera de esta entrega.
+
+Se conserva el comportamiento de catálogo (paginación, filtros, orden y caché pública/privada) al extraer su transporte. El servidor onix-sync conserva sus rutas y su cola y exporta una factoría para verificación. El runner monta el Git común en lectura para soportar worktrees y el hook resuelve la raíz activa; la instalación admite migrar las rutas absolutas conocidas a .githooks relativa.
+
+Verificación local: make verify-quick BASE=github/main aprobado en los 11 componentes. Suite del gate 198/198, contratos consumidores de las tres tiendas 3/3, catálogo 53/53 y n8n 8/8. Actionlint 1.7.12 aprobó los tres workflows modificados (sin analizadores externos shellcheck/pyflakes). La ejecución del consumidor Pact de n8n falló por permiso denegado al socket Docker; las verificaciones Pact de Medusa y n8n/onix-sync y el gate Docker completo están pendientes de CI. No se presenta esa validación como aprobada.
+
+El intento de solicitar ejecución Docker fuera del sandbox fue rechazado automáticamente por la política de esta sesión. npm y Git funcionan con caché local y el proxy HTTPS. El usuario autorizó publicar una única PR y reemplazó las anteriores instrucciones AGENTS.md. Se publicará como borrador con la validación Docker pendiente y los checks de CI activos.
+
+Siguiente paso: guardar el cambio final, publicar la PR, revisar su CI y corregir los fallos de implementación. La revisión humana y la fusión corresponden al usuario.
+
 
 
 ## Fase 0 del harness — 8 nov 2026 (rama chore/harness-phase-0)

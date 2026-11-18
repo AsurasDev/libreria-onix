@@ -124,7 +124,9 @@ services:
       DIRECTUS_URL: http://directus:8055
       ERPNEXT_URL: http://erpnext:8080
       AKENEO_URL: http://akeneo:8080
-    volumes: [../..:/workspace]
+    volumes:
+      - ../..:/workspace
+      - ${QUALITY_GIT_COMMON_DIR:-../../.git}:${QUALITY_GIT_COMMON_DIR:-/workspace/.git}:ro
     working_dir: /workspace
     entrypoint: [python, -m, pytest, -c, test/quality/pytest.ini]
 

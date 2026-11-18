@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test"
+    "test": "node --test test/*.test.mjs",
+    "test:pact": "node ../../../test/pact/run.mjs consumer n8n"
   },
   "engines": {
     "node": ">=22"

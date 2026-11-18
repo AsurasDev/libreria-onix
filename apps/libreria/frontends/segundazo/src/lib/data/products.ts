@@ -1,6 +1,7 @@
 "use server"
 
 import { sdk } from "@lib/config"
+import { fetchCatalogBatch } from "./catalog-client.mjs"
 import { sortProducts } from "@lib/util/sort-products"
 import { HttpTypes } from "@medusajs/types"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
@@ -73,26 +74,16 @@ export const listProducts = async ({
   // create partially filled pages or leak through later pages.
   const batchSize = 100
   const publicProducts: HttpTypes.StoreProduct[] = []
-  const fetchBatch = (upstreamOffset: number) => sdk.client.fetch<{
-      products: HttpTypes.StoreProduct[]
-      count: number
-    }>(`/store/products`, {
-      method: "GET",
-      query: {
-        limit: batchSize,
-        offset: upstreamOffset,
-        region_id: region.id,
-        // Inventory sync updates metadata continuously; a stable default order
-        // prevents duplicate or skipped books when scanning offset pages.
-        order: "created_at",
-        ...restQueryParams,
-        fields,
-      },
-      headers,
-      // Customer-specific prices must never enter the shared catalog cache.
-      cache: headers.authorization ? "no-store" : "force-cache",
-      ...(headers.authorization ? {} : { next: { revalidate: 30, tags: ["public-catalog"] } }),
-    })
+  const fetchBatch = (upstreamOffset: number) => fetchCatalogBatch<{
+    products: HttpTypes.StoreProduct[]
+    count: number
+  }>(sdk.client, {
+    regionId: region.id,
+    offset: upstreamOffset,
+    query: restQueryParams,
+    fields,
+    headers,
+  })
 
   const first = await fetchBatch(0)
   publicProducts.push(...first.products.filter(isPublicCatalogProduct))
