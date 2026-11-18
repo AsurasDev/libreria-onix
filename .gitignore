@@ -3,7 +3,6 @@
 .env
 .local-integration/
 .production-integration/
-test/integracion/production/.env
 
 # Docker quality suite (local credentials, receipts and generated reports)
 .local-quality/

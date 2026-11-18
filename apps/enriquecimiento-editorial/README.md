@@ -53,7 +53,7 @@ active=false; el estado de publicación de libros existentes se conserva.
 Una ejecución completed indica que finalizó la carga de los metadatos disponibles;
 no equivale a publicación o a disponer de todos los campos posibles de ONIX.
 
-Esquema/cuenta técnica: ../../test/integracion/production/scripts/setup-publisher-extractors.mjs
+Esquema/cuenta técnica: `setup-publisher-extractors.mjs`, retirado el 2026-11-07 con `test/integracion/production`; recuperable con `git show 23fb343:test/integracion/production/scripts/setup-publisher-extractors.mjs`.
 
 ## Validación de producción · 2026-10-06
 
@@ -139,8 +139,8 @@ python -m enrichment.scrape --publisher 'LIBROS DEL ASTEROIDE' \
   --title 'COMERAS FLORES' --isbn 9788410178595 --output /tmp/asteroide.json
 ```
 
-Preparar el campo y la opción del extractor con
-`test/integracion/production/scripts/setup-publisher-extractors.mjs`; la nueva
+Preparar el campo y la opción del extractor con `setup-publisher-extractors.mjs`
+(retirado el 2026-11-07 con `test/integracion/production`; recuperable con `git show 23fb343:test/integracion/production/scripts/setup-publisher-extractors.mjs`); la nueva
 asociación se crea desactivada hasta desplegar el código. El exportador de ERPNext
 incluye el título original en las nuevas solicitudes. El acceso del ejecutor sigue
 limitado a los scripts instalados; nunca ejecuta código introducido en Directus.

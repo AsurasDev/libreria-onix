@@ -14,22 +14,26 @@ clone: ## Comprueba que los proyectos están incluidos en el checkout
 test: ## Pruebas del modelo ONIX
 	cd $(ONIX) && npm ci --silent && npm test
 
-verify: ## Verificación contra los servicios desplegados
+# Producción: solo para personas. prod-guard exige CONFIRM_PRODUCTION=yes y una
+# terminal interactiva, así que un agente o CI no puede ejecutarlos por accidente.
+prod-guard:
+	@[ "$$CONFIRM_PRODUCTION" = "yes" ] || { echo "PROD_BLOCKED: este target toca producción; exporta CONFIRM_PRODUCTION=yes si eres la persona responsable"; exit 1; }
+	@[ -t 0 ] || { echo "PROD_BLOCKED: este target requiere una terminal interactiva"; exit 1; }
+
+prod-onix-verify: prod-guard ## [producción] Consultas de verificación del esquema ONIX en PostGIS (railway ssh)
 	cd $(ONIX) && $(RW) ssh --service PostGIS -- sh -lc 'psql "$$DATABASE_URL"' < schema/verify.sql
 	cd $(ONIX) && $(RW) ssh --service PostGIS -- sh -lc 'psql "$$DATABASE_URL"' < schema/verify-codelists.sql
 	cd $(ONIX) && $(RW) ssh --service PostGIS -- sh -lc 'psql "$$DATABASE_URL"' < schema/verify-thema.sql
 
-sync: ## Dispara una sincronización Directus → Akeneo a mano
+prod-sync: prod-guard ## [producción] Dispara una sincronización Directus → Akeneo a mano
 	@test -n "$$ONIX_SYNC_URL" || { echo "Falta ONIX_SYNC_URL"; exit 1; }
 	@test -n "$$SYNC_SECRET"   || { echo "Falta SYNC_SECRET"; exit 1; }
 	curl -s -X POST "$$ONIX_SYNC_URL/sync/products" \
 	  -H "Authorization: Bearer $$SYNC_SECRET" \
 	  -H 'Content-Type: application/json' -d '{}' | python3 -m json.tool
 
-status: ## Estado de los tres proyectos de Railway
-	@for p in directus-onix-books akeneo-pim-community libreria-medusa; do \
-		echo "── $$p"; $(RW) status --project "$$p" 2>/dev/null | grep -E '^\s+-|Status' || true; \
-	done
+status: ## Estado del proyecto Railway enlazado (solo lectura)
+	$(RW) status
 
 test-local: ## Prueba local Directus → n8n → Akeneo → frontera Medusa
 	./test/integracion/run-local.sh
@@ -37,23 +41,18 @@ test-local: ## Prueba local Directus → n8n → Akeneo → frontera Medusa
 clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba local
 	./test/integracion/cleanup-local.sh
 
-test-production: ## E2E Playwright de cinco libros contra Railway production
-	./test/integracion/production/run-production.sh
+.PHONY: help clone test prod-guard prod-onix-verify prod-sync status test-local clean-local
 
-clean-production: ## Elimina los libros del manifiesto de la prueba de producción
-	./test/integracion/production/cleanup-production.sh
+# Contenedores locales de test/integracion: run-local-pool.py lee sus credenciales
+# y fija TEST_TARGET=local; run.mjs rechaza cualquier destino que no sea local.
+test-contracts: ## Contratos reales de las APIs de la librería (contenedores locales)
+	python3 test/integracion/pool/run-local-pool.py contracts
 
-.PHONY: help clone test verify sync status test-local clean-local test-production clean-production
+test-integration-paths: ## Recorrido de catálogo entre Directus, Akeneo y Medusa (contenedores locales)
+	python3 test/integracion/pool/run-local-pool.py paths
 
-# Requieren variables del entorno local de pruebas, nunca las de producción.
-test-contracts: ## Contratos reales de las APIs de la librería
-	node test/integracion/pool/run.mjs contracts
-
-test-integration-paths: ## Recorrido de catálogo entre Directus, Akeneo y Medusa
-	node test/integracion/pool/run.mjs paths
-
-test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa
-	node test/integracion/pool/run.mjs erp
+test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa (contenedores locales)
+	python3 test/integracion/pool/run-local-pool.py erp
 
 .PHONY: test-contracts test-integration-paths test-erp-path
 
@@ -69,11 +68,6 @@ test-fx-live: ## Contrato de consulta real a SFC y BCE (solo lectura)
 	python3 apps/inventario/scripts/verify_fx_live.py
 
 .PHONY: test-pool-local test-fx-live
-
-test-erp-production: ## Contratos reales con cinco libros ficticios y retirada final de publicación
-	node --env-file=test/integracion/production/.env test/integracion/production/scripts/run-erp-contracts.mjs
-
-.PHONY: test-erp-production
 
 # Suite Docker reproducible. No usa los entornos heredados ni producción.
 QA_PATH ?= core
@@ -153,13 +147,14 @@ qa-local-full: setup-local ## Configura Colima y ejecuta el gate completo
 # primer fallo. Cada carpeta tiene su adaptador Makefile. verify-pr clasifica
 # el cambio con .agent-workflow/risk.py: low -> verify-low, normal ->
 # verify-normal, critical o desconocido -> verify-full. Solo el código 0 aprueba.
-VERIFY_DIRS := apps/libreria/backend apps/libreria/frontends/literaria apps/libreria/frontends/filosofica apps/libreria/frontends/segundazo apps/libreria/mercadopago apps/catalogo-libros apps/integraciones/n8n apps/inventario/bookstore_imports apps/enriquecimiento-editorial test/quality
+VERIFY_DIRS := apps/libreria/backend apps/libreria/frontends/literaria apps/libreria/frontends/filosofica apps/libreria/frontends/segundazo apps/libreria/mercadopago apps/catalogo-libros apps/integraciones/n8n apps/inventario/bookstore_imports apps/enriquecimiento-editorial apps/monitoring test/quality
 
 BASE ?= origin/main
 PYTHON ?= python3
 REPO_ROOT := $(CURDIR)
 RISK ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/risk.py
 SMOKE ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/smoke.py
+DIFF_GUARD ?= $(PYTHON) $(REPO_ROOT)/.agent-workflow/diff_guard.py
 VERIFY_LEVEL ?=
 BASE_URL ?=
 EXPECTED_COMMIT ?=
@@ -185,6 +180,10 @@ verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el
 	@level="$(VERIFY_LEVEL)"; \
 	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
 	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
+	if [ "$$level" != critical ]; then \
+		guard=$$($(DIFF_GUARD) --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || guard=critical; \
+		if [ "$$guard" != none ]; then echo "verify-pr: diff-guard forces critical"; $(DIFF_GUARD) --root "$(REPO_ROOT)" --base "$(BASE)" || true; level=critical; fi; \
+	fi; \
 	echo "verify-pr: risk level $$level"; \
 	case "$$level" in \
 		low) $(MAKE) --no-print-directory verify-low ;; \

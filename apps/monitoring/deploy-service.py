@@ -1,12 +1,16 @@
 """Deploy a monitoring service with an explicit project and environment.
 
 Requires an already provisioned Railway project and service. Never reads app secrets.
+Only for people: it refuses to run without CONFIRM_PRODUCTION=yes and an interactive
+terminal, so an agent or CI job cannot deploy by accident.
 """
-import argparse,json,os,pathlib,shutil,subprocess,tempfile
+import argparse,json,os,pathlib,shutil,subprocess,sys,tempfile
+if os.environ.get('CONFIRM_PRODUCTION')!='yes' or not sys.stdin.isatty():
+ raise SystemExit('PROD_BLOCKED: deploy-service.py despliega en Railway; exige CONFIRM_PRODUCTION=yes y una terminal interactiva')
 parser=argparse.ArgumentParser()
 parser.add_argument('service',choices=['collector','prometheus','alertmanager','blackbox','grafana','synthetic'])
 parser.add_argument('--project',required=True)
-parser.add_argument('--environment',default='production')
+parser.add_argument('--environment',required=True)
 args=parser.parse_args()
 root=pathlib.Path(__file__).resolve().parent
 checks={'prometheus':'/-/ready','alertmanager':'/-/ready','blackbox':'/','grafana':'/api/health','synthetic':'/health'}

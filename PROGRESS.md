@@ -2,6 +2,27 @@
 
 Estado vivo del trabajo. La sección Estado vigente registra el trabajo activo; los resúmenes y seguimientos posteriores conservan el historial.
 
+
+## Fase 0 del harness — 8 nov 2026 (rama chore/harness-phase-0)
+
+- Decisiones 1-14 registradas en docs/harness-agentes.md §7.
+- Hecho:
+  - deny de las escrituras de Railway (MCP y CLI) y de `make prod-*`;
+  - `prod-guard`;
+  - E2E de producción, `railway-deployer` y Spec Kit retirados;
+  - nivel `normal` poblado y `diff_guard`;
+  - un solo gate Docker en CI (`wait_check.py`, `verify-full.yml`);
+  - acciones fijadas por SHA;
+  - `verify-quick` sin Docker;
+  - adaptador de `apps/monitoring`;
+  - 100 pruebas nuevas del harness.
+- `make verify-quick` terminó con exit 0 (11 componentes).
+- Pendiente:
+  - `make qa-pr-check` desde un clon completo (en el worktree, el `.git` no es visible dentro del contenedor runner);
+  - PR draft;
+  - PR de hooks en `AsurasDev/agent-workflow`;
+  - R0: que la persona proteja `main` y cree el PAT antes de la fase 1.
+
 ## Estado vigente — corrección de issues, 1 nov 2026
 
 Usuario autoriza corregir los bugs registrados por prioridad, delegar a Claude, validar con Playwright y publicar solo tras aprobar.

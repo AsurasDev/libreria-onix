@@ -75,12 +75,12 @@ es una convención de equipo: los campos de origen ONIX llevan prefijo `onix_`.
 ```bash
 make clone     # comprueba que el checkout incluye todos los proyectos
 make test      # pruebas del modelo ONIX
-make verify    # verificación contra los servicios desplegados
-make sync      # dispara una sincronización Directus → Akeneo a mano
-make status    # estado de los tres proyectos de Railway
+make status    # estado del proyecto Railway enlazado (solo lectura)
 make test-local # E2E local con Docker, sin Docker Compose
-make test-production # E2E Playwright de 5 libros contra Railway production
 ```
+
+Los targets que tocan producción (`make prod-onix-verify`, `make prod-sync`) son solo
+para personas: exigen `CONFIRM_PRODUCTION=yes` y una terminal interactiva.
 
 ## Prueba local repetible
 
@@ -102,21 +102,13 @@ La primera ejecución construye una imagen de Akeneo orientada solo a API y pued
 varios minutos. Los detalles y el alcance están en
 [`test/integracion/README.md`](test/integracion/README.md).
 
-## Prueba de producción con Playwright
+## Prueba de producción con Playwright (retirada)
 
-`make test-production` crea cinco libros activos por la interfaz de Directus con
-título, subtítulo, precio, autor, editorial, materias y descripción; espera y verifica
-el Event Hook de Directus y el webhook publicado de n8n, completa `marketing_copy` en Akeneo y comprueba en
-Medusa los cinco productos publicados, sus descripciones finales y el precio real de
-sus variantes.
-Cada ejecución guarda un manifiesto bajo `.production-integration/` y limpia por
-ISBN, por lo que no depende de datos anteriores ni borra registros ajenos.
-
-La preparación, las variables requeridas y el modo de conservar o limpiar los datos
-están documentados en
-[`test/integracion/production/README.md`](test/integracion/production/README.md).
-La última ejecución se conserva para inspección y se limpia automáticamente justo al
-iniciar la siguiente; use `RETAIN_LAST_RUN=0` para limpieza inmediata.
+El E2E que escribía en Railway producción (`make test-production`,
+`make test-erp-production`) se retiró el 2026-11-07: dejaba datos y usuarios en
+producción y exigía cero pedidos. Su sustituto será el E2E contra el entorno staging
+(plan en [`docs/harness-agentes.md`](docs/harness-agentes.md)). El código sigue en el
+historial de Git. La suite Playwright local se conserva en `test/integracion/browser/`.
 
 ## Calidad reproducible para cambios locales y PR
 
