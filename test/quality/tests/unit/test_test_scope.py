@@ -126,8 +126,12 @@ def test_ci_uses_base_policy_before_test_steps_and_retains_review(filename, job)
         component = next(step for step in steps if step.get("name") == "Verify isolated components")
         assert component["if"] == "steps.applicability.outputs.scope == 'component'"
         assert "--install" in component["run"]
-        pact = next(step for step in steps if step.get("name") == "Consumer and provider Pact verification")
-        assert "run.mjs all" in pact["run"]
+        pact = next(step for step in steps if step.get("name") == "Verify Pact providers")
+        assert "run.mjs provider literaria filosofica segundazo" in pact["run"]
+        consumer = next(step for step in steps if step.get("name") == "Generate Pact consumer contracts")
+        assert consumer["if"] == "steps.applicability.outputs.scope == 'tests'"
+        assert "run.mjs consumer" in consumer["run"]
+        assert "run.mjs provider n8n" in consumer["run"]
     if filename == "verify-full.yml":
         assert "HAS_READY_LABEL" in steps[0]["run"]
 

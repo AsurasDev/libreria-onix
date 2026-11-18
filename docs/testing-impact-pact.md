@@ -56,7 +56,7 @@ También hay scripts `test:pact` en los paquetes de las tiendas, Medusa, n8n y c
 
 `make qa-pr-check` ejecuta el alcance seleccionado y emite un recibo ligado a las fuentes y al plan confiable. Un recibo `component` enumera los componentes comprobados y no cubre un recorrido de integración. Un recibo documental tiene `passed: []` y requiere revisión humana. Un cambio de política base invalida la reutilización del recibo.
 
-CI mantiene `quality-gate`, `verify-pr` y `verify-full`. Para componentes aislados, `quality-gate` ejecuta las comprobaciones seleccionadas y los otros checks esperan ese resultado. Para integración o validación completa, el gate prepara los servicios reales y verifica Pact al terminar. `verify-full` conserva la condición humana `ready-to-merge`.
+CI mantiene `quality-gate`, `verify-pr` y `verify-full`. Para componentes aislados, `quality-gate` ejecuta las comprobaciones seleccionadas y los otros checks esperan ese resultado. Para integración o validación completa, el gate genera los contratos consumidores al inicio, verifica onix-sync y después prepara los servicios reales para verificar Medusa. Los logs del contenedor n8n se conservan en los informes si falla. `verify-full` conserva la condición humana `ready-to-merge`.
 
 ## Worktrees
 
