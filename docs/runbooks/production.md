@@ -14,7 +14,21 @@ Proyecto Railway `6b86d28f-e338-4b4a-bb62-ee8489f183a8`, entorno `production`. E
 | `segundazo-libros` | `apps/libreria/frontends/segundazo` | igual que Literaria | igual que Literaria |
 | `ERPNext`, `Akeneo`, `n8n`, `Publisher-Enrichment`, `onix-sync` | ver mapa | no aplica | no aplica |
 
-`/version` devuelve solo `RAILWAY_GIT_COMMIT_SHA` y `RAILWAY_ENVIRONMENT_NAME`. Los healthchecks de Railway (`railway.json`) siguen apuntando a sus rutas actuales; cambiarlos a `/health` es una decisión aparte.
+`/version` devuelve solo `RAILWAY_GIT_COMMIT_SHA` y `RAILWAY_ENVIRONMENT_NAME`.
+
+### Healthchecks de Railway
+
+Railway llama al healthcheck solo durante el despliegue: si la versión nueva no responde 200 a tiempo, el despliegue falla y sigue atendiendo la anterior. No vigila el servicio después; eso lo hacen el smoke y la monitorización.
+
+| Servicio | `healthcheckPath` | Origen |
+|---|---|---|
+| Tiendas (`storefront`, `filosofica`, `segundazo-libros`) | `/`, timeout 300 s | `apps/libreria/railway.json` |
+| `backend` | configurado en el panel de Railway | no versionado |
+| `onix-sync` | `/health` | `apps/catalogo-libros/railway.json` |
+| `n8n` | `/healthz`, timeout 120 s | `apps/integraciones/n8n/railway.json` |
+| `ERPNext` | `/api/method/ping`, timeout 600 s | `apps/inventario/railway.json` |
+
+**Decisión (2026-11-06):** las tiendas mantienen `/` y no pasan a `/health`. Renderizar la portada comprueba que la tienda arranca, conecta con el backend y tiene bien su configuración (por ejemplo, la clave publicable de Medusa); `/health` solo comprobaría que el proceso de Next.js está vivo. A cambio, con el backend caído no se pueden desplegar las tiendas: primero se recupera el backend. `/health` y `/version` quedan para el smoke posterior al despliegue.
 
 ## Flujo de publicación
 
