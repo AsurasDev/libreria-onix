@@ -33,6 +33,13 @@ def fingerprint(root=ROOT):
 
 
 
+def test_scope(base):
+    command = [sys.executable, str(ROOT/'.agent-workflow/test_scope.py'),
+               '--root', str(ROOT), '--base', base, '--trusted-base']
+    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    return result.stdout.strip()
+
+
 def classify(paths):
     normalized=[str(p).replace('\\','/').removeprefix('./') for p in paths]
     full=(
@@ -74,8 +81,10 @@ def clean(repo):
 
 def valid_receipt(receipt,source_hash,required_path='core',now=None):
     now=time.time() if now is None else now
-    covers={'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
-    return (receipt.get('source_hash')==source_hash and set(REQUIRED)<=set(receipt.get('passed',[]))
+    covers={'review-only':{'review-only'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
+    evidence = (receipt.get('review_required') is True and receipt.get('passed') == []
+                if required_path == 'review-only' else set(REQUIRED)<=set(receipt.get('passed',[])))
+    return (receipt.get('source_hash')==source_hash and evidence
             and required_path in covers.get(receipt.get('path'),set())
             and 0<=now-receipt.get('finished_at',0)<=24*3600)
 
@@ -84,10 +93,16 @@ def validate_or_run(path='core',force=False):
     start_hash=fingerprint()
     previous=json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
     if not force and valid_receipt(previous,start_hash,path):
-        print('PR gate: pruebas vigentes para estas fuentes exactas.');return
+        print('PR gate: recibo vigente para estas fuentes exactas ('+path+').');return
     RECEIPT.unlink(missing_ok=True)
     # CI is the small, mandatory core suite. A changed integration boundary runs `all` on
     # its real path instead: it repeats the unit suites and selects every core smoke test.
+    if path == 'review-only':
+        STATE.mkdir(exist_ok=True)
+        RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':[],
+            'review_required':True,'finished_at':time.time()},indent=2))
+        print('PR gate: cambio documental; requiere revisión humana. Pruebas no aplicables.')
+        return
     command=['ci'] if path=='core' else ['all','--path',path]
     subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),*command],cwd=ROOT,check=True)
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
@@ -122,7 +137,7 @@ def main():
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
     if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
-    path=args.path or classify(changed_paths(args.base,repo))
+    path=args.path or ('review-only' if test_scope(args.base)=='review-only' else classify(changed_paths(args.base,repo)))
     if args.command=='plan':print(path);return
     if args.command in ('create-pr','pre-push'):clean(repo)
     validate_or_run(path,args.force)

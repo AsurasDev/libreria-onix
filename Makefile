@@ -116,10 +116,10 @@ qa-hooks: ## Instala el gate pre-push en el repositorio y sus submódulos
 	python3 test/quality/pr_gate.py install
 
 qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
-	python3 test/quality/pr_gate.py check
+	python3 test/quality/pr_gate.py check --base "$(BASE)"
 
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
-	python3 test/quality/pr_gate.py create-pr -- $(PR_ARGS)
+	python3 test/quality/pr_gate.py create-pr --base "$(BASE)" -- $(PR_ARGS)
 
 .PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
@@ -171,13 +171,19 @@ verify-full: check-dirs ## Suite completa de cada componente, incluido el gate D
 deps: check-dirs ## Instala las dependencias de cada componente
 
 verify-quick verify-normal verify-full deps:
-	@for dir in $(VERIFY_DIRS); do \
+	@if [ "$@" != deps ] && [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
+		echo "$@: revisión humana requerida; pruebas no aplicables"; exit 0; \
+	fi; \
+	for dir in $(VERIFY_DIRS); do \
 		echo "==> $@ in $$dir"; \
 		$(MAKE) --no-print-directory -C "$$dir" $@ REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)" || { echo "VERIFY_FAIL: $@ ($$dir)"; exit 1; }; \
 	done
 
 verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
-	@level="$(VERIFY_LEVEL)"; \
+	@if [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
+		echo "verify-pr: revisión humana requerida; pruebas no aplicables"; exit 0; \
+	fi; \
+	level="$(VERIFY_LEVEL)"; \
 	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
 	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
 	if [ "$$level" != critical ]; then \

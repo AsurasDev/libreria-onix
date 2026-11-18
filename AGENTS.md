@@ -2,7 +2,7 @@
 
 Antes de crear un pull request del monorepo:
 
-1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; el gate exige pruebas unitarias existentes, contratos Python, integración real, E2E Playwright Python, comparación visual y presupuestos de rendimiento.
+1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; para cambios ejecutables, el gate exige pruebas unitarias existentes, contratos Python, integración real, E2E Playwright Python, comparación visual y presupuestos de rendimiento. Los cambios exclusivamente documentales que reconoce la política de la rama base requieren revisión humana y registran pruebas no aplicables.
 2. Crea el PR mediante `make pr PR_ARGS="--draft --fill"` desde la raíz. No ejecutes directamente `gh pr create` para omitir el gate. La cobertura se amplía a `catalog` o `full` cuando cambian sus fronteras; las dependencias faltantes deben fallar.
 3. Un resultado de otra revisión, un mock de un servicio propio, una referencia visual recién generada en CI o una prueba omitida no cuentan como aprobación. Las referencias visuales se actualizan únicamente con `make qa-baselines`, se inspeccionan y se guardan en el commit.
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
@@ -77,7 +77,7 @@ Una sola regla por momento; los `AGENTS.md` de cada componente remiten aquí.
 | Abrir un PR | Guardar en commits, `make qa-pr-check` y `make pr PR_ARGS="--draft --fill"` |
 | Aprobar y fusionar | Solo CI y personas: `quality-gate`, `verify-pr` y, tras `ready-to-merge` humano, `verify-full` |
 
-1. Ejecuta `make verify-quick` y lee el resultado.
+1. Ejecuta `make verify-quick` y lee el resultado. La política de la rama base evita ejecutar pruebas para cambios exclusivamente documentales; informa ese resultado como revisión humana pendiente.
 2. Informa de lo que cambió, lo que se ejecutó y el resultado exacto: aprobado, `VERIFY_FAIL` o `VERIFY_ENV`.
 3. Nunca declares éxito de una comprobación que no se ejecutó.
 4. Lista pendientes y cualquier ruta crítica tocada. Actualiza PROGRESS.md.

@@ -62,26 +62,42 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Select test applicability with base policy
+        id: applicability
+        env:
+          SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+          SCOPE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          policy="$RUNNER_TEMP/test-scope.py"
+          scope=tests
+          if git show "$SCOPE_BASE:.agent-workflow/test_scope.py" > "$policy"; then
+            scope=$(python3 "$policy" --root . --base "$SCOPE_BASE" --head "$SCOPE_HEAD") || scope=tests
+          fi
+          case "$scope" in tests|review-only) ;; *) scope=tests ;; esac
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          if [ "$scope" = review-only ]; then
+            echo "Documentation/instructions only: human review required; application tests do not apply." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Prepare hosted runner disk
-        if: runner.environment == 'github-hosted'
+        if: (runner.environment == 'github-hosted') && steps.applicability.outputs.scope != 'review-only'
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh prepare
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.applicability.outputs.scope != 'review-only'
         with:
           node-version-file: "apps/libreria/backend/package.json"
-
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: steps.applicability.outputs.scope != 'review-only'
         with:
           python-version: "3.12"
-
       - name: Enable pnpm for apps/libreria/backend
+        if: steps.applicability.outputs.scope != 'review-only'
         run: corepack enable
-
       - name: Install dependencies
+        if: steps.applicability.outputs.scope != 'review-only'
         run: make deps
-
       - name: Run verify-full
+        if: steps.applicability.outputs.scope != 'review-only'
         run: make verify-full BASE="$BASE_SHA"

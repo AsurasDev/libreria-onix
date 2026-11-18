@@ -48,6 +48,7 @@ def test_pr_is_not_created_when_validation_fails(monkeypatch):
     monkeypatch.setattr(sys,'argv',['pr_gate.py','create-pr'])
     monkeypatch.setattr(gate,'clean',lambda repo:None)
     monkeypatch.setattr(gate,'changed_paths',lambda *args:[])
+    monkeypatch.setattr(gate,'test_scope',lambda base:'tests')
     def fail(*args,**kwargs):raise RuntimeError('E2E falló')
     monkeypatch.setattr(gate,'validate_or_run',fail)
     monkeypatch.setattr(gate.subprocess,'run',lambda *args,**kwargs:called.append(args))
@@ -64,9 +65,15 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     assert job['name']=='quality-gate'
     assert not job.get('continue-on-error')
     mandatory=next(s for s in job['steps'] if s.get('name')=='Mandatory fast suite')
-    assert mandatory['run']=='make qa-ci' and not mandatory.get('if')
+    assert mandatory['run']=='make qa-ci'
+    assert mandatory['if']=="steps.applicability.outputs.scope != 'review-only'"
     for step in job['steps']:
         assert not step.get('continue-on-error')
+
+
+def test_quality_runner_includes_make_for_entry_point_contracts():
+    runner=(ROOT/'test/quality/docker/runner.Dockerfile').read_text()
+    assert 'apt-get install -y --no-install-recommends make' in runner
 
 
 def test_catalog_path_keeps_core_browser_and_contract_suites_selected():
