@@ -20,12 +20,43 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Select test applicability with base policy
+        id: applicability
+        env:
+          SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+          SCOPE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          policy="$RUNNER_TEMP/test-scope.py"
+          scope=tests
+          if git show "$SCOPE_BASE:.agent-workflow/test_scope.py" > "$policy"; then
+            plan=$(python3 "$policy" --root . --base "$SCOPE_BASE" --head "$SCOPE_HEAD" --plan) || plan='{"mode":"full"}'
+            scope=$(printf '%s' "$plan" | python3 -c 'import json,sys; mode=json.load(sys.stdin)["mode"]; print(mode if mode in ("review-only","component") else "tests")') || scope=tests
+            printf '%s\n' "$plan" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          case "$scope" in tests|component|review-only) ;; *) scope=tests ;; esac
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          if [ "$scope" = review-only ]; then
+            echo "Documentation/instructions only: human review required; application tests do not apply." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Set up Node for contract and component checks
+        if: steps.applicability.outputs.scope != 'review-only'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Verify isolated components
+        if: steps.applicability.outputs.scope == 'component'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .agent-workflow/selected_checks.py --base "$BASE_SHA" --head "$HEAD_SHA" --install
+
       - name: Prepare hosted runner disk
-        if: runner.environment == 'github-hosted'
+        if: steps.applicability.outputs.scope == 'tests' && runner.environment == 'github-hosted'
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh prepare
       - name: Select affected integration path and source provenance
+        if: steps.applicability.outputs.scope == 'tests'
         id: sources
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
@@ -33,7 +64,15 @@ jobs:
           echo "hash=$(python3 test/quality/pr_gate.py source-hash)" >> "$GITHUB_OUTPUT"
           echo "path=$(python3 test/quality/pr_gate.py plan --base "$BASE")" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        if: steps.applicability.outputs.scope == 'tests'
+      - name: Generate Pact consumer contracts
+        if: steps.applicability.outputs.scope == 'tests'
+        run: |
+          npm ci --prefix test/pact
+          node test/pact/run.mjs consumer
+          node test/pact/run.mjs provider n8n
       - name: Backend production image
+        if: steps.applicability.outputs.scope == 'tests'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: apps/libreria/backend
@@ -44,6 +83,7 @@ jobs:
           cache-from: type=gha,scope=quality-backend
           cache-to: type=gha,mode=max,scope=quality-backend
       - name: Backend unit test image
+        if: steps.applicability.outputs.scope == 'tests'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: apps/libreria/backend
@@ -54,15 +94,17 @@ jobs:
           labels: org.literaria.source-hash=${{ steps.sources.outputs.hash }}
           cache-from: type=gha,scope=quality-backend
       - name: Discard exported backend builder cache
-        if: runner.environment == 'github-hosted'
+        if: (runner.environment == 'github-hosted') && steps.applicability.outputs.scope == 'tests'
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh trim
       - name: Compose local migration adapter
+        if: steps.applicability.outputs.scope == 'tests'
         env:
           QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
         run: docker compose -p literaria-quality -f test/quality/compose.yaml build --builder default medusa
       - name: Python Playwright runner
+        if: steps.applicability.outputs.scope == 'tests'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -74,11 +116,12 @@ jobs:
           cache-from: type=gha,scope=quality-python
           cache-to: type=gha,mode=max,scope=quality-python
       - name: Discard exported Python builder cache
-        if: runner.environment == 'github-hosted'
+        if: (runner.environment == 'github-hosted') && steps.applicability.outputs.scope == 'tests'
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh trim
       - name: Directus tools and model tests
+        if: steps.applicability.outputs.scope == 'tests'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -89,6 +132,7 @@ jobs:
           cache-from: type=gha,scope=quality-tools
           cache-to: type=gha,mode=max,scope=quality-tools
       - name: Storefront build, types and existing unit tests
+        if: steps.applicability.outputs.scope == 'tests'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -99,24 +143,38 @@ jobs:
           cache-from: type=gha,scope=quality-storefront
           cache-to: type=gha,mode=max,scope=quality-storefront
       - name: Discard exported frontend builder cache
-        if: runner.environment == 'github-hosted'
+        if: (runner.environment == 'github-hosted') && steps.applicability.outputs.scope == 'tests'
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh trim
       - name: Mandatory fast suite
+        if: steps.applicability.outputs.scope == 'tests'
         env:
           QUALITY_PREBUILT: '1'
           QUALITY_QEMU_MIGRATION: '0'
         run: make qa-ci
       - name: Affected multi-application integration
-        if: steps.sources.outputs.path != 'core'
+        if: (steps.sources.outputs.path != 'core') && steps.applicability.outputs.scope == 'tests'
         env:
           QA_PATH: ${{ steps.sources.outputs.path }}
           QUALITY_PREBUILT: '1'
           QUALITY_QEMU_MIGRATION: '0'
         run: make qa
+      - name: Verify Pact providers
+        if: steps.applicability.outputs.scope == 'tests'
+        env:
+          QUALITY_TEST_ENV: docker-local-only
+        run: node test/pact/run.mjs provider literaria filosofica segundazo
+      - name: Publish generated Pact contracts
+        if: always() && steps.applicability.outputs.scope != 'review-only'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pact-contracts-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .local-quality/pacts
+          if-no-files-found: warn
+          retention-days: 14
       - name: Publish reports, screenshots and traces
-        if: always()
+        if: (always()) && steps.applicability.outputs.scope == 'tests'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: quality-reports
@@ -124,5 +182,5 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Cleanup isolated services
-        if: always()
+        if: (always()) && steps.applicability.outputs.scope == 'tests'
         run: make qa-down

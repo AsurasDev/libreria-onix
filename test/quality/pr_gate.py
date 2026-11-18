@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
 STATE=ROOT/'.local-quality'
 RECEIPT=STATE/'pr-receipt.json'
-REQUIRED=['unit','contracts','integration','e2e','visual','performance']
+REQUIRED=['unit','contracts','integration','e2e','visual','performance','pact-consumer','pact-provider']
 
 
 def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
@@ -31,6 +31,12 @@ def fingerprint(root=ROOT):
         else:digest.update(b'<deleted>')
     return digest.hexdigest()
 
+
+
+def impact_plan(base):
+    command = [sys.executable, str(ROOT/'.agent-workflow/test_scope.py'),
+               '--root', str(ROOT), '--base', base, '--trusted-base', '--plan']
+    return json.loads(subprocess.check_output(command, cwd=ROOT, text=True))
 
 
 def classify(paths):
@@ -72,39 +78,71 @@ def clean(repo):
         raise RuntimeError(f'Antes de crear un PR o hacer push, guarda los cambios en commits: {repo.name}')
 
 
-def valid_receipt(receipt,source_hash,required_path='core',now=None):
+def valid_receipt(receipt,source_hash,required_path='core',now=None,plan=None):
     now=time.time() if now is None else now
-    covers={'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
-    return (receipt.get('source_hash')==source_hash and set(REQUIRED)<=set(receipt.get('passed',[]))
+    covers={'review-only':{'review-only'},'component':{'component'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
+    if required_path == 'review-only':
+        evidence = receipt.get('review_required') is True and receipt.get('passed') == []
+    elif required_path == 'component':
+        evidence = receipt.get('passed') == ['component-checks'] and bool(receipt.get('components'))
+    else:
+        evidence = set(REQUIRED)<=set(receipt.get('passed',[]))
+    return (receipt.get('source_hash')==source_hash and evidence
+            and (plan is None or receipt.get('plan')==plan)
             and required_path in covers.get(receipt.get('path'),set())
             and 0<=now-receipt.get('finished_at',0)<=24*3600)
 
 
-def validate_or_run(path='core',force=False):
+def validate_or_run(path='core',force=False,base='origin/main',plan=None):
     start_hash=fingerprint()
     previous=json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
-    if not force and valid_receipt(previous,start_hash,path):
-        print('PR gate: pruebas vigentes para estas fuentes exactas.');return
+    if not force and valid_receipt(previous,start_hash,path,plan=plan):
+        print('PR gate: recibo vigente para estas fuentes exactas ('+path+').');return
     RECEIPT.unlink(missing_ok=True)
     # CI is the small, mandatory core suite. A changed integration boundary runs `all` on
     # its real path instead: it repeats the unit suites and selects every core smoke test.
+    if path == 'review-only':
+        STATE.mkdir(exist_ok=True)
+        RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':[],
+            'review_required':True,'plan':plan,'finished_at':time.time()},indent=2))
+        print('PR gate: cambio documental; requiere revisión humana. Pruebas no aplicables.')
+        return
+    if path == 'component':
+        plan = plan or impact_plan(base)
+        if plan['mode'] != 'component':
+            raise RuntimeError('Component plan changed; repeat validation')
+        subprocess.run([sys.executable,str(ROOT/'.agent-workflow/selected_checks.py'),
+                        '--base',base],cwd=ROOT,check=True)
+        if fingerprint()!=start_hash:
+            raise RuntimeError('Sources changed during component verification')
+        STATE.mkdir(exist_ok=True)
+        RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,
+            'passed':['component-checks'],'components':plan['components'],'plan':plan,
+            'finished_at':time.time()},indent=2))
+        return
     command=['ci'] if path=='core' else ['all','--path',path]
     subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),*command],cwd=ROOT,check=True)
+    subprocess.run(['npm','ci','--prefix','test/pact'],cwd=ROOT,check=True)
+    subprocess.run(['node','test/pact/run.mjs','all'],cwd=ROOT,check=True,
+                   env={**os.environ,'QUALITY_TEST_ENV':'docker-local-only'})
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
     STATE.mkdir(exist_ok=True)
-    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'finished_at':time.time()},indent=2))
+    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'plan':plan,'finished_at':time.time()},indent=2))
 
 
 def install_hooks():
     repositories=[ROOT]
-    expected=str(ROOT/'.githooks')
+    expected='.githooks'
+    previous_paths={str(Path(line.removeprefix('worktree '))/'.githooks')
+                    for line in git(ROOT,'worktree','list','--porcelain').splitlines()
+                    if line.startswith('worktree ')}
     for repo in repositories:
         current=subprocess.run(['git','-C',str(repo),'config','--get','core.hooksPath'],capture_output=True,text=True).stdout.strip()
         if not current:
             hooks=Path(git(repo,'rev-parse','--path-format=absolute','--git-path','hooks'))
             active=[p.name for p in hooks.glob('*') if p.is_file() and not p.name.endswith('.sample') and os.access(p,os.X_OK)]
             if active:raise RuntimeError(f'{repo.name} tiene hooks Git propios ({active}); integrar el gate sin desactivarlos.')
-        if current and current!=expected:raise RuntimeError(f'{repo.name} tiene hooks propios ({current}); integrar el gate sin sustituirlos.')
+        if current and current!=expected and current not in previous_paths:raise RuntimeError(f'{repo.name} tiene hooks propios ({current}); integrar el gate sin sustituirlos.')
     for repo in repositories:
         subprocess.run(['git','-C',str(repo),'config','--local','core.hooksPath',expected],check=True)
     print('Hook pre-push instalado en la raíz del monorepo.')
@@ -122,10 +160,12 @@ def main():
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
     if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
-    path=args.path or classify(changed_paths(args.base,repo))
+    plan = impact_plan(args.base)
+    selected = plan['mode'] if plan['mode'] in {'review-only','component'} else plan['integration_path']
+    path=args.path or selected
     if args.command=='plan':print(path);return
     if args.command in ('create-pr','pre-push'):clean(repo)
-    validate_or_run(path,args.force)
+    validate_or_run(path,args.force,args.base,plan)
     if args.command=='create-pr':
         if forward and forward[0]=='--':forward=forward[1:]
         subprocess.run(['gh','pr','create',*forward],cwd=repo,check=True)

@@ -116,10 +116,10 @@ qa-hooks: ## Instala el gate pre-push en el repositorio y sus submódulos
 	python3 test/quality/pr_gate.py install
 
 qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
-	python3 test/quality/pr_gate.py check
+	python3 test/quality/pr_gate.py check --base "$(BASE)"
 
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
-	python3 test/quality/pr_gate.py create-pr -- $(PR_ARGS)
+	python3 test/quality/pr_gate.py create-pr --base "$(BASE)" -- $(PR_ARGS)
 
 .PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
@@ -171,13 +171,27 @@ verify-full: check-dirs ## Suite completa de cada componente, incluido el gate D
 deps: check-dirs ## Instala las dependencias de cada componente
 
 verify-quick verify-normal verify-full deps:
-	@for dir in $(VERIFY_DIRS); do \
+	@plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
+	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
+	if [ "$@" != deps ] && [ "$$mode" = review-only ]; then \
+		echo "$@: revisión humana requerida; pruebas no aplicables"; exit 0; \
+	fi; \
+	if [ "$@" != deps ] && { [ "$$mode" = component ] || [ "$$mode" = integration ]; }; then \
+		$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"; exit $$?; \
+	fi; \
+	for dir in $(VERIFY_DIRS); do \
 		echo "==> $@ in $$dir"; \
 		$(MAKE) --no-print-directory -C "$$dir" $@ REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)" || { echo "VERIFY_FAIL: $@ ($$dir)"; exit 1; }; \
 	done
 
 verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
-	@level="$(VERIFY_LEVEL)"; \
+	@if [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
+		echo "verify-pr: revisión humana requerida; pruebas no aplicables"; exit 0; \
+	fi; \
+	plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
+	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
+	if [ "$$mode" = component ]; then $(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)"; exit $$?; fi; \
+	level="$(VERIFY_LEVEL)"; \
 	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
 	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
 	if [ "$$level" != critical ]; then \
@@ -200,3 +214,17 @@ verify-smoke: ## Comprobación de solo lectura de un entorno desplegado (BASE_UR
 	@$(SMOKE) --base-url "$(BASE_URL)" --expected-commit "$(EXPECTED_COMMIT)"
 
 .PHONY: verify-quick verify-pr verify-full verify-smoke verify-low verify-normal deps check-dirs
+
+pact-deps: ## Instala las herramientas de contrato fijadas en el lockfile
+	npm ci --prefix test/pact
+
+pact-consumer: ## Contratos de consumidores (PACT_PARTICIPANTS permite seleccionar)
+	node test/pact/run.mjs consumer $(PACT_PARTICIPANTS)
+
+pact-provider: ## Verificación de proveedores QA contra los contratos generados
+	QUALITY_TEST_ENV=docker-local-only node test/pact/run.mjs provider $(PACT_PARTICIPANTS)
+
+test-plan: ## Explica las pruebas seleccionadas con la política de la rama base
+	$(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan
+
+.PHONY: pact-deps pact-consumer pact-provider test-plan

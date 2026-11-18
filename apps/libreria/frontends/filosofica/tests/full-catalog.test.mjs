@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { fetchCatalogBatch } from '../src/lib/data/catalog-client.mjs'
 function setup(auth = {}) {
   const calls = []
   const concurrency = {active: 0, peak: 0}
   const items = Array.from({ length: 1297 }, (_, i) => ({ id: `book_${i}`, ready: i !== 501 }))
   const dependencies = {
+    './catalog-client.mjs': { fetchCatalogBatch },
     '@lib/config': { sdk: { client: { fetch: async (_url, options) => { calls.push(options); concurrency.active++; concurrency.peak = Math.max(concurrency.peak, concurrency.active); await Promise.resolve(); concurrency.active--; const {query} = options; return { products: items.slice(query.offset, query.offset + query.limit), count: items.length } } } } },
     '@lib/util/sort-products': {},
     '@modules/literaria/lib/book-adapter': { isPublicCatalogProduct: p => p.ready },

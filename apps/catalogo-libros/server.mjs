@@ -1,6 +1,12 @@
 import { createServer } from 'node:http';
-import { syncProducts } from './scripts/sync-akeneo-products.mjs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCoalescingSyncQueue } from './src/sync-queue.mjs';
+
+const syncProducts = async (options) => {
+  const { syncProducts: execute } = await import('./scripts/sync-akeneo-products.mjs');
+  return execute(options);
+};
 
 /**
  * Disparador HTTP del sincronizador ONIX → Akeneo.
@@ -21,11 +27,6 @@ const json = (response, status, body) => {
   response.end(payload);
 };
 
-const authorized = (request) => {
-  if (!SECRET) return true;
-  const header = request.headers.authorization ?? '';
-  return header === `Bearer ${SECRET}`;
-};
 
 const readBody = async (request) => {
   const chunks = [];
@@ -41,75 +42,82 @@ const readBody = async (request) => {
 // Directus guarda un libro y sus relaciones en varias escrituras. Los webhooks
 // que llegan durante una sincronización se fusionan en una única pasada
 // siguiente, evitando 409 y manteniendo la última versión completa del libro.
-const syncQueue = createCoalescingSyncQueue(syncProducts);
+export function createSyncServer({ sync = syncProducts, secret = SECRET } = {}) {
+  const syncQueue = createCoalescingSyncQueue(sync);
+  const authorized = (request) => !secret || request.headers.authorization === `Bearer ${secret}`;
 
-const server = createServer(async (request, response) => {
-  const url = new URL(request.url, `http://${request.headers.host}`);
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, `http://${request.headers.host}`);
 
-  if (url.pathname === '/health') {
-    return json(response, 200, {
-      ok: true,
-      service: 'onix-akeneo-sync',
-      queue: syncQueue.state()
-    });
-  }
+    if (url.pathname === '/health') {
+      return json(response, 200, {
+        ok: true,
+        service: 'onix-akeneo-sync',
+        queue: syncQueue.state()
+      });
+    }
 
-  const asyncSync = url.pathname === '/sync/products/async';
-  if (!asyncSync && url.pathname !== '/sync/products') {
-    return json(response, 404, { error: 'Ruta no encontrada.' });
-  }
-  if (request.method !== 'POST') {
-    return json(response, 405, { error: 'Usa POST.' });
-  }
-  if (!authorized(request)) {
-    return json(response, 401, { error: 'Falta o no coincide el bearer de SYNC_SECRET.' });
-  }
-  const body = await readBody(request);
-  const options = {
-    since: body.since ?? url.searchParams.get('since') ?? null,
-    isbns: body.isbns ?? (url.searchParams.get('isbn')?.split(',') ?? null)
-  };
+    const asyncSync = url.pathname === '/sync/products/async';
+    if (!asyncSync && url.pathname !== '/sync/products') {
+      return json(response, 404, { error: 'Ruta no encontrada.' });
+    }
+    if (request.method !== 'POST') {
+      return json(response, 405, { error: 'Usa POST.' });
+    }
+    if (!authorized(request)) {
+      return json(response, 401, { error: 'Falta o no coincide el bearer de SYNC_SECRET.' });
+    }
+    const body = await readBody(request);
+    const options = {
+      since: body.since ?? url.searchParams.get('since') ?? null,
+      isbns: body.isbns ?? (url.searchParams.get('isbn')?.split(',') ?? null)
+    };
 
-  const startedAt = new Date().toISOString();
-  if (asyncSync) {
-    syncQueue.enqueue(options).then(({ report, queue }) => {
-      const failed = report.products.failed + report.associations.failed;
-      console.log(JSON.stringify({
-        event: 'async-sync-completed',
+    const startedAt = new Date().toISOString();
+    if (asyncSync) {
+      syncQueue.enqueue(options).then(({ report, queue }) => {
+        const failed = report.products.failed + report.associations.failed;
+        console.log(JSON.stringify({
+          event: 'async-sync-completed',
+          startedAt,
+          failed,
+          queue,
+          products: report.products.ok,
+          associations: report.associations.ok
+        }));
+      }).catch((error) => {
+        console.error('Sincronización asíncrona fallida:', error);
+      });
+      return json(response, 202, {
+        accepted: true,
         startedAt,
-        failed,
-        queue,
-        products: report.products.ok,
-        associations: report.associations.ok
-      }));
-    }).catch((error) => {
-      console.error('Sincronización asíncrona fallida:', error);
-    });
-    return json(response, 202, {
-      accepted: true,
-      startedAt,
-      options,
-      queue: syncQueue.state()
-    });
-  }
+        options,
+        queue: syncQueue.state()
+      });
+    }
 
-  try {
-    const result = await syncQueue.enqueue(options);
-    const { report } = result;
-    const failed = report.products.failed + report.associations.failed;
-    json(response, failed ? 207 : 200, {
-      startedAt,
-      options: result.options,
-      queue: result.queue,
-      report
-    });
-  } catch (error) {
-    console.error('Sincronización fallida:', error);
-    json(response, 500, { startedAt, options, error: error.message });
-  }
-});
+    try {
+      const result = await syncQueue.enqueue(options);
+      const { report } = result;
+      const failed = report.products.failed + report.associations.failed;
+      json(response, failed ? 207 : 200, {
+        startedAt,
+        options: result.options,
+        queue: result.queue,
+        report
+      });
+    } catch (error) {
+      console.error('Sincronización fallida:', error);
+      json(response, 500, { startedAt, options, error: error.message });
+    }
+  });
+  return server;
+}
 
-server.listen(PORT, () => {
-  console.log(`Sincronizador ONIX → Akeneo escuchando en :${PORT}`);
-  if (!SECRET) console.warn('AVISO: SYNC_SECRET no está definido, el endpoint queda abierto.');
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = createSyncServer();
+  server.listen(PORT, () => {
+    console.log(`Sincronizador ONIX → Akeneo escuchando en :${PORT}`);
+    if (!SECRET) console.warn('AVISO: SYNC_SECRET no está definido, el endpoint queda abierto.');
+  });
+}

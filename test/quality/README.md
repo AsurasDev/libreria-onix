@@ -84,7 +84,33 @@ Una referencia inexistente falla. CI **no puede generar ni aprobar referencias**
 
 Se guardan muestras y métricas en `.local-quality/reports/performance`. Estas pruebas detectan regresiones en Docker/CI; no son estadísticas de usuarios reales ni sustituyen métricas de producción. La ventana móvil comprueba esa presentación y su tiempo de carga; no emula una red celular.
 
+## Selección por impacto y Pact
+
+La política de la rama base distingue revisión documental, componentes aislados e integración. Las tiendas, Medusa y n8n disponen de contratos Pact junto a sus componentes. El alcance inicial, los comandos y el soporte de worktrees se describen en [Selección de pruebas por impacto y contratos Pact](../../docs/testing-impact-pact.md).
+
 ## PR: comando, hook y CI
+
+
+### Cambios que requieren revisión humana
+
+La política `.agent-workflow/test_scope.py` distingue los cambios exclusivamente escritos de los cambios que requieren pruebas. Se aplica a `verify-quick`, `verify-pr`, `verify-full`, `qa-pr-check`, el hook y los tres checks de CI. Los comandos explícitos `make qa` y `make qa-ci` siguen ejecutando las suites solicitadas.
+
+| Material escrito | Rutas admitidas |
+|---|---|
+| Runbooks, ADR, guías e informes | Archivos Markdown, RST y AsciiDoc en `docs/` |
+| Documentos de raíz | `README.md`, `PROGRESS.md`, `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`, `LICENSE.md` |
+| Documentación de componentes | Nombres explícitos como `README.md`, `AGENTS.md`, `CLAUDE.md`, `DEPLOYMENT.md`, `VALIDATION.md` e `INTEGRACION.md` bajo `apps/` y `test/` |
+| Especificaciones escritas | Markdown, RST y AsciiDoc bajo `apps/**/specs/` |
+| Instrucciones de agentes | Markdown bajo `.claude/agents/`, `.claude/skills/`, `.agents/agents/` y `.agents/skills/` |
+
+La revisión humana comprueba el significado y la coherencia de lo escrito. Un PR documental conserva los checks obligatorios y el requisito humano `ready-to-merge` en `verify-full`; los pasos de instalación, build y pruebas no se ejecutan. El resumen de CI explica la selección. No se cambia el nombre de ningún check obligatorio.
+
+Una extensión de texto por sí sola no concede la excepción. Datos de ejecución, dependencias (`requirements.txt`, `modules.txt`), scripts, configuración, recursos publicados, fixtures, plantillas y formatos desconocidos requieren pruebas. Las rutas con `src`, `public`, `static`, `fixtures`, `__fixtures__` o `templates` tampoco entran en la excepción. Un cambio mixto, un renombrado de código a documento, un enlace simbólico o permisos ejecutables requiere pruebas.
+
+CI y la selección local leen la política desde la referencia base. Si falta esa política, la historia es desconocida o el diff está vacío, se ejecutan las pruebas habituales. Por eso el PR que introduce esta selección conserva su validación completa; la excepción estará disponible cuando la política esté en la rama base.
+
+El recibo documental conserva la huella y la caducidad habituales, con `path: review-only`, `passed: []` y `review_required: true`. No certifica aprobación humana ni cubre cambios ejecutables. El gate y el hook recalculan la selección ante cada cambio.
+
 
 ```sh
 make qa-hooks
@@ -95,7 +121,7 @@ make pr PR_ARGS="--draft --fill"
 
 El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. `AGENTS.md` exige este flujo al pedir un PR al agente. Git no tiene un evento nativo `pre-pr`: un usuario puede crear un PR desde la web o saltarse hooks locales, por lo que el control remoto es necesario para impedir una fusión sin pruebas.
 
-El recibo local registra todas las suites, alcance, hora y una huella de HEAD y de todos los archivos del monorepo, incluidos los cambios no ignorados. Caduca a las 24 horas y se invalida al cambiar las fuentes; un fallo no emite recibo. Las imágenes precargadas en CI deben llevar la misma huella de las fuentes. Un conjunto verde de otro commit o una imagen obsoleta no sirven para crear el PR mediante este comando. Los cambios de fronteras amplían la cobertura a `catalog` o `full`; no reducen el core obligatorio. En esos alcances el gate ejecuta directamente `run.py all --path <alcance>`, que repite las unitarias y selecciona todas las pruebas `smoke` de core (sus marcadores y servicios son un superconjunto), en vez de preparar dos veces el stack con `ci` y `all`. Las unitarias corren en paralelo con el arranque de servicios y cada fase imprime su duración (`Quality phase <nombre>: Ns`).
+Para cambios ejecutables, el recibo local registra todas las suites, alcance, hora y una huella de HEAD y de todos los archivos del monorepo, incluidos los cambios no ignorados. Caduca a las 24 horas y se invalida al cambiar las fuentes; un fallo no emite recibo. Las imágenes precargadas en CI deben llevar la misma huella de las fuentes. Un conjunto verde de otro commit o una imagen obsoleta no sirven para crear el PR mediante este comando. Los cambios de fronteras amplían la cobertura a `catalog` o `full`; no reducen el core obligatorio cuando las pruebas son aplicables. En esos alcances el gate ejecuta directamente `run.py all --path <alcance>`, que repite las unitarias y selecciona todas las pruebas `smoke` de core (sus marcadores y servicios son un superconjunto), en vez de preparar dos veces el stack con `ci` y `all`. Las unitarias corren en paralelo con el arranque de servicios y cada fase imprime su duración (`Quality phase <nombre>: Ns`).
 
 El hook no reemplaza otros hooks existentes: el instalador se detiene si encuentra un `core.hooksPath` diferente para poder integrarlos. La creación del PR exige un árbol de trabajo limpio en el monorepo.
 
