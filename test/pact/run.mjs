@@ -11,7 +11,7 @@ if (selected.some((name) => ![...stores, 'n8n'].includes(name))) {
   throw new Error('Unknown Pact participant');
 }
 const participants = selected.length ? selected : [...stores, 'n8n'];
-const files = [];
+const files = ['test/pact/qa-state.test.mjs'];
 if (mode !== 'provider') {
   for (const participant of participants) {
     const contract = participant === 'n8n' ? 'n8n-onix-onix-sync.json'

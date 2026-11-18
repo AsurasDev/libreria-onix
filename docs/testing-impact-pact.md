@@ -26,7 +26,7 @@ Si falta la política en la rama base, no puede leerse la historia o no hay un d
 
 Las tiendas ejecutan el mismo transporte `catalog-client.mjs` que usa su acción de servidor `listProducts`, con el SDK de Medusa fijado en la misma versión que las apps. Se conservan los filtros, la paginación, el orden estable y la separación entre caché pública y precios de cliente. Las pruebas existentes del catálogo usan ese transporte real.
 
-Medusa verifica los tres contratos en `apps/libreria/backend/tests/pact/provider/`. Los estados del proveedor seleccionan los libros, región y canales de los fixtures QA existentes. La verificación exige `QUALITY_TEST_ENV=docker-local-only` y un endpoint local.
+Medusa verifica los tres contratos en `apps/libreria/backend/tests/pact/provider/`. Los estados del proveedor seleccionan los libros, región y canales de los fixtures QA existentes. El contenedor exporta por stdout únicamente los campos públicos necesarios; se conservan los permisos 0600 y los JWT de clientes quedan excluidos. La verificación exige `QUALITY_TEST_ENV=docker-local-only` y un endpoint local.
 
 n8n ejecuta en un contenedor desechable el JSON versionado de `01-onix-a-akeneo.json`. Se añaden únicamente identificadores de importación; sus nodos, expresiones y conexiones se conservan. El destino del nodo HTTP apunta al servidor Pact a través de variables QA. El test verifica el envío y la respuesta final del workflow, además del rechazo de una entrada sin autenticación. El contenedor y el directorio temporal se eliminan al finalizar.
 

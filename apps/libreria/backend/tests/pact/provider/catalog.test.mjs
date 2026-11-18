@@ -1,6 +1,7 @@
 import test from 'node:test';
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { pactDirectory, root, Verifier } from '../../../../../../test/pact/runtime.mjs';
 
 test('Medusa satisfies the catalog contracts of all three storefronts', async () => {
@@ -11,8 +12,13 @@ test('Medusa satisfies the catalog contracts of all three storefronts', async ()
   if (!['127.0.0.1', 'localhost', 'medusa'].includes(url.hostname)) {
     throw new Error('Refusing a provider outside the local QA environment');
   }
-  const fixturePath = resolve(root, process.env.PACT_FIXTURE ?? '.local-quality/fixture.json');
-  const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
+  // Linux QA fixtures are mode 0600 and owned by the container user. Export
+  // only the public catalog fields through that container, preserving permissions.
+  const fixture = JSON.parse(execFileSync('docker', [
+    'compose', '--project-name', 'literaria-quality', '-f',
+    resolve(root, 'test/quality/compose.yaml'), 'exec', '-T', 'medusa',
+    'node', '/quality/export-pact-state.cjs',
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
   const names = ['literaria', 'filosofica', 'segundazo'];
   const files = await readdir(pactDirectory);
   const contracts = names.map((name) => {
