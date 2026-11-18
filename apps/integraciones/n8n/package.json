@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test test/*.test.mjs",
-    "test:pact": "node ../../../test/pact/run.mjs consumer n8n"
+    "test": "npm run test:unit && npm run test:workflows",
+    "test:pact": "node ../../../test/pact/run.mjs consumer n8n",
+    "test:workflows": "node --test tests/workflows/*.test.mjs",
+    "test:unit": "node --experimental-vm-modules --test tests/unit/*.test.mjs"
   },
   "engines": {
     "node": ">=22"

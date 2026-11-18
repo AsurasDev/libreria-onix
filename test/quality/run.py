@@ -131,14 +131,14 @@ def unit_suites():
     if os.environ.get('QUALITY_PREBUILT')!='1':
         run(['docker','build','--platform','linux/amd64','--target','builder','-t','libreria-quality-backend-unit:local','apps/libreria/backend'])
     run(['docker','run','--rm','--network','none','libreria-quality-backend-unit:local','pnpm','run','test:unit'])
-    compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','node --test test/*.test.mjs')
+    compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','npm test')
     compose('run','--rm','-T','--no-deps','tools','sh','-c','cd /app/integraciones/n8n && npm test')
     run(['docker','run','--rm','--network','none',
          '--mount',f'type=bind,src={ROOT / "apps/libreria/mercadopago"},target=/quality-plugin,readonly',
          '--mount',f'type=bind,src={ROOT / "test/quality/scripts/test-payment-plugin.sh"},target=/quality-plugin-tests.sh,readonly',
          'libreria-quality-backend-unit:local','sh','/quality-plugin-tests.sh'])
-    compose('run','--rm','-T','--no-deps','--entrypoint','python','runner',
-            '-m','unittest','discover','-s','apps/inventario/scripts','-p','test_*py')
+    compose('run','--rm','-T','--no-deps','--entrypoint','python','-e','PYTHONPATH=/workspace/apps/inventario/scripts','runner',
+            '-m','unittest','discover','-s','apps/inventario/scripts/tests/unit','-p','test_*py')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

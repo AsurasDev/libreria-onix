@@ -49,4 +49,4 @@ deps: check-python
 	@$(DEPS_CMD) || { echo "VERIFY_FAIL: $@"; exit 1; }
 
 test: check-python
-	@PYTHONPATH=. $(PYTHON) -m unittest discover -s tests || { echo "VERIFY_FAIL: $@"; exit 1; }
+	@PYTHONPATH=. $(PYTHON) -m unittest discover -s tests/unit || { echo "VERIFY_FAIL: $@"; exit 1; }

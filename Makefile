@@ -43,6 +43,16 @@ clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba l
 
 .PHONY: help clone test prod-guard prod-onix-verify prod-sync status test-local clean-local
 
+# Owned-source unit coverage. Missing reports or a per-app result below 90% fail.
+COVERAGE_APPS ?=
+.PHONY: coverage-deps coverage-unit
+coverage-deps:
+	npm ci --prefix test/unit-coverage --cache .local-quality/npm-cache
+	python3 -m pip install --target .local-quality/coverage-python --cache-dir .local-quality/pip-cache -r test/unit-coverage/requirements.txt
+
+coverage-unit:
+	PYTHONPATH="$(CURDIR)/.local-quality/coverage-python:$${PYTHONPATH}" python3 test/unit-coverage/run.py $(COVERAGE_APPS)
+
 # Contenedores locales de test/integracion: run-local-pool.py lee sus credenciales
 # y fija TEST_TARGET=local; run.mjs rechaza cualquier destino que no sea local.
 test-contracts: ## Contratos reales de las APIs de la librería (contenedores locales)
@@ -57,7 +67,7 @@ test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa (contenedores
 .PHONY: test-contracts test-integration-paths test-erp-path
 
 test-pricing: ## PVP más importación y cruce TRM × USD por EUR
-	python3 -m unittest discover -s apps/inventario/scripts -p 'test_*py'
+	PYTHONPATH="$(CURDIR)/apps/inventario/scripts:$${PYTHONPATH}" python3 -m unittest discover -s apps/inventario/scripts/tests/unit -p 'test_*py'
 
 .PHONY: test-pricing
 

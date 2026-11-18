@@ -1,0 +1,89 @@
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from enrichment import scrape, worker
+from test_enrichment import FakeAPI
+
+ISBN = '9788433980830'
+TEMP_ROOT = Path(__file__).resolve().parents[4] / '.local-quality/unit-test-temp'
+TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+
+
+class WorkerLifecycleTests(unittest.TestCase):
+    def test_shutdown_terminates_only_a_running_child(self):
+        child = Mock(); child.poll.return_value = None
+        with patch.object(worker, 'STOP', False), patch.object(worker, 'CHILD', child):
+            worker.stop(None, None)
+            self.assertTrue(worker.STOP)
+            child.terminate.assert_called_once()
+        child.reset_mock(); child.poll.return_value = 0
+        with patch.object(worker, 'STOP', False), patch.object(worker, 'CHILD', child):
+            worker.stop(None, None)
+            child.terminate.assert_not_called()
+
+    def test_timeout_marks_interrupted_and_kills_a_child_that_refuses_termination(self):
+        api = FakeAPI()
+        row = {'id': 'pending', 'isbn13': ISBN, 'publisher': 'ANAGRAMA', 'source_title': 'Title'}
+        api.data['pending_books'] = [row]
+        child = Mock(); child.poll.return_value = None
+        child.wait.side_effect = [subprocess.TimeoutExpired('fixture', 5), None]
+        with patch.object(worker, 'STOP', False), patch.object(worker, 'CHILD', None), \
+             patch.object(worker.subprocess, 'Popen', return_value=child), \
+             patch.object(worker.time, 'monotonic', side_effect=[0, 301]), patch('builtins.print'):
+            self.assertEqual(worker.process_one(api, row, {'script_key': 'anagrama_v1'}), 'interrupted')
+        child.terminate.assert_called_once(); child.kill.assert_called_once()
+        self.assertIn('300 segundos', api.data['pending_books'][0]['result_message'])
+
+    def run_once(self, argv, rows, mappings=None, status='completed'):
+        api = Mock()
+        api.rows.side_effect = lambda collection, *args, **kwargs: (
+            [{'publisher_text': 'ANAGRAMA', 'script_key': 'anagrama_v1'}] if collection == 'publisher_extractors' and mappings is None
+            else mappings if collection == 'publisher_extractors' else rows)
+        with patch('sys.argv', ['worker', *argv]), patch.object(worker, 'Directus', return_value=api), \
+             patch.object(worker.signal, 'signal'), patch.object(worker, 'STOP', False), \
+             patch.object(worker, 'interrupted_records'), patch.object(worker, 'process_one', return_value=status) as process, \
+             patch('builtins.print'):
+            result = worker.main()
+        return result, process
+
+    def test_once_selects_only_supported_publishers_and_reports_the_processing_result(self):
+        row = {'id': 'pending', 'isbn13': ISBN, 'publisher': 'ANAGRAMA'}
+        for status, expected in [('completed', 0), ('error', 1), ('interrupted', 1)]:
+            result, process = self.run_once(['--once'], [{'publisher': 'Unsupported'}, row], status=status)
+            self.assertEqual(result, expected)
+            self.assertEqual(process.call_args.args[1], row)
+        result, process = self.run_once(['--once'], [])
+        self.assertEqual(result, 1); process.assert_not_called()
+
+    def test_explicit_isbn_refuses_missing_processing_or_wrong_publisher_rows(self):
+        args = ['--isbn', ISBN, '--publisher', 'ANAGRAMA']
+        for rows in [[], [{'publisher': 'ANAGRAMA', 'extraction_status': 'processing'}], [{'publisher': 'Other'}]]:
+            result, process = self.run_once(args, rows)
+            self.assertEqual(result, 1); process.assert_not_called()
+        row = {'id': 'pending', 'isbn13': ISBN, 'publisher': 'ANAGRAMA'}
+        self.assertEqual(self.run_once(args, [row])[0], 0)
+        for argv in [['--isbn', ISBN], ['--publisher', 'ANAGRAMA']]:
+            with patch('sys.argv', ['worker', *argv]), patch('sys.stderr'), self.assertRaises(SystemExit):
+                worker.main()
+
+    def test_scrape_cli_writes_one_result_and_refuses_zero_or_multiple_results(self):
+        for publisher, count, expected in [('ANAGRAMA', 1, 0), ('SEIX BARRAL', 1, 0), ('ANAGRAMA', 0, 2), ('ANAGRAMA', 2, 2)]:
+            with self.subTest(publisher=publisher, count=count), tempfile.TemporaryDirectory(dir=TEMP_ROOT) as directory:
+                target = Path(directory) / 'book.json'
+                crawler = SimpleNamespace(signals=Mock(), stats=Mock(get_value=lambda key: 'fixture error'))
+                callbacks = []
+                crawler.signals.connect.side_effect = lambda callback, **kwargs: callbacks.append(callback)
+                process = Mock(); process.create_crawler.return_value = crawler
+                process.start.side_effect = lambda: [callbacks[0]({'isbn13': ISBN}, None, None) for _ in range(count)]
+                with patch('sys.argv', ['scrape', '--publisher', publisher, '--isbn', ISBN, '--output', str(target), '--title', 'Title']), \
+                     patch.object(scrape, 'CrawlerProcess', return_value=process), patch('builtins.print'):
+                    self.assertEqual(scrape.main(), expected)
+                if expected == 0:
+                    self.assertEqual(json.loads(target.read_text()), {'isbn13': ISBN})
+                else:
+                    self.assertFalse(target.exists())

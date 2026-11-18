@@ -31,17 +31,22 @@ export function createLoader(mocks = {}) {
     if (cache.has(file)) return cache.get(file).exports
     const module = { exports: {} }
     cache.set(file, module)
-    const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
       fileName: file,
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-    }).outputText
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true, sourceMap: true, inlineSources: true },
+    })
     const require = (name) => {
       if (name in mocks) return mocks[name]
       const project = resolveProject(name, file)
       if (project) return load(project)
       return nodeRequire(name)
     }
-    vm.runInThisContext(`(function (exports, require, module) {${js}\n})`, { filename: file })(module.exports, require, module)
+    const map = JSON.parse(compiled.sourceMapText)
+    map.sources = [file]
+    map.mappings = ';' + map.mappings
+    const js = compiled.outputText.replace(/\/\/# sourceMappingURL=.*$/m, '')
+    const url = 'data:application/json;base64,' + Buffer.from(JSON.stringify(map)).toString('base64')
+    vm.runInThisContext(`(function (exports, require, module) {\n${js}\n})\n//# sourceMappingURL=${url}`, { filename: file })(module.exports, require, module)
     return module.exports
   }
   return (relativeToSrc) => load(path.join(src, relativeToSrc))

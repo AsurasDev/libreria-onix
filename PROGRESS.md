@@ -1,5 +1,21 @@
 # PROGRESS
 
+## Trabajo activo — unitarias y cobertura mínima del 90 %
+
+18 nov 2026. Worktree `.local-quality/wt-unit-coverage`, rama `feat/unit-coverage-90`, base main `d8d0c37` (PR #22 fusionada). Objetivo: estructura explícita de unitarias, medición por app del código propio y al menos 90 % de líneas. No se declara cumplido globalmente.
+
+Implementado: 140 archivos de pruebas existentes reubicados bajo tests/unit sin eliminar assertions, integración propia bajo tests/integration (incluido Medusa), JSON n8n bajo tests/workflows; scripts de ERP bajo scripts/tests/unit. Actualizados runners, Makefiles, Docker y selección por impacto. Se conserva el comando antiguo test:integration:modules como alias de test:unit:modules (ya ejecutaba unitarias). El lint backend incluye ahora src y tests/unit para mantener las comprobaciones anteriores al movimiento.
+
+Herramientas: test/unit-coverage (c8 10.1.3, coverage.py 7.10.7 y Jest existente), make coverage-deps y make coverage-unit; umbral estricto 90 por app, HTML/JSON/LCOV y controles de informe obsoleto, denominador vacío y redondeo. Solo se excluyen pruebas/declaraciones/dependencias/datos generados. Las migraciones y el starter siguen incluidos. La medición inicial de inventario incluía por error integration_tests.py; quedó excluido como archivo de pruebas, no como código productivo.
+
+Ya superan 90 % de líneas: catálogo 93.44 %, enriquecimiento 90.12 %, Mercado Pago 94.06 % (mapas a TS), monitoring 98.69 % (fuente probado directamente), n8n safe-start 100 % (no incluye cobertura de líneas de JSON). Siguen pendientes backend, las tres tiendas, inventario y gate. PHP/Akeneo aún carece de suite propia y no hay php/composer locales; el comando global devuelve fallo explícito. Las cifras de las tiendas aún son provisionales por el alcance de las cargas VM.
+
+Casos nuevos: OAuth/paginación/bulk Akeneo, descargas de listas ONIX/Thema con controles de integridad, bootstrap/seed/snapshot/limpieza; clientes Directus y ciclo de extractores/worker; arranque seguro n8n; RUM/OTLP; políticas de costos y disponibilidad ERP; límites API backend, snapshots absolutos/reservas y webhooks. Se corrigió un fallo real de render-snapshot al crear alias para relaciones sin oneField, y la aceptación de firmas HMAC con sufijos no hexadecimales.
+
+Verificación: make verify-quick con PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false aprobó los 11 adaptadores y 213 pruebas del gate antes de los últimos casos backend; backend revalidado después: lint, tipos y 224 casos aprobados. Pact consumidores tiendas 3/3 y soporte 4/4 aprobados. make coverage-unit para las cinco apps anteriores exit 0; global exit 2 de Make por apps bajo 90 y PHP sin herramientas. Docker sigue devolviendo permission denied al socket de Colima. No hay recibo QA completo ni PR nueva.
+
+Siguiente paso: finalizar la revalidación backend, continuar casos de migraciones/workflows hasta 90 %, luego inventario y tiendas, preparar PHP y CI. No fusionar ni publicar como completado el objetivo global. Reportes en .local-quality/coverage y logs .local-quality/*coverage*.log.
+
 ## Ajuste en preparación — pruebas aplicables y revisión documental
 
 Rama local `chore/review-only-changes` en `.local-quality/docs-test-selection/`, basada en el snapshot `f32a88f` del PR #21. GitHub informa que #21 sigue abierto y ahora está en `776cb6d`; la actualización del clon falló por DNS (`Could not resolve host: github.com`). Antes de publicar, actualizar/reconciliar con esa rama o con main tras su fusión.

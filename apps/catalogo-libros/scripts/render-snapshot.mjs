@@ -108,7 +108,7 @@ const snapshotFields = collections.flatMap((definition) => {
   }));
 
   const aliasFields = relations
-    .filter((relation) => relation.oneCollection === definition.collection)
+    .filter((relation) => relation.oneField && relation.oneCollection === definition.collection)
     .map((relation, index) => {
       const item = aliasField(relation);
       return {

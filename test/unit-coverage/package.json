@@ -1,0 +1,11 @@
+{
+  "name": "booksstores-unit-coverage",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "c8": "10.1.3"
+  }
+}

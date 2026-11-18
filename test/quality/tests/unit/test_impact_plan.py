@@ -32,6 +32,29 @@ def test_two_isolated_apps_do_not_trigger_full_stack():
 
 
 @pytest.mark.parametrize('path', [
+    'apps/libreria/backend/tests/unit/lib/wishlist.unit.spec.ts',
+    'apps/libreria/frontends/literaria/tests/unit/catalog-client.test.mjs',
+    'apps/catalogo-libros/tests/unit/akeneo-client.test.mjs',
+    'apps/integraciones/n8n/tests/unit/safe-start.test.mjs',
+    'apps/inventario/bookstore_imports/tests/unit/test_parser.py',
+    'apps/enriquecimiento-editorial/tests/unit/test_directus.py',
+    'apps/libreria/mercadopago/tests/unit/client.test.cjs',
+    'apps/monitoring/tests/unit/preload.test.cjs',
+])
+def test_relocated_unit_suites_keep_the_isolated_app_plan(path):
+    assert policy.plan_paths([path])['mode'] == 'component'
+
+
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/tests/integration/http/mercadopago.spec.ts',
+    'apps/catalogo-libros/tests/integration/sync-server.test.mjs',
+    'apps/monitoring/tests/integration/agent.test.cjs',
+])
+def test_integration_suites_are_not_classified_as_isolated_unit_changes(path):
+    assert policy.plan_paths([path])['mode'] != 'component'
+
+
+@pytest.mark.parametrize('path', [
     'src/lib/data/products.ts', 'src/modules/checkout/components/payment/index.tsx',
     'src/modules/cart/components/item/index.tsx', 'src/app/api/mercadopago/route.ts',
     'src/modules/literaria/lib/book-adapter.ts',

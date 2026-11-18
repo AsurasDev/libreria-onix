@@ -63,4 +63,4 @@ test: check-pm
 # Las pruebas de integración de Medusa necesitan PostgreSQL y Redis disponibles.
 integration: check-pm
 	@$(PM) run test:integration:http || { echo "VERIFY_FAIL: $@"; exit 1; }
-	@$(PM) run test:integration:modules || { echo "VERIFY_FAIL: $@"; exit 1; }
+	@$(PM) run test:unit:modules || { echo "VERIFY_FAIL: $@"; exit 1; }

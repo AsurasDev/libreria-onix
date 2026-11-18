@@ -14,7 +14,7 @@ ENV NEXT_PUBLIC_MEDUSA_BACKEND_URL=http://medusa:9000 \
     NEXT_PUBLIC_BASE_URL=http://storefront:8000 NEXT_PUBLIC_DEFAULT_REGION=co \
     NEXT_TELEMETRY_DISABLED=1
 RUN for app in literaria segundazo filosofica; do \
-      (cd frontends/$app && ../../node_modules/.bin/tsc --noEmit && node --test tests/*.test.mjs) || exit 1; \
+      (cd frontends/$app && ../../node_modules/.bin/tsc --noEmit && node --test tests/unit/*.test.mjs) || exit 1; \
     done
 RUN npm run build --workspace=@dtc/storefront
 FROM node:22.22.2-alpine
