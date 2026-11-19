@@ -14,9 +14,11 @@ Casos nuevos: OAuth/paginación/bulk Akeneo, descargas de listas ONIX/Thema con 
 
 Avance del 19 nov: añadidas 14 pruebas de backend para seeds y migraciones idempotentes (autores, editoriales, textos UI, aprovisionamiento de tiendas, Mercado Pago y guardas SQL) y para la sincronización Akeneo (correlación, altas, actualizaciones, bajas y retirada segura de productos). La cobertura backend subió de 49.37 % a 60.57 % (1332/2199 líneas); todavía falla correctamente el umbral de 90 %. No se excluyó código productivo ni se redujo el umbral.
 
+Segundo avance del 19 nov: backend ya supera el umbral con 90.39 % (2059/2278 líneas). Se cubrieron conciliación canónica/local/Segundazo, migración Colombia/COP, cleanup legacy autorizado, seed inicial, fuentes Akeneo/Directus, job periódico, wishlist, intereses y búsquedas frecuentes. Lint y TypeScript aprobaron; 43 suites y 275/275 unitarias aprobaron. El medidor backend terminó `passed`; no se cambiaron fuentes productivas, exclusiones ni el umbral.
+
 Verificación: lint y TypeScript del backend aprobaron; sus 238/238 unitarias aprobaron. El primer make verify-quick falló por entorno al intentar abrir 127.0.0.1 en las dos integraciones de catálogo (`listen EPERM`); la repetición autorizada fuera del aislamiento aprobó los 11 adaptadores: backend 238, tiendas 138/128/125, catálogo 74 unitarias + 2 integraciones, n8n 13, inventario 28, enriquecimiento 88, monitoring 10 y gate 213. Pact consumidores tiendas 3/3 y soporte 4/4 permanecen aprobados desde la iteración anterior. El medidor backend sigue con exit no cero por 60.57 %; el global permanece incompleto por las demás apps bajo 90 y PHP sin herramientas. Docker no se revalidó. No hay recibo QA completo ni PR nueva.
 
-Siguiente paso: cubrir `reconcile-inventory-book.ts` (198 sentencias sin cubrir) y `colombia-only-commerce.ts` (193), después inventario y tiendas; preparar PHP y CI. No fusionar ni publicar como completado el objetivo global. Reportes en .local-quality/coverage y logs .local-quality/*coverage*.log.
+Siguiente paso: elevar inventario (23.21 %) y después las tres tiendas; luego gate y PHP/CI. No fusionar ni publicar como completado el objetivo global. Reportes en .local-quality/coverage y logs .local-quality/*coverage*.log.
 
 ## Ajuste en preparación — pruebas aplicables y revisión documental
 

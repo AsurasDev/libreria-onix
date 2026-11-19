@@ -1,6 +1,9 @@
 import type { AkeneoBook, DirectusBookParties } from "../../../../src/workflows/inventory-book/types"
 import {
   determineCatalogStatus,
+  fetchAkeneoBook,
+  fetchDirectusBookParties,
+  isDirectusAssetUrl,
   mapAkeneoProduct,
   mapDirectusBook,
 } from "../../../../src/workflows/inventory-book/sources"
@@ -324,5 +327,85 @@ describe("publisher extraction publication gate", () => {
     expect(check({ ...akeneo, title: "Título anterior" })).toBe("awaiting_sources")
     expect(check({ ...akeneo, description: "<p> </p>" })).toBe("awaiting_sources")
     expect(check({ ...akeneo, pageCount: undefined })).toBe("awaiting_sources")
+  })
+})
+
+describe("source transports fail closed and map authoritative responses", () => {
+  const response = (status: number, body: unknown) => ({
+    status, ok: status >= 200 && status < 300, json: jest.fn().mockResolvedValue(body),
+  }) as unknown as Response
+
+  beforeEach(() => {
+    process.env.AKENEO_BASE_URL = "https://akeneo.test/"
+    process.env.AKENEO_CLIENT_ID = "client"
+    process.env.AKENEO_CLIENT_SECRET = "secret"
+    process.env.AKENEO_USERNAME = "user"
+    process.env.AKENEO_PASSWORD = "password"
+    process.env.DIRECTUS_URL = "https://directus.test/"
+    process.env.DIRECTUS_PUBLIC_URL = "https://directus.test/"
+    process.env.DIRECTUS_TOKEN = "token"
+  })
+
+  afterEach(() => {
+    for (const key of ["AKENEO_BASE_URL", "AKENEO_CLIENT_ID", "AKENEO_CLIENT_SECRET", "AKENEO_USERNAME",
+      "AKENEO_PASSWORD", "DIRECTUS_URL", "DIRECTUS_PUBLIC_URL", "DIRECTUS_TOKEN"]) delete process.env[key]
+  })
+
+  it("reads Akeneo with OAuth and distinguishes missing products from transport failures", async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(response(200, { access_token: "access" }))
+      .mockResolvedValueOnce(response(200, { identifier: "9788433980830", values: { onix_title: [{ data: "Book" }] } }))
+    await expect(fetchAkeneoBook("9788433980830", fetchImpl as never)).resolves.toEqual(expect.objectContaining({ title: "Book" }))
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, "https://akeneo.test/api/oauth/v1/token", expect.objectContaining({
+      method: "POST", headers: expect.objectContaining({ authorization: expect.stringMatching(/^Basic /) }),
+    }))
+    expect(fetchImpl).toHaveBeenNthCalledWith(2, expect.stringContaining("/products/9788433980830"),
+      { headers: { authorization: "Bearer access" } })
+
+    fetchImpl.mockReset().mockResolvedValueOnce(response(200, { access_token: "access" })).mockResolvedValueOnce(response(404, {}))
+    await expect(fetchAkeneoBook("missing", fetchImpl as never)).resolves.toBeNull()
+    fetchImpl.mockReset().mockResolvedValueOnce(response(401, {}))
+    await expect(fetchAkeneoBook("book", fetchImpl as never)).rejects.toThrow("OAuth respondió HTTP 401")
+    fetchImpl.mockReset().mockResolvedValueOnce(response(200, {}))
+    await expect(fetchAkeneoBook("book", fetchImpl as never)).rejects.toThrow("access_token")
+    fetchImpl.mockReset().mockResolvedValueOnce(response(200, { access_token: "access" })).mockResolvedValueOnce(response(500, {}))
+    await expect(fetchAkeneoBook("book", fetchImpl as never)).rejects.toThrow("producto respondió HTTP 500")
+    delete process.env.AKENEO_CLIENT_SECRET
+    await expect(fetchAkeneoBook("book", fetchImpl as never)).rejects.toThrow("credenciales")
+    delete process.env.AKENEO_BASE_URL
+    await expect(fetchAkeneoBook("book", fetchImpl as never)).rejects.toThrow("AKENEO_BASE_URL")
+  })
+
+  it("reads Directus parties and publisher enrichment using only same-origin asset URLs", async () => {
+    const resource = { id: "book", contributors: [{ role_code: "A01", contributor_id: { id: "a", display_name: "Author" } }],
+      organizations: [{ publishing_role: "01", organization_id: { id: "p", name: "Publisher" } }], supporting_resources: [] }
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(response(200, { data: [resource] }))
+      .mockResolvedValueOnce(response(200, { data: [{ book_id: "book", extraction_status: "completed" }] }))
+    await expect(fetchDirectusBookParties("9788433980830", fetchImpl as never, true)).resolves.toEqual(expect.objectContaining({
+      bookId: "book", enrichmentStatus: "completed",
+    }))
+    expect(fetchImpl.mock.calls[0][0]).toContain("filter%5Bisbn13%5D%5B_eq%5D=9788433980830")
+    expect(fetchImpl.mock.calls[1][0]).toContain("pending_books")
+    expect(isDirectusAssetUrl("https://directus.test/assets/file")).toBe(true)
+    expect(isDirectusAssetUrl("https://other.test/assets/file")).toBe(false)
+    expect(isDirectusAssetUrl("not a url")).toBe(false)
+
+    fetchImpl.mockReset().mockResolvedValueOnce(response(200, { data: [] }))
+    await expect(fetchDirectusBookParties("missing", fetchImpl as never)).resolves.toBeNull()
+    fetchImpl.mockReset().mockResolvedValueOnce(response(503, {}))
+    await expect(fetchDirectusBookParties("book", fetchImpl as never)).rejects.toThrow("libros respondió HTTP 503")
+    fetchImpl.mockReset().mockResolvedValueOnce(response(200, { data: [resource] })).mockResolvedValueOnce(response(500, {}))
+    await expect(fetchDirectusBookParties("book", fetchImpl as never, true)).rejects.toThrow("extracción respondió HTTP 500")
+    delete process.env.DIRECTUS_TOKEN
+    await expect(fetchDirectusBookParties("book", fetchImpl as never)).rejects.toThrow("DIRECTUS_TOKEN")
+  })
+
+  it("handles missing and invalid Directus public origins without accepting lookalike assets", () => {
+    delete process.env.DIRECTUS_PUBLIC_URL
+    delete process.env.DIRECTUS_URL
+    expect(isDirectusAssetUrl("https://directus.test/assets/file")).toBe(false)
+    process.env.DIRECTUS_PUBLIC_URL = "not a url"
+    expect(isDirectusAssetUrl("https://directus.test/assets/file")).toBe(false)
   })
 })

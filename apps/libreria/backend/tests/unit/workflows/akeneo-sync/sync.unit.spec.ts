@@ -16,6 +16,10 @@ import {
   publisherHandle,
   syncPublisherCategory,
 } from "../../../../src/workflows/akeneo-sync/sync-publisher"
+import {
+  syncDirectusAuthor,
+  syncDirectusPublisher,
+} from "../../../../src/workflows/inventory-book/sync-directus-parties"
 
 jest.mock("@medusajs/medusa/core-flows", () => ({
   createProductCategoriesWorkflow: jest.fn(),
@@ -183,4 +187,53 @@ test("product events cannot create catalog and removal deletes only marked E2E f
   expect(update.run).toHaveBeenCalledWith({ input: { products: [{
     id: "real", status: ProductStatus.DRAFT,
   }] } })
+})
+
+test("Directus parties create missing parents and categories with durable correlation metadata", async () => {
+  const parent = workflow([{ id: "parent" }])
+  const category = workflow([{ id: "category" }])
+  jest.mocked(createProductCategoriesWorkflow)
+    .mockReturnValueOnce(parent as never)
+    .mockReturnValueOnce(category as never)
+  const author = fixture([[], [], []])
+  await expect(syncDirectusAuthor(author.container, {
+    id: "author-id", name: "Álvaro Mutis", biography: "Poeta",
+    image: { url: "https://img.test/mutis.jpg", source: "directus" },
+  })).resolves.toBe("category")
+  expect(category.run).toHaveBeenCalledWith({ input: { product_categories: [expect.objectContaining({
+    handle: "alvaro-mutis", parent_category_id: "parent",
+    metadata: expect.objectContaining({ directus_id: "author-id", entity_type: "author" }),
+  })] } })
+
+  jest.mocked(createProductCategoriesWorkflow)
+    .mockReturnValueOnce(parent as never)
+    .mockReturnValueOnce(category as never)
+  const publisher = fixture([[], [], []])
+  await expect(syncDirectusPublisher(publisher.container, {
+    id: "publisher-id", name: "Editorial Ω",
+  })).resolves.toBe("category")
+  expect(category.run).toHaveBeenLastCalledWith({ input: { product_categories: [expect.objectContaining({
+    parent_category_id: "parent", metadata: expect.objectContaining({ directus_id: "publisher-id", entity_type: "publisher" }),
+  })] } })
+})
+
+test("Directus party synchronization updates correlated or same-handle categories without duplication", async () => {
+  const update = workflow()
+  jest.mocked(updateProductCategoriesWorkflow).mockReturnValue(update as never)
+  const correlated = fixture([
+    [{ id: "parent" }],
+    [{ id: "author", metadata: { retained: true } }],
+  ])
+  await expect(syncDirectusAuthor(correlated.container, { id: "a", name: "Author" })).resolves.toBe("author")
+  expect(update.run).toHaveBeenCalledWith({ input: {
+    selector: { id: "author" }, update: expect.objectContaining({ metadata: expect.objectContaining({ retained: true }) }),
+  } })
+
+  const byHandle = fixture([
+    [{ id: "parent" }],
+    [],
+    [{ id: "publisher", metadata: {}, parent_category: { handle: "editoriales" } }],
+  ])
+  await expect(syncDirectusPublisher(byHandle.container, { id: "p", name: "Publisher" })).resolves.toBe("publisher")
+  expect(update.run).toHaveBeenCalledTimes(2)
 })

@@ -12,6 +12,7 @@ import {
   updateStoresWorkflow,
 } from "@medusajs/medusa/core-flows"
 import authorsBooksLink from "../../../src/migration-scripts/authors-books-link"
+import authorsCategoriesMigration from "../../../src/migration-scripts/authors-categories-migration"
 import authorsCollectionsSeed from "../../../src/migration-scripts/authors-collections-seed"
 import brandImagesSeed from "../../../src/migration-scripts/brand-images-seed"
 import enableMercadoPago from "../../../src/migration-scripts/enable-mercadopago"
@@ -65,6 +66,41 @@ test("author collection seed sends the complete curated metadata to the workflow
     metadata: expect.objectContaining({ country: "MX", born: 1917, died: 1986 }),
   }))
   expect(logger.info).toHaveBeenLastCalledWith("Created 19 author collections.")
+})
+
+test("author category migration creates the hierarchy, links collection products and remains idempotent", async () => {
+  const logger = { info: jest.fn(), warn: jest.fn() }
+  const query = { graph: jest.fn()
+    .mockResolvedValueOnce({ data: [] })
+    .mockResolvedValueOnce({ data: [{ id: "juan", handle: "juan-rulfo" }] })
+    .mockResolvedValueOnce({ data: [{ id: "collection", handle: "juan-rulfo",
+      products: [{ id: "book", categories: [] }] }, { id: "ignored", handle: "not-an-author", products: [] }] }) }
+  const parent = workflow([{ id: "authors-parent" }])
+  const authors = workflow()
+  const update = workflow()
+  jest.mocked(createProductCategoriesWorkflow).mockReturnValueOnce(parent as never).mockReturnValueOnce(authors as never)
+  jest.mocked(updateProductsWorkflow).mockReturnValue(update as never)
+  const container = containerFixture({
+    [ContainerRegistrationKeys.LOGGER]: logger, [ContainerRegistrationKeys.QUERY]: query,
+  })
+  await authorsCategoriesMigration({ container })
+  const created = authors.run.mock.calls[0][0].input.product_categories
+  expect(created).toHaveLength(19)
+  expect(created[0]).toEqual(expect.objectContaining({ parent_category_id: "authors-parent", metadata: expect.objectContaining({ country: "MX" }) }))
+  expect(update.run).toHaveBeenCalledWith({ input: { products: [{ id: "book", category_ids: ["juan"] }] } })
+
+  const existing = [{ id: "authors-parent", handle: "autores" },
+    ...created.map((category: { handle: string }, index: number) => ({ id: `author-${index}`, handle: category.handle }))]
+  const juan = existing.find((category) => category.handle === "juan-rulfo")!
+  query.graph.mockReset()
+    .mockResolvedValueOnce({ data: existing })
+    .mockResolvedValueOnce({ data: existing })
+    .mockResolvedValueOnce({ data: [{ id: "collection", handle: "juan-rulfo",
+      products: [{ id: "book", categories: [{ id: juan.id }] }] }] })
+  await authorsCategoriesMigration({ container })
+  expect(createProductCategoriesWorkflow).toHaveBeenCalledTimes(2)
+  expect(update.run).toHaveBeenCalledTimes(1)
+  expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("skipped creation"))
 })
 
 test("store UI seed aborts without a store and preserves administrator overrides", async () => {
