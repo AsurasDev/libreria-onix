@@ -137,7 +137,8 @@ def unit_suites():
          '--mount',f'type=bind,src={ROOT / "apps/libreria/mercadopago"},target=/quality-plugin,readonly',
          '--mount',f'type=bind,src={ROOT / "test/quality/scripts/test-payment-plugin.sh"},target=/quality-plugin-tests.sh,readonly',
          'libreria-quality-backend-unit:local','sh','/quality-plugin-tests.sh'])
-    compose('run','--rm','-T','--no-deps','--entrypoint','python','-e','PYTHONPATH=/workspace/apps/inventario/scripts','runner',
+    compose('run','--rm','-T','--no-deps','--entrypoint','python','-e',
+            'PYTHONPATH=/workspace/apps/inventario/bookstore_imports:/workspace/apps/inventario/scripts','runner',
             '-m','unittest','discover','-s','apps/inventario/scripts/tests/unit','-p','test_*py')
 
 def main():

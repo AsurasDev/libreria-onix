@@ -462,6 +462,10 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     assert any('test-local-stock-guard.cjs' in ' '.join(args) for kind, args, _ in calls if kind == 'compose')
     runner.unit_suites()
     assert any('test-payment-plugin.sh' in ' '.join(args) for kind, args, _ in calls if kind == 'run')
+    assert any(
+        'PYTHONPATH=/workspace/apps/inventario/bookstore_imports:/workspace/apps/inventario/scripts' in args
+        for kind, args, _ in calls if kind == 'compose'
+    )
 
     events = []
     monkeypatch.setattr(runner, 'prepare', lambda path, parallel=None: events.append(('prepare', path, bool(parallel))))
