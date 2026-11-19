@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = ROOT / '.local-quality/coverage'
@@ -78,7 +79,13 @@ def measure(name, output):
             execute([str(ROOT / 'test/unit-coverage/node_modules/.bin/c8'), '--config', str(config_path),
                      'node', '--experimental-vm-modules', '--test', *tests], cwd, env, log)
         elif tool == 'php':
-            raise RuntimeError('PHP unit suite not configured: PHP, PHPUnit and a coverage driver are required; upstream Akeneo tests are not a substitute')
+            image = 'libreria-quality-pim-unit:local'
+            execute(['docker', 'build', '--platform', 'linux/amd64', '--target', 'unit-test',
+                     '-t', image, '.'], cwd, env, log)
+            execute(['docker', 'run', '--rm', '--platform', 'linux/amd64',
+                     '--network', 'none', '--mount', f'type=bind,src={directory.resolve()},target=/coverage',
+                     image, 'php', 'vendor/bin/phpunit', '--coverage-clover', '/coverage/coverage.xml',
+                     '--coverage-html', '/coverage/html'], cwd, env, log)
         else:
             python = str(cwd / '.venv/bin/python') if (cwd / '.venv/bin/python').exists() else sys.executable
             env['COVERAGE_FILE'] = str(directory / '.coverage')
@@ -96,19 +103,29 @@ def measure(name, output):
                                    '-s', '../scripts/tests/unit', '-p', 'test_*.py'], cwd, env, log)
             execute(command + ['json', '-o', str(directory / 'coverage.json')], cwd, env, log)
             execute(command + ['html', '-d', str(directory)], cwd, env, log)
-    report = directory / ('coverage.json' if tool == 'python' else 'coverage-summary.json')
-    data = json.loads(report.read_text())
+    if tool == 'php':
+        metrics = ET.parse(directory / 'coverage.xml').getroot().find('./project/metrics')
+        if metrics is None:
+            raise RuntimeError('PHP coverage report has no project metrics')
+        lines = {'total': int(metrics.get('statements', '0')),
+                 'covered': int(metrics.get('coveredstatements', '0'))}
+        branches = {'total': int(metrics.get('conditionals', '0')),
+                    'covered': int(metrics.get('coveredconditionals', '0'))}
+        data = None
+    else:
+        report = directory / ('coverage.json' if tool == 'python' else 'coverage-summary.json')
+        data = json.loads(report.read_text())
     if tool == 'python':
         total = data['totals']
         lines = {'total': total['num_statements'], 'covered': total['covered_lines']}
         branches = {'total': total['num_branches'], 'covered': total['covered_branches']}
-    else:
+    elif tool != 'php':
         lines, branches = data['total']['lines'], data['total']['branches']
     if not lines['total']:
         raise RuntimeError('empty coverage denominator')
     return {'app': name, 'source': sources, 'lines': lines, 'branches': branches,
             'line_percent': round(100 * lines['covered'] / lines['total'], 2),
-            'html': str((directory / 'index.html').relative_to(output))}
+            'html': str((directory / ('html/index.html' if tool == 'php' else 'index.html')).relative_to(output))}
 
 
 def main():

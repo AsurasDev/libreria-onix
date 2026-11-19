@@ -35,7 +35,7 @@ vacío impide acreditar cobertura, incluso si existe un reporte anterior.
 | inventario | paquete `bookstore_imports` y scripts propios | Python unittest |
 | enriquecimiento | paquete `enrichment` | Python unittest |
 | gate | `test/quality`, `.agent-workflow` y `test/unit-coverage` | pytest unitario existente |
-| pim | `src/Onix` | Pendiente: PHPUnit y driver PHP de cobertura |
+| pim | `src/Onix` | PHPUnit 10 en Docker con Xdebug y Clover |
 
 Solo se excluyen declaraciones de tipos, archivos de pruebas, dependencias y
 catálogos generados. Migraciones, scripts y código heredado incluido en nuestras
@@ -64,8 +64,7 @@ runner y su configuración bajo `tests/integration`.
 
 ## Estado de la adopción
 
-La medición es estricta: no se aplica un umbral menor a las apps pendientes y no
-se activó un check de CI que declare conseguido el 90 % global. Backend, tiendas,
-inventario, gate y PHP requieren trabajo adicional. La preparación de CI y los
-umbrales obligatorios se completarán con las suites y la instrumentación; el
-objetivo global todavía no está terminado.
+La medición es estricta: no se aplica un umbral menor a ninguna app. Todas las
+apps disponen de suite e instrumentación propias; PIM construye una etapa Docker
+de pruebas sin credenciales ni servicios. El resultado global solo se considera
+aprobado cuando cada fila termina `passed` en una misma ejecución.
