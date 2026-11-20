@@ -260,6 +260,9 @@ def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
     import quality.results as results;monkeypatch.setattr(results,'require_executed',lambda report:report.write_text('<x/>') or {'tests':1});monkeypatch.setitem(sys.modules,'results',results)
     report=tmp_path/'reports/all.xml';report.parent.mkdir(parents=True);report.write_text('<x/>');monkeypatch.setenv('QUALITY_REPORT_DIR','reports')
     runner.tests('all','core',smoke=True,update=True);assert any('--update-visuals' in c[1] for c in calls if c[0]=='compose')
+    for name in ('contracts-evidence.json','integration-evidence.json'):
+        evidence=json.loads((report.parent/name).read_text())
+        assert evidence['path']=='core' and evidence['source_hash']=='hash'
     runner.tests('visual','core')
     assert any('TRUNCATE TABLE search_vote' in c[1] for c in calls if c[0]=='compose')
 
@@ -444,7 +447,9 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     monkeypatch.setattr(runner, 'run', fake_run)
     monkeypatch.setattr(runner, 'compose', lambda *args, **kwargs: calls.append(('compose', args, kwargs)) or SimpleNamespace(returncode=0))
     import quality.pr_gate as gate
-    monkeypatch.setattr(gate, 'fingerprint', lambda: 'hash'); monkeypatch.setitem(sys.modules, 'pr_gate', gate)
+    monkeypatch.setattr(gate, 'fingerprint', lambda: 'hash')
+    monkeypatch.setattr(gate, 'git', lambda *args: 'head')
+    monkeypatch.setitem(sys.modules, 'pr_gate', gate)
     monkeypatch.setenv('QUALITY_PREBUILT', '1')
     runner.build_images('core')
     assert sum(1 for kind, args, _ in calls if kind == 'run' and args[:3] == ['docker', 'image', 'inspect']) == 6
@@ -460,7 +465,9 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     assert any(kind == 'orchestration' for kind, _, _ in calls)
 
     import quality.results as results
-    monkeypatch.setattr(results, 'require_executed', lambda report: {'tests': 1})
+    monkeypatch.setattr(
+        results, 'require_executed',
+        lambda report: report.write_text('<x/>') or {'tests': 1})
     monkeypatch.setitem(sys.modules, 'results', results)
     runner.tests('integration', 'full')
     assert any('test-local-stock-guard.cjs' in ' '.join(args) for kind, args, _ in calls if kind == 'compose')

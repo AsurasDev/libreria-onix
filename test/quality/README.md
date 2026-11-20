@@ -10,6 +10,7 @@ make qa-test                      # Todas las suites sobre ese entorno, sin reco
 make qa-contracts                 # Contratos Python de APIs reales
 make contract-coverage            # Cobertura contractual 90 %; críticos 100 %
 make qa-integration               # Flujo Directus → Medusa
+make integration-coverage         # Escenarios aplicables 90 %; críticos 100 %
 make qa-e2e                       # Tienda real: Playwright Python + Chromium
 make qa-visual                    # Comparación con las referencias guardadas
 make qa-performance               # Presupuestos HTTP y navegador
@@ -70,6 +71,12 @@ Los contratos Python usan `requests` y JSON Schema: estructura, tipos, COP, prec
 `contract-requirements.json` es el denominador versionado: diez contratos pytest y cuatro relaciones consumidor/proveedor Pact. No se interpreta el porcentaje de pruebas aprobadas como cobertura. Un requisito pytest está cubierto únicamente si su caso aparece aprobado (sin `failure`, `error` ni `skipped`) en el JUnit sellado; una relación Pact exige tanto el contrato generado por el consumidor como la verificación del proveedor sobre los mismos bytes.
 
 Los runners guardan el SHA-256 de cada artefacto junto con el `HEAD` y el hash de todas las fuentes versionadas o no ignoradas. `make contract-coverage` rechaza evidencia ausente, alterada o procedente de otras fuentes. La fórmula usa enteros: `cubiertos * 100 >= 90 * total`, con denominador no vacío, y además todos los requisitos marcados `critical` deben estar cubiertos. El resultado queda en `.local-quality/contract-coverage/summary.json`. Regenerar un Pact invalida su verificación previa hasta volver a ejecutar el proveedor.
+
+### Cobertura de escenarios de integración
+
+`integration-scenarios.json` versiona 36 escenarios concretos y sus variantes parametrizadas. Cada entrada declara el recorrido donde aplica y una dimensión (`success`, `auth`, `validation`, `idempotency`, `concurrency` o `rollback`). El denominador de un PR es el conjunto aplicable al `QA_PATH` seleccionado, no el número de pruebas que casualmente se ejecutó. `qa-ci` ejecuta todos los escenarios de integración de `core`; los recorridos ampliados generan su propia evidencia.
+
+Un escenario solo está cubierto si su caso JUnit aprobado aparece en un artefacto ligado al mismo recorrido, `HEAD`, hash de fuentes y SHA-256. Un caso nuevo ejecutado pero no inventariado, un caso omitido, un artefacto obsoleto o evidencia de otro recorrido falla cerrado. `make integration-coverage QA_PATH=<recorrido>` exige `cubiertos * 100 >= 90 * total` y el 100 % de los escenarios críticos. El resumen se guarda en `.local-quality/integration-coverage/summary.json`.
 
 Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro externo ni un login real en CI**. Tanto el recorrido core como el completo verifican la creación y lectura de un pedido. La compra integrada utiliza un cliente ficticio registrado y `pp_system_default`, el proveedor de prueba local de Medusa. La autenticación del comprador de pruebas se limita al entorno aislado. No se afirma que esta prueba valide la autorización de Google ni el procesamiento real de Mercado Pago. El video se verifica como recurso y carga diferida; no se reproduce un proveedor remoto en el gate.
 

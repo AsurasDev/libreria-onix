@@ -1,5 +1,35 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de escenarios de integración al 90 %
+
+20 nov 2026. Rama apilada `feat/integration-scenario-coverage-90`, basada en
+el PR draft #35. Ese PR quedó publicado tras aprobar `verify-quick`, cobertura
+unitaria, gates apilado/completo y cobertura contractual 14/14 (100 %, críticos
+al 100 %).
+
+Se añadió un inventario versionado de 36 escenarios de integración concretos,
+incluidas las variantes parametrizadas de viewport y mutación CSV. Cada fila
+declara sus recorridos aplicables, dimensión y criticidad. El checker selecciona
+el denominador por `QA_PATH`, exige la fórmula entera
+`cubiertos * 100 >= 90 * total`, críticos al 100 %, y rechaza casos ejecutados
+no inventariados. La evidencia JUnit queda sellada al recorrido, `HEAD`, hash de
+fuentes y SHA-256; `qa-ci` deja de reducir integración a smoke para cubrir todo
+el universo core. El gate local y CI ejecutan el checker.
+
+Validación: las 33 pruebas focales del checker aprobaron, incluida la igualdad
+exacta entre manifiesto y selección pytest en los siete recorridos. La suite
+unitaria completa aprobó 337/337 fuera del sandbox (la primera ejecución tuvo
+322 aprobadas y 8 bloqueos `EPERM` de loopback, que no contaron). La medición
+focal `make coverage-unit COVERAGE_APPS=gate` terminó con código 0: 1875/2063
+líneas (90.89 %), 674/808 ramas (83.42 %) y 137/150 funciones (91.33 %). No
+hubo commit, gate completo, PR, despliegue ni producción en ese bloque. La
+revisión principal confirmó 89/89 pruebas focales y el `verify-quick` global
+aprobó todos los componentes, incluido el harness 337/337.
+
+Siguiente paso exacto: revisar el diff, guardar el incremento y repetir
+`verify-quick`, cobertura global y los gates obligatorios antes del PR draft
+sobre #35.
+
 ## Trabajo activo — cobertura de requisitos contractuales al 90 %
 
 20 nov 2026. Rama apilada `feat/contract-requirement-coverage-90`, basada en

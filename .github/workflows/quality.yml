@@ -214,6 +214,12 @@ jobs:
         env:
           QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
         run: python3 test/quality/contract_coverage.py --source-hash "$QUALITY_SOURCE_HASH"
+      - name: Enforce applicable integration scenario coverage
+        if: steps.applicability.outputs.scope == 'tests'
+        env:
+          QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
+          QA_PATH: ${{ steps.sources.outputs.path }}
+        run: python3 test/quality/integration_coverage.py --path "$QA_PATH" --source-hash "$QUALITY_SOURCE_HASH"
       - name: Publish generated Pact contracts
         if: always() && steps.applicability.outputs.scope != 'review-only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

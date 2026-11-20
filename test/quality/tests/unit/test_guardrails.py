@@ -67,6 +67,12 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     mandatory=next(s for s in job['steps'] if s.get('name')=='Mandatory fast suite')
     assert mandatory['run']=='make qa-ci'
     assert mandatory['if']=="steps.applicability.outputs.scope == 'tests'"
+    integration_coverage=next(
+        s for s in job['steps']
+        if s.get('name')=='Enforce applicable integration scenario coverage')
+    assert '--path "$QA_PATH" --source-hash "$QUALITY_SOURCE_HASH"' in integration_coverage['run']
+    assert integration_coverage['env']['QA_PATH']=='${{ steps.sources.outputs.path }}'
+    assert 'integration-coverage' in REQUIRED
     for step in job['steps']:
         assert not step.get('continue-on-error')
 

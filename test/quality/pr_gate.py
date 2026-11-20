@@ -13,7 +13,8 @@ COVERAGE_APPS={
     'n8n','monitoring','inventario','enriquecimiento','gate','pim',
 }
 REQUIRED=['unit','contracts','integration','e2e','visual','performance',
-          'pact-consumer','pact-provider','contract-coverage','coverage']
+          'pact-consumer','pact-provider','contract-coverage',
+          'integration-coverage','coverage']
 
 
 def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
@@ -173,6 +174,8 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
                    env={**os.environ,'QUALITY_TEST_ENV':'docker-local-only'})
     subprocess.run([sys.executable,str(ROOT/'test/quality/contract_coverage.py'),
                     '--source-hash',start_hash],cwd=ROOT,check=True)
+    subprocess.run([sys.executable,str(ROOT/'test/quality/integration_coverage.py'),
+                    '--path',path,'--source-hash',start_hash],cwd=ROOT,check=True)
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
     STATE.mkdir(exist_ok=True)
     RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,

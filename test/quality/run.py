@@ -129,18 +129,22 @@ def tests(suite,path,smoke=False,update=False):
     with phase(f'tests {suite}'):compose(*args)
     from results import require_executed
     require_executed(report)
-    if suite in ('contracts', 'all'):
+    evidence_names=[]
+    if suite in ('contracts','all'):evidence_names.append('contracts-evidence.json')
+    if suite in ('integration','all'):evidence_names.append('integration-evidence.json')
+    if evidence_names:
         from pr_gate import fingerprint, git
         relative = report.relative_to(ROOT)
         evidence = {
             'version': 1,
             'source_hash': fingerprint(),
             'head': git(ROOT, 'rev-parse', 'HEAD'),
+            'path': path,
             'artifact': relative.as_posix(),
             'artifact_sha256': hashlib.sha256(report.read_bytes()).hexdigest(),
         }
-        (report.parent / 'contracts-evidence.json').write_text(
-            json.dumps(evidence, indent=2) + '\n')
+        for evidence_name in evidence_names:
+            (report.parent/evidence_name).write_text(json.dumps(evidence,indent=2)+'\n')
 
 def unit():
     with phase('unit'):unit_suites()
@@ -178,7 +182,7 @@ def main():
         if args.command=='ci':
             tests('unit','core')
             for suite in ['contracts','integration','e2e','visual','performance']:
-                tests(suite,args.path,smoke=suite != 'contracts')
+                tests(suite,args.path,smoke=suite not in ('contracts','integration'))
         else:
             if with_unit:
                 tests('unit','core')
