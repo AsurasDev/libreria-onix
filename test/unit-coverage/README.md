@@ -6,6 +6,7 @@ código propio ni resultados de integración/E2E con la medición unitaria.
 Las ramas se informan por separado; el 90 % de líneas no acredita 90 % de ramas.
 
 ```sh
+make coverage-app-deps
 make coverage-deps
 make coverage-unit COVERAGE_APPS="catalogo enriquecimiento n8n monitoring mercadopago"
 make coverage-unit                 # Todas las apps; falla mientras haya pendientes

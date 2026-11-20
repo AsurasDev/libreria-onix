@@ -45,7 +45,18 @@ clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba l
 
 # Owned-source unit coverage. Missing reports or a per-app result below 90% fail.
 COVERAGE_APPS ?=
-.PHONY: coverage-deps coverage-unit
+.PHONY: coverage-app-deps coverage-deps coverage-unit
+coverage-app-deps: ## Instala una vez las dependencias que usan las doce mediciones
+	npm ci --prefix apps/libreria --cache .local-quality/npm-cache
+	$(MAKE) --no-print-directory -C apps/libreria/mercadopago deps
+	$(MAKE) --no-print-directory -C apps/catalogo-libros deps
+	$(MAKE) --no-print-directory -C apps/integraciones/n8n deps
+	$(MAKE) --no-print-directory -C apps/inventario/bookstore_imports deps
+	$(MAKE) --no-print-directory -C apps/enriquecimiento-editorial deps
+	$(MAKE) --no-print-directory -C apps/monitoring deps
+	# npm gestiona el workspace padre, pero backend usa pnpm; debe instalarse al final.
+	$(MAKE) --no-print-directory -C apps/libreria/backend deps
+
 coverage-deps:
 	npm ci --prefix test/unit-coverage --cache .local-quality/npm-cache
 	python3 -m pip install --target .local-quality/coverage-python --cache-dir .local-quality/pip-cache -r test/unit-coverage/requirements.txt
