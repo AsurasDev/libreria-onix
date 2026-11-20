@@ -25,6 +25,6 @@ test.each([
   migration.addSql.mockClear()
   await migration.down()
   const down = migration.addSql.mock.calls.map(([sql]) => sql).join("\n")
-  const tableName = table === "search_vote" ? table : `\"${table}\"`
+  const tableName = table === "search_vote" ? table : `"${table}"`
   expect(down).toContain(`drop table if exists ${tableName}`)
 })
