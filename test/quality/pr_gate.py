@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """PR wrapper and pre-push policy. A receipt is valid only for these exact sources."""
 import argparse, hashlib, json, os, subprocess, sys, time
+from datetime import datetime
 from pathlib import Path
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
 STATE=ROOT/'.local-quality'
 RECEIPT=STATE/'pr-receipt.json'
-REQUIRED=['unit','contracts','integration','e2e','visual','performance','pact-consumer','pact-provider']
+COVERAGE_SUMMARY=STATE/'coverage/summary.json'
+COVERAGE_MINIMUM=90
+COVERAGE_APPS={
+    'backend','literaria','filosofica','segundazo','catalogo','mercadopago',
+    'n8n','monitoring','inventario','enriquecimiento','gate','pim',
+}
+REQUIRED=['unit','contracts','integration','e2e','visual','performance',
+          'pact-consumer','pact-provider','coverage']
 
 
 def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
@@ -78,13 +86,46 @@ def clean(repo):
         raise RuntimeError(f'Antes de crear un PR o hacer push, guarda los cambios en commits: {repo.name}')
 
 
+def valid_coverage(summary,head,now=None):
+    now=time.time() if now is None else now
+    try:
+        measured=datetime.fromisoformat(summary['measured_at'].replace('Z','+00:00')).timestamp()
+        rows=summary['results']
+        names=[row['app'] for row in rows]
+        raw_pass=all(
+            row.get('status')=='passed'
+            and row['lines']['total']>0
+            and row['lines']['covered']*100>=COVERAGE_MINIMUM*row['lines']['total']
+            for row in rows
+        )
+        return (summary.get('commit')==head
+                and summary.get('worktree_dirty') is False
+                and summary.get('minimum',0)>=COVERAGE_MINIMUM
+                and len(names)==len(set(names))
+                and set(names)==COVERAGE_APPS
+                and raw_pass
+                and 0<=now-measured<=24*3600)
+    except (KeyError,TypeError,ValueError,OverflowError):
+        return False
+
+
+def require_coverage():
+    clean(ROOT)
+    try:summary=json.loads(COVERAGE_SUMMARY.read_text())
+    except (OSError,json.JSONDecodeError) as error:
+        raise RuntimeError('Falta cobertura vigente: ejecuta make coverage-deps, make deps y make coverage-unit') from error
+    if not valid_coverage(summary,git(ROOT,'rev-parse','HEAD')):
+        raise RuntimeError('La cobertura no acredita 90 % por app sobre este HEAD limpio; repite make coverage-unit')
+    return hashlib.sha256(COVERAGE_SUMMARY.read_bytes()).hexdigest()
+
+
 def valid_receipt(receipt,source_hash,required_path='core',now=None,plan=None):
     now=time.time() if now is None else now
     covers={'review-only':{'review-only'},'component':{'component'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
     if required_path == 'review-only':
         evidence = receipt.get('review_required') is True and receipt.get('passed') == []
     elif required_path == 'component':
-        evidence = receipt.get('passed') == ['component-checks'] and bool(receipt.get('components'))
+        evidence = set(receipt.get('passed',[])) == {'component-checks','coverage'} and bool(receipt.get('components'))
     else:
         evidence = set(REQUIRED)<=set(receipt.get('passed',[]))
     return (receipt.get('source_hash')==source_hash and evidence
@@ -107,6 +148,7 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
             'review_required':True,'plan':plan,'finished_at':time.time()},indent=2))
         print('PR gate: cambio documental; requiere revisión humana. Pruebas no aplicables.')
         return
+    coverage_digest=require_coverage()
     if path == 'component':
         plan = plan or impact_plan(base)
         if plan['mode'] != 'component':
@@ -117,7 +159,8 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
             raise RuntimeError('Sources changed during component verification')
         STATE.mkdir(exist_ok=True)
         RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,
-            'passed':['component-checks'],'components':plan['components'],'plan':plan,
+            'passed':['component-checks','coverage'],'coverage_summary_sha256':coverage_digest,
+            'components':plan['components'],'plan':plan,
             'finished_at':time.time()},indent=2))
         return
     command=['ci'] if path=='core' else ['all','--path',path]
@@ -127,7 +170,8 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
                    env={**os.environ,'QUALITY_TEST_ENV':'docker-local-only'})
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
     STATE.mkdir(exist_ok=True)
-    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'plan':plan,'finished_at':time.time()},indent=2))
+    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,
+        'coverage_summary_sha256':coverage_digest,'plan':plan,'finished_at':time.time()},indent=2))
 
 
 def install_hooks():

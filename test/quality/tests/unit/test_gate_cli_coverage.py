@@ -221,6 +221,7 @@ def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     from quality import pr_gate as gate
     monkeypatch.setattr(gate,'STATE',tmp_path);monkeypatch.setattr(gate,'RECEIPT',tmp_path/'receipt.json');monkeypatch.setattr(gate,'fingerprint',lambda:'hash')
     gate.validate_or_run('review-only',plan={'mode':'review-only'});data=json.loads(gate.RECEIPT.read_text());assert data['review_required']
+    monkeypatch.setattr(gate,'require_coverage',lambda:'coverage-digest')
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
     monkeypatch.setattr(gate,'impact_plan',lambda base:{'mode':'component','components':['x']})
     gate.validate_or_run('component',force=True,plan={'mode':'component','components':['x']});assert 'component-checks' in gate.RECEIPT.read_text()

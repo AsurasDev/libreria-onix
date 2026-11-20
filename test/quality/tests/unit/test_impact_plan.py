@@ -112,7 +112,8 @@ def test_review_only_has_no_test_commands_or_fake_success():
 def test_component_receipt_cannot_satisfy_integration():
     from quality.pr_gate import valid_receipt
     receipt = {'path': 'component', 'source_hash': 'abc', 'finished_at': 100,
-               'passed': ['component-checks'], 'components': ['apps/libreria/frontends/literaria']}
+               'passed': ['component-checks', 'coverage'],
+               'components': ['apps/libreria/frontends/literaria']}
     assert valid_receipt(receipt, 'abc', 'component', now=101)
     assert not valid_receipt(receipt, 'abc', 'core', now=101)
     assert not valid_receipt(receipt, 'abc', 'full', now=101)

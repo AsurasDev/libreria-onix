@@ -68,3 +68,10 @@ La medición es estricta: no se aplica un umbral menor a ninguna app. Todas las
 apps disponen de suite e instrumentación propias; PIM construye una etapa Docker
 de pruebas sin credenciales ni servicios. El resultado global solo se considera
 aprobado cuando cada fila termina `passed` en una misma ejecución.
+
+La workflow `Quality` ejecuta el check obligatorio `unit-coverage-90` en cada
+PR y en cada push a `main`. El gate local acepta el resultado únicamente si las
+doce filas acreditan al menos 90 %, el reporte pertenece al mismo commit, fue
+generado con el árbol limpio y tiene menos de 24 horas. Los PR exclusivamente
+documentales conservan su recibo de revisión humana local, pero el check remoto
+vuelve a medir igualmente para que el contexto requerido nunca desaparezca.

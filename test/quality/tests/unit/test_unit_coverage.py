@@ -1,6 +1,7 @@
 """Coverage evidence must fail closed on missing tools and boundary percentages."""
 import importlib.util
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -53,3 +54,34 @@ def test_threshold_uses_raw_counts_and_rejects_empty_denominators(monkeypatch, t
     elif total == 20001:
         assert row['line_percent'] == 90.0
         assert row['status'] == 'below-minimum'
+
+
+def coverage_summary(**changes):
+    apps = sorted(__import__('quality.pr_gate', fromlist=['COVERAGE_APPS']).COVERAGE_APPS)
+    summary = {
+        'measured_at': datetime.fromtimestamp(100, timezone.utc).isoformat(),
+        'commit': 'head',
+        'worktree_dirty': False,
+        'minimum': 90,
+        'results': [
+            {'app': app, 'status': 'passed',
+             'lines': {'covered': 90, 'total': 100}}
+            for app in apps
+        ],
+    }
+    summary.update(changes)
+    return summary
+
+
+def test_local_gate_accepts_only_fresh_complete_coverage_for_the_same_clean_head():
+    from quality.pr_gate import valid_coverage
+    summary = coverage_summary()
+    assert valid_coverage(summary, 'head', now=101)
+    assert not valid_coverage(summary, 'other', now=101)
+    assert not valid_coverage({**summary, 'worktree_dirty': True}, 'head', now=101)
+    assert not valid_coverage({**summary, 'minimum': 89}, 'head', now=101)
+    assert not valid_coverage({**summary, 'results': summary['results'][:-1]}, 'head', now=101)
+    below = [*summary['results']]
+    below[0] = {**below[0], 'lines': {'covered': 8999, 'total': 10000}}
+    assert not valid_coverage({**summary, 'results': below}, 'head', now=101)
+    assert not valid_coverage(summary, 'head', now=100 + 86401)

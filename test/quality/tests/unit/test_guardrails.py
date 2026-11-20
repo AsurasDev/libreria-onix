@@ -71,6 +71,26 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
         assert not step.get('continue-on-error')
 
 
+def test_ci_enforces_ninety_percent_coverage_for_every_application():
+    import yaml
+    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    job=workflow['jobs']['unit-coverage']
+    assert job['name']=='unit-coverage-90'
+    assert not job.get('if') and not job.get('continue-on-error')
+    commands=[step.get('run') for step in job['steps']]
+    assert 'make deps' in commands
+    assert 'make coverage-deps' in commands
+    assert 'make coverage-unit' in commands
+    upload=next(step for step in job['steps'] if step.get('name')=='Publish coverage reports')
+    assert upload['if']=='always()'
+    assert upload['with']['path']=='.local-quality/coverage'
+    assert upload['with']['if-no-files-found']=='error'
+    makefile=(ROOT/'Makefile').read_text()
+    assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
+    owners=(ROOT/'CODEOWNERS').read_text()
+    assert '/test/unit-coverage/' in owners and '/.github/' in owners
+
+
 def test_quality_runner_includes_make_for_entry_point_contracts():
     runner=(ROOT/'test/quality/docker/runner.Dockerfile').read_text()
     assert 'apt-get install -y --no-install-recommends make' in runner

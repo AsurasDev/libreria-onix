@@ -51,7 +51,7 @@ coverage-deps:
 	python3 -m pip install --target .local-quality/coverage-python --cache-dir .local-quality/pip-cache -r test/unit-coverage/requirements.txt
 
 coverage-unit:
-	PYTHONPATH="$(CURDIR)/.local-quality/coverage-python:$${PYTHONPATH}" python3 test/unit-coverage/run.py $(COVERAGE_APPS)
+	PYTHONPATH="$(CURDIR)/.local-quality/coverage-python:$${PYTHONPATH}" python3 test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)
 
 # Contenedores locales de test/integracion: run-local-pool.py lee sus credenciales
 # y fija TEST_TARGET=local; run.mjs rechaza cualquier destino que no sea local.

@@ -8,7 +8,7 @@ Antes de crear un pull request del monorepo:
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
 5. No crees un PR si las fuentes cambiaron desde la validación. El recibo de `.local-quality/pr-receipt.json` es local, expira y se vincula a HEAD y al contenido del monorepo.
 
-El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate` como check obligatorio; se explica en la documentación.
+El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full` como checks obligatorios; se explica en la documentación.
 
 ## Continuidad entre sesiones
 - Al iniciar: lee PROGRESS.md antes de hacer cualquier cosa.
