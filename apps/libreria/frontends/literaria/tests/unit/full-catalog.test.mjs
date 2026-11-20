@@ -5,10 +5,10 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { fetchCatalogBatch } from '../../src/lib/data/catalog-client.mjs'
-function setup(auth = {}) {
+function setup(auth = {}, suppliedItems) {
   const calls = []
   const concurrency = {active: 0, peak: 0}
-  const items = Array.from({ length: 1297 }, (_, i) => ({ id: `book_${i}`, ready: i !== 501 }))
+  const items = suppliedItems ?? Array.from({ length: 1297 }, (_, i) => ({ id: `book_${i}`, ready: i !== 501 }))
   const dependencies = {
     './catalog-client.mjs': { fetchCatalogBatch },
     '@lib/config': { sdk: { client: { fetch: async (_url, options) => { calls.push(options); concurrency.active++; concurrency.peak = Math.max(concurrency.peak, concurrency.active); await Promise.resolve(); concurrency.active--; const {query} = options; return { products: items.slice(query.offset, query.offset + query.limit), count: items.length } } } } },
@@ -67,4 +67,23 @@ test('offset scans use creation time instead of mutable inventory update order',
  const list = setup()
  await list({countryCode:'co',fetchAll:true})
  assert(list.calls.every(call => call.query.order === 'created_at'))
+})
+
+test('products created in the same millisecond use their stable handle as a tiebreaker', async () => {
+  const createdAt = '2026-01-01T00:00:00.000Z'
+  const list = setup({}, [
+    { id: 'random-3', handle: '9797553066508', created_at: createdAt, ready: true },
+    { id: 'random-0', handle: '9780000000002', created_at: '2025-01-01T00:00:00.000Z', ready: true },
+    { id: 'random-1', handle: '9794873489222', created_at: createdAt, ready: true },
+    { id: 'random-2', handle: '9794436873628', created_at: createdAt, ready: true },
+  ])
+  const result = await list({countryCode:'co', fetchAll:true})
+  assert.deepEqual(Array.from(result.response.products, product => product.handle), [
+    '9780000000002', '9794436873628', '9794873489222', '9797553066508',
+  ])
+
+  const descending = await list({countryCode:'co', fetchAll:true, queryParams:{order:'-created_at'}})
+  assert.deepEqual(Array.from(descending.response.products, product => product.handle), [
+    '9794436873628', '9794873489222', '9797553066508', '9780000000002',
+  ])
 })

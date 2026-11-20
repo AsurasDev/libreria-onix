@@ -20,23 +20,35 @@ filas aprobadas por líneas. Baseline de ramas: backend 81.01 %, Literaria
 78.26 %, Filosófica 78.90 %, Segundazo 78.77 %, catálogo 89.36 %, Mercado Pago
 80.37 %, n8n 97.14 %, monitoring 88.15 %, inventario 74.73 %,
 enriquecimiento 78.83 % y gate 82.17 %; PIM queda N/D (0/0 conditionals).
-Las pruebas focalizadas aprobaron 11/11. El primer `verify-quick` terminó
-`VERIFY_FAIL: lint` en Literaria porque el worktree aún no tenía ESLint; las
-dependencias ya se instalaron y la repetición está pendiente.
+Las pruebas focalizadas iniciales aprobaron 46/46. El primer `verify-quick`
+terminó `VERIFY_FAIL: lint` en Literaria porque el worktree aún no tenía
+ESLint; después de instalar las dependencias, `CI=true make verify-quick`
+aprobó los once adaptadores. El commit `02a5e7a` aprobó además
+`make qa-pr-check` completo contra `origin/main`.
 
-Siguiente paso exacto: guardar y publicar primero esta observabilidad; después,
-en PR apilados por aplicación, cubrir los outcomes de rama faltantes hasta 90 %,
-medir de nuevo `gate` y solo entonces activar un umbral obligatorio de ramas sin
-debilitar el mínimo de líneas.
+Al crear el PR contra su base apilada `feat/unit-coverage-90`, el segundo gate
+descubrió dos fuentes de estado visual no determinista sin relación con los
+baselines: productos creados en el mismo milisegundo quedaban sin desempate en
+el catálogo, y la búsqueda escribía `search_vote` mientras capturaba las
+sugerencias. Se estabilizó la ruta real de catálogo por `created_at` ascendente
+y `handle` ascendente, se añadió una regresión para el empate, la suite visual
+vacía el agregado local-only antes de capturar y la captura bloquea solo el POST
+analítico, manteniendo el GET real. No se regeneraron referencias ni se amplió
+la tolerancia. Las pruebas focalizadas aprobaron 7/7 y 1/1; dos ejecuciones
+visuales consecutivas aprobaron 10/10 y 10/10 sobre la misma base.
 
-Validación focalizada: 11/11 pruebas aprobaron, incluidas las rutas Jest/c8,
-coverage.py y Clover, el denominador cero y la independencia del gate de líneas;
-`py_compile` y `git diff --check` también aprobaron. `CI=true make verify-quick`
-no quedó aprobado: backend terminó lint, tipos y 275/275 unitarias, pero
-Literaria falló en lint porque `eslint` no está instalado en su workspace
-(`sh: eslint: command not found`, `VERIFY_FAIL`). No se omitió ni debilitó esa
-comprobación. Siguiente validación: instalar las dependencias de los frontends y
-repetir `CI=true make verify-quick` antes del gate de PR.
+Siguiente paso exacto: guardar la estabilización, ejecutar de nuevo
+`CI=true make verify-quick`, medir cobertura global sobre el HEAD limpio y
+repetir `make qa-pr-check` contra `feat/unit-coverage-90`; solo con recibo válido
+actualizar la rama publicada y crear el PR draft mediante `make pr`. Después,
+abrir el PR apilado de observabilidad de funciones y continuar por dimensión
+con sus agentes especializados.
+
+Validación focalizada del medidor: 46/46 pruebas aprobaron, incluidas las rutas
+Jest/c8, coverage.py y Clover, el denominador cero y la independencia del gate
+de líneas; `py_compile` y `git diff --check` también aprobaron. La medición
+global limpia terminó con las doce aplicaciones aprobadas por líneas y publicó
+los datos de ramas descritos arriba.
 
 ## Trabajo activo — enforcement de cobertura mínima del 90 %
 

@@ -106,6 +106,12 @@ def prepare(path='core',parallel=None):
         if pending:pending.result()
 
 def tests(suite,path,smoke=False,update=False):
+    if suite=='visual':
+        # Search suggestions are visual fixture state, while their write path is
+        # exercised by separate contract tests. Repeated visual runs must start
+        # from the same empty local-only aggregate.
+        compose('exec','-T','medusa-db','psql','-U','quality','-d','quality',
+                '-v','ON_ERROR_STOP=1','-c','TRUNCATE TABLE search_vote')
     if path in ('erp-medusa','full') and suite in ('all','integration'):
         compose('exec','-T','-u','frappe','-w','/home/frappe/frappe-bench','erpnext','bench','--site','frontend','execute','bookstore_imports.local_inventory_integration_tests.run')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')

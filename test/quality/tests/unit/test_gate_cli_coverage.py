@@ -259,6 +259,8 @@ def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
     import quality.results as results;monkeypatch.setattr(results,'require_executed',lambda report:{'tests':1});monkeypatch.setitem(sys.modules,'results',results)
     report=tmp_path/'reports/all.xml';report.parent.mkdir(parents=True);report.write_text('<x/>');monkeypatch.setenv('QUALITY_REPORT_DIR','reports')
     runner.tests('all','core',smoke=True,update=True);assert any('--update-visuals' in c[1] for c in calls if c[0]=='compose')
+    runner.tests('visual','core')
+    assert any('TRUNCATE TABLE search_vote' in c[1] for c in calls if c[0]=='compose')
 
 
 def test_project_decisions_fields_and_main_mutations(tmp_path, monkeypatch, capsys):
