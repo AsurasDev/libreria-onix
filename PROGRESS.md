@@ -1,6 +1,28 @@
 # PROGRESS
 
-## Trabajo activo — cobertura de funciones storefront, bloque páginas
+## Trabajo activo — cobertura de funciones storefront, bloque UI
+
+20 nov 2026. Rama apilada `feat/storefront-function-coverage-ui`, basada en
+el HEAD `0078c5f` del PR draft #31. Los bloques anteriores de datos/API y
+páginas/componentes estáticos dejaron las tiendas en Literaria 810/939
+funciones (86.26 %), Filosófica 802/928 (86.42 %) y Segundazo 774/898
+(86.19 %). El PR #31 aprobó `verify-quick`, la medición oficial de las doce
+aplicaciones y el gate completo contra `origin/main`: harness 268/268, visual
+10/10, inventario real 9/9, recorrido cruzado 80/80 y todos los Pact.
+
+Este bloque final debe superar 90 % de funciones en las tres tiendas mediante
+pruebas de comportamiento de interacciones UI comunes. Solo se añadirán
+pruebas; no se tocarán producción, runner, umbrales ni exclusiones. Debido a
+que importar nuevas superficies puede ampliar el denominador V8, el objetivo
+operativo es cubrir al menos 40–45 callables netos por tienda y volver a medir
+las tres aplicaciones, sin inferir el resultado desde el inventario estático.
+
+Siguiente paso exacto: auditar los informes `coverage-final.json` y las suites
+existentes, seleccionar componentes interactivos comunes con contratos
+observables, añadir una suite equivalente por tienda y ejecutar pruebas
+focalizadas antes de la medición oficial.
+
+## Trabajo completado — cobertura de funciones storefront, bloque páginas
 
 20 nov 2026. Rama apilada `feat/storefront-function-coverage-pages`, basada en
 el HEAD `1c8092d` del PR draft #30. El bloque previo añadió pruebas comunes de
@@ -33,6 +55,14 @@ Siguiente paso exacto actualizado: guardar suites y continuidad, ejecutar
 `CI=true make verify-quick`, repetir la medición global y completar los gates
 apilado y de `origin/main` antes del PR draft sobre #30. Después faltará el
 bloque final de interacciones UI para superar 90 % en las tres tiendas.
+
+`verify-quick` y la medición oficial de las doce aplicaciones terminaron con
+código 0. El gate normal contra #30 aprobó; el primer gate contra `origin/main`
+se perdió por corrupción de `metadata.db` al agotarse el disco y no contó como
+aprobación. Tras reiniciar Colima y limpiar 14.88 GB de caché Docker no usada
+con autorización explícita, la medición reprodujo exactamente las cifras y el
+gate completo aprobó todas sus fases. La rama se publicó y el PR draft #31
+quedó apilado sobre #30. No se fusionó ni desplegó nada.
 
 ## Trabajo completado — cobertura de funciones storefront, bloque datos/API
 
