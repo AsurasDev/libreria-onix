@@ -115,6 +115,9 @@ qa-ci: ## Conjunto rápido obligatorio: contratos, integración, E2E, visual y r
 qa-contracts: ## Contratos Python contra los servicios locales preparados
 	python3 test/quality/run.py test --suite contracts --path $(QA_PATH)
 
+contract-coverage: ## Exige 90 % del inventario contractual y 100 % de los críticos
+	python3 test/quality/contract_coverage.py
+
 qa-integration: ## Integración real del recorrido elegido con QA_PATH
 	python3 test/quality/run.py test --suite integration --path $(QA_PATH)
 
@@ -142,7 +145,7 @@ qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
 	python3 test/quality/pr_gate.py create-pr --base "$(BASE)" -- $(PR_ARGS)
 
-.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
+.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts contract-coverage qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
 # Entorno de pruebas reproducible en macOS Apple Silicon.
 COLIMA_CPU ?= 4

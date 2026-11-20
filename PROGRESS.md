@@ -1,5 +1,35 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de requisitos contractuales al 90 %
+
+20 nov 2026. Rama apilada `feat/contract-requirement-coverage-90`, basada en
+el incremento de ramas de monitoring. Se añadió un denominador versionado de
+14 requisitos: los diez nodeids pytest de contratos y cuatro relaciones Pact.
+El checker no usa pass-rate como cobertura: exige que cada caso pytest esté
+aprobado en un JUnit sellado y que cada Pact haya sido generado por el
+consumidor y verificado por el proveedor sobre los mismos bytes. La evidencia
+queda ligada al `HEAD`, al hash completo de fuentes y al SHA-256 del artefacto.
+La fórmula exacta es `cubiertos * 100 >= 90 * total`, con denominador positivo,
+y todos los requisitos críticos deben estar cubiertos.
+
+El runner genera la evidencia JUnit para `contracts` y `all`; `qa-ci` ejecuta
+ahora los diez contratos, no solo los cinco smoke. El checker exige además que
+todos los casos JUnit bajo `tests.contracts.*` estén inventariados, por lo que
+añadir una prueba o reducir el denominador sin actualizar el manifiesto falla
+cerrado. El runner Pact acumula las fases separadas de CI y vuelve a invalidar
+la verificación si regenera un contrato. El gate local y `quality-gate` ejecutan
+el checker antes de aprobar,
+y el recibo incluye `contract-coverage`. Las pruebas focalizadas del checker,
+runner y gate aprobaron 148/148. La suite unitaria completa, repetida fuera del
+sandbox para permitir los sockets loopback de `test_smoke.py`, aprobó 295/295.
+`CI=true make verify-quick` aprobó todos los componentes y volvió a cerrar el
+harness con 295/295. No se ejecutaron Docker ni gates completos todavía, y no
+hubo commit, PR, despliegue ni producción.
+
+Siguiente paso exacto: revisar el diff, guardar el incremento en un commit,
+ejecutar `make verify-quick` y los gates obligatorios sobre el HEAD limpio; el
+gate real debe producir 14/14 antes de crear el PR draft apilado.
+
 ## Trabajo activo — cobertura de ramas de monitoring al 90 %
 
 20 nov 2026. Rama apilada `feat/monitoring-branch-coverage-90`, basada en el

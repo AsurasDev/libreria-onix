@@ -8,6 +8,7 @@ Entrada única desde `libreria-onix`. Requisitos: Docker con Compose v2.24 o pos
 make qa-up                        # Construye y prepara Directus + Medusa + tienda
 make qa-test                      # Todas las suites sobre ese entorno, sin reconstruir
 make qa-contracts                 # Contratos Python de APIs reales
+make contract-coverage            # Cobertura contractual 90 %; críticos 100 %
 make qa-integration               # Flujo Directus → Medusa
 make qa-e2e                       # Tienda real: Playwright Python + Chromium
 make qa-visual                    # Comparación con las referencias guardadas
@@ -63,6 +64,12 @@ El backend de pruebas conserva un adaptador del migrador Medusa 2.15.3 para la e
 Se usa **Playwright Python**, con Chromium de la imagen oficial y `pytest-playwright`. Se navega contra el Next y Medusa reales del Compose. El navegador usa `https://storefront-tls:8443` con un certificado local de pruebas, para conservar el comportamiento de las cookies `Secure` de producción; Playwright confía en ese certificado solo en su contexto de pruebas. El certificado y su clave se generan dentro de Docker en `.local-quality/tls/`, fuera de Git y de los artefactos de CI. Se verifica catálogo, filtros de publicación/precio, búsqueda ISBN, ficha, portadas, menú móvil, carrusel, bolsa y la exigencia de autenticación al continuar al pago. Las trazas y capturas de fallo son artefactos del test.
 
 Los contratos Python usan `requests` y JSON Schema: estructura, tipos, COP, precio calculado, vínculo Directus, permisos, errores 400/401/403/404/422, cantidades enteras y respuestas acotadas del contenido. No se aprueba una integración entre aplicaciones propias usando respuestas HTTP simuladas.
+
+### Cobertura de requisitos contractuales
+
+`contract-requirements.json` es el denominador versionado: diez contratos pytest y cuatro relaciones consumidor/proveedor Pact. No se interpreta el porcentaje de pruebas aprobadas como cobertura. Un requisito pytest está cubierto únicamente si su caso aparece aprobado (sin `failure`, `error` ni `skipped`) en el JUnit sellado; una relación Pact exige tanto el contrato generado por el consumidor como la verificación del proveedor sobre los mismos bytes.
+
+Los runners guardan el SHA-256 de cada artefacto junto con el `HEAD` y el hash de todas las fuentes versionadas o no ignoradas. `make contract-coverage` rechaza evidencia ausente, alterada o procedente de otras fuentes. La fórmula usa enteros: `cubiertos * 100 >= 90 * total`, con denominador no vacío, y además todos los requisitos marcados `critical` deben estar cubiertos. El resultado queda en `.local-quality/contract-coverage/summary.json`. Regenerar un Pact invalida su verificación previa hasta volver a ejecutar el proveedor.
 
 Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro externo ni un login real en CI**. Tanto el recorrido core como el completo verifican la creación y lectura de un pedido. La compra integrada utiliza un cliente ficticio registrado y `pp_system_default`, el proveedor de prueba local de Medusa. La autenticación del comprador de pruebas se limita al entorno aislado. No se afirma que esta prueba valide la autorización de Google ni el procesamiento real de Mercado Pago. El video se verifica como recurso y carga diferida; no se reproduce un proveedor remoto en el gate.
 

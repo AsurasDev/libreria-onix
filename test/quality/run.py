@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One deterministic Docker entry point. Never reads production .env files."""
-import argparse, json, os, subprocess, sys, time
+import argparse, hashlib, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -129,6 +129,18 @@ def tests(suite,path,smoke=False,update=False):
     with phase(f'tests {suite}'):compose(*args)
     from results import require_executed
     require_executed(report)
+    if suite in ('contracts', 'all'):
+        from pr_gate import fingerprint, git
+        relative = report.relative_to(ROOT)
+        evidence = {
+            'version': 1,
+            'source_hash': fingerprint(),
+            'head': git(ROOT, 'rev-parse', 'HEAD'),
+            'artifact': relative.as_posix(),
+            'artifact_sha256': hashlib.sha256(report.read_bytes()).hexdigest(),
+        }
+        (report.parent / 'contracts-evidence.json').write_text(
+            json.dumps(evidence, indent=2) + '\n')
 
 def unit():
     with phase('unit'):unit_suites()
@@ -165,7 +177,8 @@ def main():
         if not (STATE/('source.json' if args.path=='directus-akeneo' else 'fixture.json')).exists():raise RuntimeError('Primero ejecuta make qa-up')
         if args.command=='ci':
             tests('unit','core')
-            for suite in ['contracts','integration','e2e','visual','performance']:tests(suite,args.path,smoke=True)
+            for suite in ['contracts','integration','e2e','visual','performance']:
+                tests(suite,args.path,smoke=suite != 'contracts')
         else:
             if with_unit:
                 tests('unit','core')

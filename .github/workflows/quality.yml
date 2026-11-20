@@ -209,6 +209,11 @@ jobs:
         env:
           QUALITY_TEST_ENV: docker-local-only
         run: node test/pact/run.mjs provider literaria filosofica segundazo
+      - name: Enforce contract requirement coverage
+        if: steps.applicability.outputs.scope == 'tests'
+        env:
+          QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
+        run: python3 test/quality/contract_coverage.py --source-hash "$QUALITY_SOURCE_HASH"
       - name: Publish generated Pact contracts
         if: always() && steps.applicability.outputs.scope != 'review-only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
