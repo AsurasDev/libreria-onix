@@ -27,8 +27,11 @@ búsqueda, carrusel, navegación, carrito, wishlist, videos, tarjetas e imágene
 botones de guardado, avisos, logout, nudge de envío, limpieza de filtros y la
 frontera de error de ruta. Solo se añadieron pruebas y los tres archivos tienen
 el mismo SHA-1. La repetición focalizada aprobó 10/10 en cada tienda y la
-medición oficial terminó con código 0: Literaria 853/946 funciones (90.17 %),
-Filosófica 840/930 (90.32 %) y Segundazo 810/899 (90.10 %).
+medición focalizada terminó con código 0: Literaria 853/946 funciones
+(90.17 %), Filosófica 840/930 (90.32 %) y Segundazo 810/899 (90.10 %). La
+medición global de las doce aplicaciones también terminó con código 0 y dejó
+el resultado autoritativo en Literaria 848/941 (90.12 %), Filosófica 840/930
+(90.32 %) y Segundazo 811/900 (90.11 %).
 
 Siguiente paso exacto actualizado: guardar las suites, ejecutar
 `CI=true make verify-quick`, repetir la medición global de las doce aplicaciones
