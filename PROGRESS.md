@@ -54,6 +54,16 @@ Siguiente paso exacto actualizado: guardar la estabilización, volver a ejecutar
 `verify-quick` y la cobertura global sobre el nuevo HEAD, y repetir el gate
 completo; no publicar si el recorrido no termina con código 0.
 
+La repetición dejó las doce mediciones aprobadas, pero el gate se detuvo antes
+de integración: las 62 unitarias de scripts ERP tuvieron tres errores porque
+la imagen del runner instalaba `requests==2.34.2` como un paquete vacío, sin
+`Session`. Se alinearon `requirements.txt` y el lock con la versión funcional
+2.32.5 ya usada por Enriquecimiento y el Dockerfile ahora verifica durante el
+build que `Session` sea importable. La imagen se reconstruyó desde el lock y la
+suite exacta aprobó 62/62. Siguiente paso exacto actualizado: guardar esta
+reparación del entorno, repetir `verify-quick`, cobertura global y el gate
+completo desde un HEAD limpio; la ejecución fallida no cuenta como aprobación.
+
 ## Trabajo activo — cobertura de funciones Python al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el
