@@ -5,11 +5,13 @@ import { reconcileInventoryBookWorkflow } from "../../../src/workflows/inventory
 
 jest.mock("../../../src/workflows/inventory-book", () => ({ reconcileInventoryBookWorkflow: jest.fn() }))
 
-function fixture(body: Record<string, unknown>) {
+type ReconcileBody = { inventory_item_id?: string; isbn?: string }
+
+function fixture(body: ReconcileBody) {
   const listInventoryItems = jest.fn().mockResolvedValue([{ id: "ii_from_isbn" }])
   const run = jest.fn().mockResolvedValue({ result: { productId: "prod_1" } })
   jest.mocked(reconcileInventoryBookWorkflow).mockReturnValue({ run } as never)
-  const req = { body, scope: { resolve: (key: string) => key === Modules.INVENTORY ? { listInventoryItems } : undefined } } as unknown as MedusaRequest
+  const req = { body, scope: { resolve: (key: string) => key === Modules.INVENTORY ? { listInventoryItems } : undefined } } as unknown as MedusaRequest<ReconcileBody>
   const response = { status: jest.fn().mockReturnThis(), json: jest.fn() }
   return { req, res: response as unknown as MedusaResponse, response, listInventoryItems, run }
 }
