@@ -19,12 +19,14 @@ añadir una prueba o reducir el denominador sin actualizar el manifiesto falla
 cerrado. El runner Pact acumula las fases separadas de CI y vuelve a invalidar
 la verificación si regenera un contrato. El gate local y `quality-gate` ejecutan
 el checker antes de aprobar,
-y el recibo incluye `contract-coverage`. Las pruebas focalizadas del checker,
-runner y gate aprobaron 148/148. La suite unitaria completa, repetida fuera del
-sandbox para permitir los sockets loopback de `test_smoke.py`, aprobó 295/295.
-`CI=true make verify-quick` aprobó todos los componentes y volvió a cerrar el
-harness con 295/295. No se ejecutaron Docker ni gates completos todavía, y no
-hubo commit, PR, despliegue ni producción.
+y el recibo incluye `contract-coverage`. El checker tiene 36/36 regresiones y
+la suite unitaria completa, repetida fuera del sandbox para permitir los sockets
+loopback de `test_smoke.py`, aprobó 304/304. `CI=true make verify-quick` aprobó
+todos los componentes antes de guardar el primer commit. La primera medición
+oficial bloqueó correctamente el gate en 1744/1940 líneas (89.90 %) tras crecer
+el checker; se añadieron regresiones de sus validaciones de esquema y
+procedencia, sin exclusiones ni cambios de umbral. Falta repetir la medición y
+los gates sobre el commit corregido. No hubo PR, despliegue ni producción.
 
 Siguiente paso exacto: revisar el diff, guardar el incremento en un commit,
 ejecutar `make verify-quick` y los gates obligatorios sobre el HEAD limpio; el

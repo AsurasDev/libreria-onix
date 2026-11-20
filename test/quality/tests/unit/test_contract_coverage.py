@@ -27,6 +27,24 @@ def write_json(path, value):
     return path
 
 
+def test_source_hash_uses_the_repository_gate(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(coverage, 'ROOT', tmp_path)
+    monkeypatch.setattr(
+        coverage.subprocess, 'check_output',
+        lambda command, **kwargs: calls.append((command, kwargs)) or 'source\n')
+    assert coverage.source_hash() == 'source'
+    assert calls[0][0][-2:] == [str(tmp_path / 'test/quality/pr_gate.py'), 'source-hash']
+    assert calls[0][1]['cwd'] == tmp_path
+
+
+def test_json_evidence_must_be_an_object(tmp_path):
+    path = tmp_path / 'evidence.json'
+    path.write_text('[]')
+    with pytest.raises(coverage.EvidenceError, match='objeto JSON'):
+        coverage.load_json(path, 'Evidencia')
+
+
 def evidence_tree(
         tmp_path, monkeypatch,
         junit_case='<testcase classname="tests.contracts.test_a" name="test_a"/>'):
@@ -75,6 +93,15 @@ def test_versioned_manifest_has_exact_declared_inventory():
     (lambda value: value.update(requirements=[]), 'declarar requisitos'),
     (lambda value: value['requirements'].append(dict(value['requirements'][0])), 'duplicados'),
     (lambda value: value['requirements'][0].update(kind='unknown'), 'kind desconocido'),
+    (lambda value: value['requirements'][0].update(id=''), 'id no vacío'),
+    (lambda value: value['requirements'][0].update(critical=None), 'critical debe ser booleano'),
+    (lambda value: value['requirements'][0].update(nodeid='missing-separator'), 'pytest inválido'),
+    (lambda value: value['requirements'][1].update(extra=True), 'Pact inválido'),
+    (lambda value: value['requirements'][1].update(provider=''), 'relación Pact inválida'),
+    (lambda value: value['requirements'].append({
+        **value['requirements'][0], 'id': 'py-duplicate'}), 'Nodeids pytest duplicados'),
+    (lambda value: value['requirements'].append({
+        **value['requirements'][1], 'id': 'pact-duplicate'}), 'Relaciones Pact duplicadas'),
 ])
 def test_manifest_rejects_ambiguous_denominators(tmp_path, mutate, message):
     value = manifest()
