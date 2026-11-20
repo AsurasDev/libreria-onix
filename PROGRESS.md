@@ -1,6 +1,27 @@
 # PROGRESS
 
-## Trabajo activo — cobertura de funciones backend al 90 %
+## Trabajo activo — cobertura de funciones storefront, bloque datos/API
+
+20 nov 2026. Rama apilada `feat/storefront-function-coverage-data`, basada en
+el HEAD `8f2a411` del PR draft #29. Ese PR elevó backend a 421/461 funciones
+(91.32 %) y aprobó `verify-quick`, la medición global y dos gates completos:
+contra #28 y contra `origin/main`, ambos con 268 unitarias del harness, 10
+visuales, 9 de inventario real, 80/80 del recorrido cruzado y todos los Pact.
+
+Las tiendas permanecen en Literaria 754/924 (81.60 %), Filosófica 746/913
+(81.71 %) y Segundazo 719/884 (81.33 %). Para llegar a 90 % necesitan al menos
+78, 76 y 77 funciones adicionales respectivamente. El trabajo se dividirá en
+PR pequeños: primero datos/API/server, después páginas/componentes estáticos y
+por último interacciones UI. Este primer bloque debe añadir aproximadamente
+25–30 funciones cubiertas por tienda mediante pruebas de comportamiento, sin
+cambiar producción, umbrales ni exclusiones.
+
+Siguiente paso exacto: auditar los `coverage-final.json` de las tres tiendas y
+sus suites existentes, elegir un conjunto común de contratos de datos/API que
+produzca cobertura simétrica y ejecutar pruebas focalizadas antes de medir las
+tres aplicaciones. No declarar 90 % hasta completar los PR posteriores.
+
+## Trabajo completado — cobertura de funciones backend al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-backend`, basada en el
 HEAD `1e096bd` del PR draft #28. Ese PR elevó Enriquecimiento a 115/125
