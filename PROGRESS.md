@@ -21,6 +21,22 @@ sus suites existentes, elegir un conjunto común de contratos de datos/API que
 produzca cobertura simétrica y ejecutar pruebas focalizadas antes de medir las
 tres aplicaciones. No declarar 90 % hasta completar los PR posteriores.
 
+Implementación: una suite equivalente de 11 casos por tienda cubre utilidades y
+errores seguros, locale del SDK, onboarding, robots/error raíz, búsqueda de
+catálogo, GET/POST de búsquedas frecuentes, callback Google, estado y retorno
+Mercado Pago, loteo/orden de productos y fronteras server de cuenta. No se
+tocaron producción, runner, umbrales ni exclusiones. Repetición independiente:
+11/11 en cada tienda y `git diff --check` aprobado. La medición oficial terminó
+con código 0: Literaria 779/931 funciones (83.67 %, +25 netas), Filosófica
+772/921 (83.82 %, +26) y Segundazo 744/891 (83.50 %, +25); sus suites completas
+aprobaron 366/366, 355/355 y 346/346 respectivamente.
+
+Siguiente paso exacto actualizado: guardar las tres suites y continuidad,
+ejecutar `CI=true make verify-quick`, repetir la medición global de las doce
+aplicaciones y completar los gates apilado y de `origin/main` antes de crear el
+PR draft sobre #29. Las tiendas todavía no están al 90 %; los siguientes PR
+cubrirán páginas/componentes y después interacciones UI.
+
 ## Trabajo completado — cobertura de funciones backend al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-backend`, basada en el
