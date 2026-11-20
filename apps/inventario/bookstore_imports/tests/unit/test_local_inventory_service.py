@@ -69,6 +69,14 @@ class LocalInventoryServiceTests(unittest.TestCase):
         row.update(row_values)
         return {"rows": [row], "sha256": "source", "valid_count": 1, "error_count": 0}
 
+    def test_delivery_ledger_counts_only_acknowledged_fulfillments(self):
+        ledger = importlib.import_module("bookstore_imports.local_stock_ledger")
+        self.frappe.db.sql.return_value = [(7,)]
+        self.assertEqual(ledger.delivered_total(ISBN, "Local - CO"), 7)
+        query, parameters = self.frappe.db.sql.call_args.args
+        self.assertIn("custom_medusa_fulfillment_id", query)
+        self.assertEqual(parameters, (ISBN, "Local - CO"))
+
     def test_document_and_source_require_authorization_attachment_and_valid_csv(self):
         doc = self.document()
         self.frappe.get_doc.side_effect = lambda *args: doc if args[0] == self.module.DOCTYPE else Document(
