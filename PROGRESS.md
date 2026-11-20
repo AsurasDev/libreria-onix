@@ -17,6 +17,18 @@ Siguiente paso exacto: actualizar runner, validador del recibo, pruebas y
 documentación; ejecutar la suite focalizada, `verify-quick`, medición global y
 los gates obligatorios antes del PR draft sobre #32.
 
+Implementación: el runner exige contadores crudos de líneas y funciones con
+denominador positivo y mínimo 90 %, publica `function_minimum: 90` y deja ramas
+sin umbral. El recibo revalida ambas dimensiones y falla ante evidencia
+parcial, obsoleta o insuficiente. Las 35 pruebas focalizadas y `verify-quick`
+aprobaron. La medición global bajo el nuevo contrato terminó con código 0 en
+las doce aplicaciones; las tiendas quedaron en 848/941, 840/930 y 811/900
+funciones, y PIM conserva ramas `N/D` pero funciones 3/3 medibles.
+
+Siguiente paso exacto actualizado: regenerar la medición sobre el HEAD final,
+ejecutar los gates apilado y completo contra `origin/main`, y crear el PR draft
+sobre #32 únicamente mediante `make pr`.
+
 ## Trabajo completado — cobertura de funciones storefront, bloque UI
 
 20 nov 2026. Rama apilada `feat/storefront-function-coverage-ui`, basada en
