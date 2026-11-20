@@ -38,6 +38,25 @@ def execute(command, cwd, env, log):
         raise RuntimeError(f'command exited {result.returncode}: {command}')
 
 
+def coverage_dimension(counts, name, unavailable_reason=None):
+    """Return raw counters plus an honest percentage for one dimension.
+
+    Coverage formats disagree on the value of an empty denominator.  In
+    particular, Istanbul may render it as 100 while Clover can emit zero
+    conditionals even for branching PHP code.  Neither is evidence of covered
+    branches, so an empty denominator is observable but not a percentage.
+    """
+    total = int(counts.get('total', 0))
+    covered = int(counts.get('covered', 0))
+    if total < 0 or covered < 0 or covered > total:
+        raise RuntimeError(f'invalid {name} coverage counters: {covered}/{total}')
+    raw = {'total': total, 'covered': covered}
+    if not total:
+        reason = unavailable_reason or f'{name} coverage report has no denominator'
+        return raw, None, {'status': 'unavailable', 'reason': reason}
+    return raw, round(100 * covered / total, 2), {'status': 'measured'}
+
+
 def measure(name, output):
     path, tool, sources = APPS[name]
     cwd = ROOT / path
@@ -121,10 +140,16 @@ def measure(name, output):
         branches = {'total': total['num_branches'], 'covered': total['covered_branches']}
     elif tool != 'php':
         lines, branches = data['total']['lines'], data['total']['branches']
-    if not lines['total']:
+    lines, line_percent, line_observation = coverage_dimension(lines, 'line')
+    if line_observation['status'] != 'measured':
         raise RuntimeError('empty coverage denominator')
+    php_branch_reason = ('Clover/Xdebug reported conditionals=0; branch coverage is N/D '
+                         'until PHPUnit exposes a reproducible branch denominator')
+    branches, branch_percent, branch_observation = coverage_dimension(
+        branches, 'branch', php_branch_reason if tool == 'php' else None)
     return {'app': name, 'source': sources, 'lines': lines, 'branches': branches,
-            'line_percent': round(100 * lines['covered'] / lines['total'], 2),
+            'line_percent': line_percent, 'branch_percent': branch_percent,
+            'branch_observation': branch_observation,
             'html': str((directory / ('html/index.html' if tool == 'php' else 'index.html')).relative_to(output))}
 
 
@@ -155,12 +180,25 @@ def main():
               'worktree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),
               'tracked_patch_sha256': hashlib.sha256(subprocess.check_output(['git', 'diff', '--binary', 'HEAD'], cwd=ROOT)).hexdigest(),
               'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-              'minimum': args.minimum, 'results': rows,
+              'minimum': args.minimum, 'branch_minimum': None, 'results': rows,
               'scope': 'owned source only; upstream dependencies excluded'}
     (output / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
-    table = ['| App | Lines | Result |', '|---|---:|---|']
-    table += [f'| {row["app"]} | {str(row["line_percent"]) + "%" if "line_percent" in row else "N/D"} | {row["status"]} |' for row in rows]
+    table = ['| App | Lines | Branches | Line gate |', '|---|---:|---:|---|']
+    table += [
+        f'| {row["app"]} | '
+        f'{str(row["line_percent"]) + "%" if "line_percent" in row else "N/D"} | '
+        f'{str(row["branch_percent"]) + "%" if row.get("branch_percent") is not None else "N/D"} | '
+        f'{row["status"]} |'
+        for row in rows
+    ]
+    unavailable = [
+        f'- {row["app"]}: {row["branch_observation"]["reason"]}'
+        for row in rows
+        if row.get('branch_observation', {}).get('status') == 'unavailable'
+    ]
     summary = '\n'.join(table) + '\n'
+    if unavailable:
+        summary += '\nBranch coverage unavailable:\n' + '\n'.join(unavailable) + '\n'
     (output / 'summary.md').write_text(summary)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as stream:

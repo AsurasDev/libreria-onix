@@ -39,6 +39,70 @@ def test_failed_execution_cannot_reuse_an_old_successful_coverage_report(monkeyp
     assert 'line_percent' not in row
 
 
+def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+
+    def successful_execution(command, cwd, env, log):
+        report = output / 'example/coverage-summary.json'
+        report.write_text(json.dumps({'total': {
+            'lines': {'total': 100, 'covered': 90},
+            'branches': {'total': 10, 'covered': 4, 'pct': 40},
+        }}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['lines'] == {'total': 100, 'covered': 90}
+    assert row['branches'] == {'total': 10, 'covered': 4}
+    assert row['branch_percent'] == 40
+    assert row['branch_observation'] == {'status': 'measured'}
+    assert row['status'] == 'passed'
+
+
+def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+
+    def successful_execution(command, cwd, env, log):
+        report = output / 'example/coverage-summary.json'
+        report.write_text(json.dumps({'total': {
+            'lines': {'total': 10, 'covered': 10},
+            'branches': {'total': 0, 'covered': 0, 'pct': 100},
+        }}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['branches'] == {'total': 0, 'covered': 0}
+    assert row['branch_percent'] is None
+    assert row['branch_observation']['status'] == 'unavailable'
+    assert 'no denominator' in row['branch_observation']['reason']
+    markdown = (output / 'summary.md').read_text()
+    assert '| example | 100.0% | N/D | passed |' in markdown
+    assert 'Branch coverage unavailable:' in markdown
+
+
+def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {'pim': ('.', 'php', ['src/Onix'])})
+    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'pim', '--output', str(output)])
+
+    def successful_execution(command, cwd, env, log):
+        report = output / 'pim/coverage.xml'
+        report.write_text(
+            '<coverage><project><metrics statements="13" coveredstatements="13" '
+            'conditionals="0" coveredconditionals="0"/></project></coverage>'
+        )
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['lines'] == {'total': 13, 'covered': 13}
+    assert row['branches'] == {'total': 0, 'covered': 0}
+    assert row['branch_percent'] is None
+    assert row['branch_observation']['status'] == 'unavailable'
+    assert 'Clover/Xdebug reported conditionals=0' in row['branch_observation']['reason']
+
+
 @pytest.mark.parametrize('covered,total,expected', [(90, 100, 0), (18000, 20001, 1), (0, 0, 1)])
 def test_threshold_uses_raw_counts_and_rejects_empty_denominators(monkeypatch, tmp_path, covered, total, expected):
     output = prepare(monkeypatch, tmp_path)

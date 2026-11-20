@@ -23,6 +23,41 @@ contadores JSON, HTML y, para Node, LCOV. `summary.json` y `summary.md` registra
 el resultado por app y el umbral. Un fallo de pruebas/herramientas o un informe
 vacío impide acreditar cobertura, incluso si existe un reporte anterior.
 
+## Observabilidad de ramas
+
+`summary.json` conserva `branches.total`, `branches.covered` y
+`branch_percent` por aplicación. `summary.md` los muestra en una columna
+separada. Un denominador cero se informa como `N/D`, con una razón explícita;
+no se convierte en 100 % ni se sustituye con el porcentaje de líneas. El campo
+`branch_minimum` permanece en `null`: el gate vigente sigue evaluando únicamente
+el mínimo de 90 % de líneas.
+
+Medición global inicial sobre este runner apilado en `4ca91d4` (los valores
+sirven como línea base para los PR siguientes):
+
+| App | Ramas cubiertas/total | Porcentaje |
+|---|---:|---:|
+| backend | 1271/1569 | 81.01 % |
+| literaria | 3448/4406 | 78.26 % |
+| filosofica | 3365/4265 | 78.90 % |
+| segundazo | 3205/4069 | 78.77 % |
+| catalogo | 613/686 | 89.36 % |
+| mercadopago | 131/163 | 80.37 % |
+| n8n | 34/35 | 97.14 % |
+| monitoring | 119/135 | 88.15 % |
+| inventario | 411/550 | 74.73 % |
+| enriquecimiento | 391/496 | 78.83 % |
+| gate | 516/628 | 82.17 % |
+| pim | 0/0 en Clover | N/D |
+
+En PIM, la ejecución reproducible de PHPUnit/Xdebug cubre 13/13 líneas, pero
+Clover emite `conditionals=0` incluso con complejidad de método mayor que uno.
+Por eso el runner registra ramas como no disponibles, en vez de acreditar un
+porcentaje ficticio. El siguiente paso es elevar cada aplicación medida a 90 %
+en PR separados y apilados, resolver una medición reproducible para PIM y
+habilitar el umbral de ramas solo cuando todas las filas tengan denominador
+válido y pasen.
+
 ## Alcances
 
 | App | Fuente medida | Suite |

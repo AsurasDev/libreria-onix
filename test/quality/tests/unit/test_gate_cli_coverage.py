@@ -242,9 +242,9 @@ def test_unit_coverage_measure_all_tool_paths(tmp_path,monkeypatch):
             php = tmp_path/'reports'/'php'; php.mkdir(parents=True,exist_ok=True)
             (php/'coverage.xml').write_text('<coverage><project><metrics statements="10" coveredstatements="9" conditionals="2" coveredconditionals="1"/></project></coverage>')
     monkeypatch.setattr(coverage,'execute',execute)
-    assert coverage.measure('node',tmp_path/'reports')['line_percent']==90
-    assert coverage.measure('py',tmp_path/'reports')['lines']['covered']==9
-    assert coverage.measure('php',tmp_path/'reports')['line_percent'] == 90
+    node=coverage.measure('node',tmp_path/'reports');assert node['line_percent']==90;assert node['branch_percent']==50
+    py=coverage.measure('py',tmp_path/'reports');assert py['lines']['covered']==9;assert py['branch_percent']==50
+    php=coverage.measure('php',tmp_path/'reports');assert php['line_percent']==90;assert php['branch_percent']==50
 
 
 def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
