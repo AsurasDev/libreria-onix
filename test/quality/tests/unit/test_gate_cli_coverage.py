@@ -236,15 +236,15 @@ def test_unit_coverage_measure_all_tool_paths(tmp_path,monkeypatch):
     coverage.APPS={'node':('app','c8',['src/**/*.js']),'py':('app','python',['pkg']),'php':('app','php',['src'])}
     def execute(command,cwd,env,log):
         out=tmp_path/'reports'/('node' if 'c8' in command[0] else 'py');out.mkdir(parents=True,exist_ok=True)
-        if 'c8' in command[0]:(out/'coverage-summary.json').write_text(json.dumps({'total':{'lines':{'total':10,'covered':9},'branches':{'total':2,'covered':1}}}))
+        if 'c8' in command[0]:(out/'coverage-summary.json').write_text(json.dumps({'total':{'lines':{'total':10,'covered':9},'branches':{'total':2,'covered':1},'functions':{'total':4,'covered':3}}}))
         if 'json' in command:(out/'coverage.json').write_text(json.dumps({'totals':{'num_statements':10,'covered_lines':9,'num_branches':2,'covered_branches':1}}))
         if command[:3] == ['docker', 'run', '--rm']:
             php = tmp_path/'reports'/'php'; php.mkdir(parents=True,exist_ok=True)
-            (php/'coverage.xml').write_text('<coverage><project><metrics statements="10" coveredstatements="9" conditionals="2" coveredconditionals="1"/></project></coverage>')
+            (php/'coverage.xml').write_text('<coverage><project><metrics statements="10" coveredstatements="9" conditionals="2" coveredconditionals="1" methods="5" coveredmethods="4"/></project></coverage>')
     monkeypatch.setattr(coverage,'execute',execute)
-    node=coverage.measure('node',tmp_path/'reports');assert node['line_percent']==90;assert node['branch_percent']==50
-    py=coverage.measure('py',tmp_path/'reports');assert py['lines']['covered']==9;assert py['branch_percent']==50
-    php=coverage.measure('php',tmp_path/'reports');assert php['line_percent']==90;assert php['branch_percent']==50
+    node=coverage.measure('node',tmp_path/'reports');assert node['line_percent']==90;assert node['branch_percent']==50;assert node['function_percent']==75
+    py=coverage.measure('py',tmp_path/'reports');assert py['lines']['covered']==9;assert py['branch_percent']==50;assert py['function_percent'] is None
+    php=coverage.measure('php',tmp_path/'reports');assert php['line_percent']==90;assert php['branch_percent']==50;assert php['function_percent']==80
 
 
 def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):

@@ -1,5 +1,47 @@
 # PROGRESS
 
+## Trabajo activo — observabilidad de cobertura de funciones
+
+20 nov 2026. Rama apilada `feat/function-coverage-observability`, basada en el
+HEAD `05d5d27` del PR draft #25. El commit inicial `0e77b1c` trasladó a esta
+rama el registro de continuidad sin modificar #25.
+
+El runner conserva ahora contadores crudos y porcentaje de funciones para
+Jest/c8 y para `methods`/`coveredmethods` de Clover. Un denominador cero queda
+`N/D`. Inventario, enriquecimiento y el gate quedan explícitamente `N/D` porque
+coverage.py no expone un denominador equivalente; nunca se reutilizan líneas.
+Mercado Pago rechaza archivos `dist` que sobrevivan al remapeo, para evitar
+duplicar código compilado y `src`. Los reportes previos se eliminan antes de
+medir. `function_minimum` permanece `null` y el gate vigente sigue dependiendo
+únicamente del 90 % de líneas.
+
+Validación focalizada independiente: 49/49 pruebas aprobaron, junto con
+`py_compile` usando caché local y `git diff --check`. La primera medición global
+dentro del sandbox no contó como aprobación: gate tuvo 251 aprobadas y 8 errores
+`EPERM` al abrir localhost, y PIM no pudo escribir la actividad Buildx. La
+repetición autorizada fuera del sandbox terminó con código 0 y mantuvo las doce
+filas aprobadas por líneas. Funciones: backend 87.20 %, Literaria 81.60 %,
+Filosófica 81.71 %, Segundazo 81.33 %, catálogo 92 %, Mercado Pago 90 %, n8n
+100 %, monitoring 100 % y PIM 100 % (3/3 métodos); las tres aplicaciones Python
+quedan N/D. El baseline completo está en `test/unit-coverage/README.md`.
+`CI=true make verify-quick` terminó después con código 0 en los once
+adaptadores: backend 275, Mercado Pago 20, catálogo 74+2, n8n 5+8, inventario
+48, enriquecimiento 88, monitoring 10 y gate 259/259, además de las tres suites
+de storefront. Solo aparecieron los avisos no fatales ya documentados.
+
+En #25, `verify-full` falló deliberadamente porque el PR draft no tiene la
+etiqueta humana `ready-to-merge`; el log confirma `HAS_READY_LABEL=false`. Los
+agentes no añaden esa etiqueta. Los checks técnicos restantes se dejaron en
+curso.
+
+Siguiente paso exacto: ejecutar `CI=true make verify-quick`, guardar los cuatro
+archivos del medidor, README, pruebas y este progreso; repetir la medición sobre
+el HEAD limpio y ejecutar `make qa-pr-check` contra
+`feat/branch-coverage-observability`. Solo con recibo válido, hacer push y crear
+el PR draft mediante `make pr` sobre #25. Después abrir un PR separado para la
+instrumentación reproducible de funciones Python; no activar 90 % de funciones
+antes de que las doce apps tengan denominador válido.
+
 ## Trabajo activo — observabilidad de cobertura de ramas
 
 19 nov 2026. El PR #24 cerró el enforcement de líneas: su HEAD `4ca91d4`

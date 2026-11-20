@@ -3,7 +3,8 @@
 El objetivo es al menos **90 % de líneas por app**, incluyendo los archivos del
 alcance que ninguna prueba ejecuta. No se mezclan dependencias upstream con el
 código propio ni resultados de integración/E2E con la medición unitaria.
-Las ramas se informan por separado; el 90 % de líneas no acredita 90 % de ramas.
+Las ramas y funciones se informan por separado; el 90 % de líneas no acredita
+90 % en ninguna de esas dimensiones.
 
 ```sh
 make coverage-app-deps
@@ -38,7 +39,7 @@ sirven como línea base para los PR siguientes):
 | App | Ramas cubiertas/total | Porcentaje |
 |---|---:|---:|
 | backend | 1271/1569 | 81.01 % |
-| literaria | 3448/4406 | 78.26 % |
+| literaria | 3459/4417 | 78.31 % |
 | filosofica | 3365/4265 | 78.90 % |
 | segundazo | 3205/4069 | 78.77 % |
 | catalogo | 613/686 | 89.36 % |
@@ -47,7 +48,7 @@ sirven como línea base para los PR siguientes):
 | monitoring | 119/135 | 88.15 % |
 | inventario | 411/550 | 74.73 % |
 | enriquecimiento | 391/496 | 78.83 % |
-| gate | 516/628 | 82.17 % |
+| gate | 526/638 | 82.45 % |
 | pim | 0/0 en Clover | N/D |
 
 En PIM, la ejecución reproducible de PHPUnit/Xdebug cubre 13/13 líneas, pero
@@ -57,6 +58,45 @@ porcentaje ficticio. El siguiente paso es elevar cada aplicación medida a 90 %
 en PR separados y apilados, resolver una medición reproducible para PIM y
 habilitar el umbral de ramas solo cuando todas las filas tengan denominador
 válido y pasen.
+
+## Observabilidad de funciones
+
+`summary.json` conserva `functions.total`, `functions.covered` y
+`function_percent` por aplicación; `summary.md` muestra la dimensión en una
+columna separada. Jest y c8 aportan los contadores de funciones de Istanbul, y
+PHPUnit/Xdebug aporta `methods` y `coveredmethods` desde Clover. Para Mercado
+Pago, el runner rechaza un reporte que todavía contenga archivos de `dist`
+después de aplicar los source maps, porque contar a la vez `src` y `dist`
+duplicaría código propio en el denominador.
+
+`coverage.py` no expone un denominador de llamadas a funciones equivalente al
+de Istanbul o Clover. Por eso las aplicaciones Python registran funciones como
+`N/D`, con una razón explícita, y nunca reutilizan líneas como sustituto. En
+cualquier formato, un denominador de funciones igual a cero también es `N/D`,
+no 100 %. `function_minimum` permanece en `null`: esta observabilidad no cambia
+el gate vigente, que sigue evaluando únicamente el mínimo de 90 % de líneas.
+
+Medición global inicial sobre `05d5d27` más este cambio de observabilidad:
+
+| App | Funciones cubiertas/total | Porcentaje |
+|---|---:|---:|
+| backend | 402/461 | 87.20 % |
+| literaria | 754/924 | 81.60 % |
+| filosofica | 746/913 | 81.71 % |
+| segundazo | 719/884 | 81.33 % |
+| catalogo | 115/125 | 92.00 % |
+| mercadopago | 27/30 | 90.00 % |
+| n8n | 1/1 | 100.00 % |
+| monitoring | 8/8 | 100.00 % |
+| inventario | coverage.py sin denominador | N/D |
+| enriquecimiento | coverage.py sin denominador | N/D |
+| gate | coverage.py sin denominador | N/D |
+| pim | 3/3 métodos en Clover | 100.00 % |
+
+La medición completa terminó con código 0 y las doce aplicaciones conservaron
+su aprobación de líneas. Este baseline es informativo: todavía no existe un
+gate de funciones. El siguiente PR de la dimensión debe instrumentar Python con
+un denominador reproducible antes de añadir pruebas o exigir 90 % global.
 
 ## Alcances
 

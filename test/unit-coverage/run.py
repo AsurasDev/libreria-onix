@@ -57,11 +57,32 @@ def coverage_dimension(counts, name, unavailable_reason=None):
     return raw, round(100 * covered / total, 2), {'status': 'measured'}
 
 
+def validate_source_map_report(name, data):
+    """Reject compiled Mercado Pago files that survived source-map remapping.
+
+    The measurement includes both TypeScript sources and built JavaScript so c8
+    can observe the executed bundle, but exclude-after-remap must collapse the
+    result onto src.  Keeping dist entries would count the same owned function
+    twice and make both line and function denominators unreliable.
+    """
+    if name != 'mercadopago':
+        return
+    reported = [str(path).replace('\\', '/') for path in data if path != 'total']
+    compiled = [path for path in reported if '/dist/' in f'/{path.lstrip("/")}/']
+    if compiled:
+        raise RuntimeError('Mercado Pago coverage retained dist after source-map remapping: '
+                           + ', '.join(sorted(compiled)))
+
+
 def measure(name, output):
     path, tool, sources = APPS[name]
     cwd = ROOT / path
     directory = output / name
     directory.mkdir(parents=True, exist_ok=True)
+    # A command that exits zero without producing its report must not inherit
+    # counters from an earlier run.
+    for artifact in ('coverage-summary.json', 'coverage.json', 'coverage.xml'):
+        (directory / artifact).unlink(missing_ok=True)
     env = os.environ.copy()
     with (directory / 'tests.log').open('w') as log:
         if tool == 'jest':
@@ -130,6 +151,8 @@ def measure(name, output):
                  'covered': int(metrics.get('coveredstatements', '0'))}
         branches = {'total': int(metrics.get('conditionals', '0')),
                     'covered': int(metrics.get('coveredconditionals', '0'))}
+        functions = {'total': int(metrics.get('methods', '0')),
+                     'covered': int(metrics.get('coveredmethods', '0'))}
         data = None
     else:
         report = directory / ('coverage.json' if tool == 'python' else 'coverage-summary.json')
@@ -138,8 +161,11 @@ def measure(name, output):
         total = data['totals']
         lines = {'total': total['num_statements'], 'covered': total['covered_lines']}
         branches = {'total': total['num_branches'], 'covered': total['covered_branches']}
+        functions = {'total': 0, 'covered': 0}
     elif tool != 'php':
+        validate_source_map_report(name, data)
         lines, branches = data['total']['lines'], data['total']['branches']
+        functions = data['total'].get('functions', {})
     lines, line_percent, line_observation = coverage_dimension(lines, 'line')
     if line_observation['status'] != 'measured':
         raise RuntimeError('empty coverage denominator')
@@ -147,9 +173,16 @@ def measure(name, output):
                          'until PHPUnit exposes a reproducible branch denominator')
     branches, branch_percent, branch_observation = coverage_dimension(
         branches, 'branch', php_branch_reason if tool == 'php' else None)
+    python_function_reason = ('coverage.py does not report a function-call denominator; '
+                              'function coverage is N/D until Python call tracing is added')
+    functions, function_percent, function_observation = coverage_dimension(
+        functions, 'function', python_function_reason if tool == 'python' else None)
     return {'app': name, 'source': sources, 'lines': lines, 'branches': branches,
+            'functions': functions,
             'line_percent': line_percent, 'branch_percent': branch_percent,
             'branch_observation': branch_observation,
+            'function_percent': function_percent,
+            'function_observation': function_observation,
             'html': str((directory / ('html/index.html' if tool == 'php' else 'index.html')).relative_to(output))}
 
 
@@ -180,14 +213,17 @@ def main():
               'worktree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),
               'tracked_patch_sha256': hashlib.sha256(subprocess.check_output(['git', 'diff', '--binary', 'HEAD'], cwd=ROOT)).hexdigest(),
               'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-              'minimum': args.minimum, 'branch_minimum': None, 'results': rows,
+              'minimum': args.minimum, 'branch_minimum': None, 'function_minimum': None,
+              'results': rows,
               'scope': 'owned source only; upstream dependencies excluded'}
     (output / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
-    table = ['| App | Lines | Branches | Line gate |', '|---|---:|---:|---|']
+    table = ['| App | Lines | Branches | Functions | Line gate |',
+             '|---|---:|---:|---:|---|']
     table += [
         f'| {row["app"]} | '
         f'{str(row["line_percent"]) + "%" if "line_percent" in row else "N/D"} | '
         f'{str(row["branch_percent"]) + "%" if row.get("branch_percent") is not None else "N/D"} | '
+        f'{str(row["function_percent"]) + "%" if row.get("function_percent") is not None else "N/D"} | '
         f'{row["status"]} |'
         for row in rows
     ]
@@ -199,6 +235,13 @@ def main():
     summary = '\n'.join(table) + '\n'
     if unavailable:
         summary += '\nBranch coverage unavailable:\n' + '\n'.join(unavailable) + '\n'
+    unavailable_functions = [
+        f'- {row["app"]}: {row["function_observation"]["reason"]}'
+        for row in rows
+        if row.get('function_observation', {}).get('status') == 'unavailable'
+    ]
+    if unavailable_functions:
+        summary += '\nFunction coverage unavailable:\n' + '\n'.join(unavailable_functions) + '\n'
     (output / 'summary.md').write_text(summary)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as stream:

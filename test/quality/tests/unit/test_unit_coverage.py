@@ -37,6 +37,24 @@ def test_failed_execution_cannot_reuse_an_old_successful_coverage_report(monkeyp
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['status'] == 'error'
     assert 'line_percent' not in row
+    assert 'function_percent' not in row
+
+
+def test_success_without_a_new_report_cannot_reuse_stale_function_counts(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    report = output / 'example/coverage-summary.json'
+    report.parent.mkdir(parents=True)
+    report.write_text(json.dumps({'total': {
+        'lines': {'total': 10, 'covered': 10},
+        'branches': {'total': 2, 'covered': 2},
+        'functions': {'total': 7, 'covered': 7},
+    }}))
+    monkeypatch.setattr(coverage, 'execute', lambda *args: None)
+
+    assert coverage.main() == 1
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['status'] == 'error'
+    assert not report.exists()
 
 
 def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(monkeypatch, tmp_path):
@@ -47,6 +65,7 @@ def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(
         report.write_text(json.dumps({'total': {
             'lines': {'total': 100, 'covered': 90},
             'branches': {'total': 10, 'covered': 4, 'pct': 40},
+            'functions': {'total': 20, 'covered': 15, 'pct': 75},
         }}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
@@ -56,6 +75,9 @@ def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(
     assert row['branches'] == {'total': 10, 'covered': 4}
     assert row['branch_percent'] == 40
     assert row['branch_observation'] == {'status': 'measured'}
+    assert row['functions'] == {'total': 20, 'covered': 15}
+    assert row['function_percent'] == 75
+    assert row['function_observation'] == {'status': 'measured'}
     assert row['status'] == 'passed'
 
 
@@ -67,6 +89,7 @@ def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeyp
         report.write_text(json.dumps({'total': {
             'lines': {'total': 10, 'covered': 10},
             'branches': {'total': 0, 'covered': 0, 'pct': 100},
+            'functions': {'total': 0, 'covered': 0, 'pct': 100},
         }}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
@@ -76,9 +99,13 @@ def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeyp
     assert row['branch_percent'] is None
     assert row['branch_observation']['status'] == 'unavailable'
     assert 'no denominator' in row['branch_observation']['reason']
+    assert row['functions'] == {'total': 0, 'covered': 0}
+    assert row['function_percent'] is None
+    assert row['function_observation']['status'] == 'unavailable'
     markdown = (output / 'summary.md').read_text()
-    assert '| example | 100.0% | N/D | passed |' in markdown
+    assert '| example | 100.0% | N/D | N/D | passed |' in markdown
     assert 'Branch coverage unavailable:' in markdown
+    assert 'Function coverage unavailable:' in markdown
 
 
 def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(monkeypatch, tmp_path):
@@ -90,7 +117,8 @@ def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(mon
         report = output / 'pim/coverage.xml'
         report.write_text(
             '<coverage><project><metrics statements="13" coveredstatements="13" '
-            'conditionals="0" coveredconditionals="0"/></project></coverage>'
+            'conditionals="0" coveredconditionals="0" methods="4" coveredmethods="3"/>'
+            '</project></coverage>'
         )
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
@@ -101,6 +129,43 @@ def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(mon
     assert row['branch_percent'] is None
     assert row['branch_observation']['status'] == 'unavailable'
     assert 'Clover/Xdebug reported conditionals=0' in row['branch_observation']['reason']
+    assert row['functions'] == {'total': 4, 'covered': 3}
+    assert row['function_percent'] == 75
+    assert row['function_observation'] == {'status': 'measured'}
+
+
+def test_python_functions_are_explicitly_unavailable_instead_of_reusing_lines(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {'python': ('.', 'python', ['pkg'])})
+    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'python', '--output', str(output)])
+
+    def successful_execution(command, cwd, env, log):
+        if 'json' in command:
+            report = output / 'python/coverage.json'
+            report.write_text(json.dumps({'totals': {
+                'num_statements': 10, 'covered_lines': 9,
+                'num_branches': 4, 'covered_branches': 3,
+            }}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['line_percent'] == 90
+    assert row['functions'] == {'total': 0, 'covered': 0}
+    assert row['function_percent'] is None
+    assert row['function_observation']['status'] == 'unavailable'
+    assert 'coverage.py does not report' in row['function_observation']['reason']
+
+
+def test_mercadopago_rejects_compiled_files_left_after_source_map_remapping():
+    clean = {'total': {}, '/repo/src/provider.ts': {}}
+    coverage.validate_source_map_report('mercadopago', clean)
+    with pytest.raises(RuntimeError, match='retained dist'):
+        coverage.validate_source_map_report('mercadopago', {
+            **clean, '/repo/dist/provider.js': {},
+        })
+    # Other applications can legitimately own a directory named dist.
+    coverage.validate_source_map_report('catalogo', {'total': {}, '/repo/dist/server.js': {}})
 
 
 @pytest.mark.parametrize('covered,total,expected', [(90, 100, 0), (18000, 20001, 1), (0, 0, 1)])
