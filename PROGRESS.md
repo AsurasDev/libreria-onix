@@ -37,6 +37,17 @@ casos y elevó enriquecimiento a 1068/1164 líneas (91.75 %), 401/496 ramas
 guardar pruebas y continuidad, ejecutar `CI=true make verify-quick` sobre el
 HEAD limpio y repetir la medición global de las doce aplicaciones.
 
+Verificación global: `CI=true make verify-quick` terminó con código 0 en los
+once adaptadores (backend 275, catálogo 74+2, n8n 5+8, inventario 48,
+enriquecimiento 90, monitoring 10 y gate 268, además de las tres tiendas y
+Mercado Pago). La medición global posterior también terminó con código 0 y las
+doce filas aprobaron su mínimo de líneas. Enriquecimiento reprodujo 91.75 % de
+líneas, 80.85 % de ramas y 92.00 % de funciones; los demás denominadores se
+mantuvieron: backend 87.20 % y las tiendas 81.60/81.71/81.33 % de funciones.
+Siguiente paso exacto actualizado: guardar este recibo de continuidad, repetir
+la medición sobre el HEAD final si cambia su hash y ejecutar el gate completo
+contra `feat/python-function-coverage`; no publicar el PR si alguna etapa falla.
+
 ## Trabajo activo — observabilidad de cobertura de funciones
 
 20 nov 2026. Rama apilada `feat/function-coverage-observability`, basada en el
