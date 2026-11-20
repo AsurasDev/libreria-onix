@@ -41,7 +41,9 @@ jobs:
           QUALITY_GATE_WAIT: '1'
         run: make deps
       - name: Install coverage tools
-        run: make coverage-deps
+        run: |
+          python -m pip install -r test/quality/requirements.lock
+          make coverage-deps
       - name: Enforce ninety percent per application
         run: make coverage-unit
       - name: Publish coverage reports

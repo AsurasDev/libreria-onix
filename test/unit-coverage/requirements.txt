@@ -1,2 +1,1 @@
 coverage==7.10.7
--r ../quality/requirements.lock

@@ -79,7 +79,9 @@ def test_ci_enforces_ninety_percent_coverage_for_every_application():
     assert not job.get('if') and not job.get('continue-on-error')
     commands=[step.get('run') for step in job['steps']]
     assert 'make deps' in commands
-    assert 'make coverage-deps' in commands
+    coverage_install=next(step for step in job['steps'] if step.get('name')=='Install coverage tools')
+    assert 'python -m pip install -r test/quality/requirements.lock' in coverage_install['run']
+    assert 'make coverage-deps' in coverage_install['run']
     assert 'make coverage-unit' in commands
     upload=next(step for step in job['steps'] if step.get('name')=='Publish coverage reports')
     assert upload['if']=='always()'
