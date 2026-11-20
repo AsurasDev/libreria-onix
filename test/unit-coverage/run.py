@@ -81,8 +81,11 @@ def measure(name, output):
     directory.mkdir(parents=True, exist_ok=True)
     # A command that exits zero without producing its report must not inherit
     # counters from an earlier run.
-    for artifact in ('coverage-summary.json', 'coverage.json', 'coverage.xml'):
+    for artifact in ('coverage-summary.json', 'coverage.json', 'coverage.xml',
+                     'function-inventory.json', 'function-coverage.json'):
         (directory / artifact).unlink(missing_ok=True)
+    for artifact in directory.glob('function-calls-*.json'):
+        artifact.unlink()
     env = os.environ.copy()
     with (directory / 'tests.log').open('w') as log:
         if tool == 'jest':
@@ -128,6 +131,10 @@ def measure(name, output):
                      '--coverage-html', '/coverage/html'], cwd, env, log)
         else:
             python = str(cwd / '.venv/bin/python') if (cwd / '.venv/bin/python').exists() else sys.executable
+            function_tool = ROOT / 'test/unit-coverage/python_functions.py'
+            inventory = directory / 'function-inventory.json'
+            calls = [directory / 'function-calls-1.json']
+            function_report = directory / 'function-coverage.json'
             env['COVERAGE_FILE'] = str(directory / '.coverage')
             env['PYTHONPATH'] = str(cwd) + os.pathsep + (str((cwd / '../scripts').resolve()) + os.pathsep if name == 'inventario' else '') + env.get('PYTHONPATH', '')
             command = [python, '-m', 'coverage']
@@ -137,12 +144,22 @@ def measure(name, output):
             if name == 'gate':
                 tests = ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-c',
                          'test/quality/pytest.ini', 'test/quality/tests/unit']
-            execute(command + ['run', *options, *tests], cwd, env, log)
+            execute([python, str(function_tool), 'inventory', '--root', str(cwd),
+                     '--output', str(inventory), *sources], cwd, env, log)
+            module, module_args = tests[1], tests[2:]
+            execute(command + ['run', *options, str(function_tool), 'profile',
+                                '--inventory', str(inventory), '--output', str(calls[0]),
+                                '--module', module, '--', *module_args], cwd, env, log)
             if name == 'inventario':
-                execute(command + ['run', '--append', *options, '-m', 'unittest', 'discover',
+                calls.append(directory / 'function-calls-2.json')
+                execute(command + ['run', '--append', *options, str(function_tool), 'profile',
+                                   '--inventory', str(inventory), '--output', str(calls[1]),
+                                   '--module', 'unittest', '--', 'discover',
                                    '-s', '../scripts/tests/unit', '-p', 'test_*.py'], cwd, env, log)
             execute(command + ['json', '-o', str(directory / 'coverage.json')], cwd, env, log)
             execute(command + ['html', '-d', str(directory)], cwd, env, log)
+            execute([python, str(function_tool), 'combine', '--inventory', str(inventory),
+                     '--output', str(function_report), *map(str, calls)], cwd, env, log)
     if tool == 'php':
         metrics = ET.parse(directory / 'coverage.xml').getroot().find('./project/metrics')
         if metrics is None:
@@ -161,7 +178,8 @@ def measure(name, output):
         total = data['totals']
         lines = {'total': total['num_statements'], 'covered': total['covered_lines']}
         branches = {'total': total['num_branches'], 'covered': total['covered_branches']}
-        functions = {'total': 0, 'covered': 0}
+        function_data = json.loads((directory / 'function-coverage.json').read_text())
+        functions = {'total': function_data['total'], 'covered': function_data['covered']}
     elif tool != 'php':
         validate_source_map_report(name, data)
         lines, branches = data['total']['lines'], data['total']['branches']
@@ -173,10 +191,8 @@ def measure(name, output):
                          'until PHPUnit exposes a reproducible branch denominator')
     branches, branch_percent, branch_observation = coverage_dimension(
         branches, 'branch', php_branch_reason if tool == 'php' else None)
-    python_function_reason = ('coverage.py does not report a function-call denominator; '
-                              'function coverage is N/D until Python call tracing is added')
     functions, function_percent, function_observation = coverage_dimension(
-        functions, 'function', python_function_reason if tool == 'python' else None)
+        functions, 'function')
     return {'app': name, 'source': sources, 'lines': lines, 'branches': branches,
             'functions': functions,
             'line_percent': line_percent, 'branch_percent': branch_percent,

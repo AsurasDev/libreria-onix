@@ -134,7 +134,7 @@ def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(mon
     assert row['function_observation'] == {'status': 'measured'}
 
 
-def test_python_functions_are_explicitly_unavailable_instead_of_reusing_lines(monkeypatch, tmp_path):
+def test_python_functions_use_profiled_callables_instead_of_reusing_lines(monkeypatch, tmp_path):
     output = prepare(monkeypatch, tmp_path)
     monkeypatch.setattr(coverage, 'APPS', {'python': ('.', 'python', ['pkg'])})
     monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'python', '--output', str(output)])
@@ -146,15 +146,63 @@ def test_python_functions_are_explicitly_unavailable_instead_of_reusing_lines(mo
                 'num_statements': 10, 'covered_lines': 9,
                 'num_branches': 4, 'covered_branches': 3,
             }}))
+        if 'combine' in command:
+            report = output / 'python/function-coverage.json'
+            report.write_text(json.dumps({'total': 6, 'covered': 4}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
     assert coverage.main() == 0
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['line_percent'] == 90
+    assert row['functions'] == {'total': 6, 'covered': 4}
+    assert row['function_percent'] == 66.67
+    assert row['function_observation'] == {'status': 'measured'}
+
+
+def test_python_missing_function_artifact_fails_closed_and_removes_stale_report(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {'python': ('.', 'python', ['pkg'])})
+    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'python', '--output', str(output)])
+    stale = output / 'python/function-coverage.json'
+    stale.parent.mkdir(parents=True)
+    stale.write_text(json.dumps({'total': 1, 'covered': 1}))
+
+    def successful_execution_without_function_report(command, cwd, env, log):
+        if 'json' in command:
+            (output / 'python/coverage.json').write_text(json.dumps({'totals': {
+                'num_statements': 10, 'covered_lines': 9,
+                'num_branches': 4, 'covered_branches': 3,
+            }}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution_without_function_report)
+    assert coverage.main() == 1
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['status'] == 'error'
+    assert not stale.exists()
+
+
+def test_python_empty_function_denominator_is_reported_as_unavailable(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {'python': ('.', 'python', ['pkg'])})
+    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'python', '--output', str(output)])
+
+    def successful_execution(command, cwd, env, log):
+        if 'json' in command:
+            (output / 'python/coverage.json').write_text(json.dumps({'totals': {
+                'num_statements': 10, 'covered_lines': 9,
+                'num_branches': 4, 'covered_branches': 3,
+            }}))
+        if 'combine' in command:
+            (output / 'python/function-coverage.json').write_text(
+                json.dumps({'total': 0, 'covered': 0}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['functions'] == {'total': 0, 'covered': 0}
     assert row['function_percent'] is None
     assert row['function_observation']['status'] == 'unavailable'
-    assert 'coverage.py does not report' in row['function_observation']['reason']
+    assert 'no denominator' in row['function_observation']['reason']
 
 
 def test_mercadopago_rejects_compiled_files_left_after_source_map_remapping():

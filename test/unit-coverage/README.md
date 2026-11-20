@@ -70,13 +70,26 @@ después de aplicar los source maps, porque contar a la vez `src` y `dist`
 duplicaría código propio en el denominador.
 
 `coverage.py` no expone un denominador de llamadas a funciones equivalente al
-de Istanbul o Clover. Por eso las aplicaciones Python registran funciones como
-`N/D`, con una razón explícita, y nunca reutilizan líneas como sustituto. En
-cualquier formato, un denominador de funciones igual a cero también es `N/D`,
-no 100 %. `function_minimum` permanece en `null`: esta observabilidad no cambia
+de Istanbul o Clover. Para las aplicaciones Python, `python_functions.py`
+compila estáticamente todos los módulos propios del alcance, sin importarlos, y
+extrae funciones, métodos, `async`, funciones anidadas y lambdas. Así, los
+módulos que la suite nunca importa también permanecen en el denominador. Solo
+se omiten los frames implícitos que Python crea para comprensiones y expresiones
+generadoras, además de pruebas, dependencias, cachés y wrappers generados.
+
+Durante cada suite, `sys.setprofile` y `threading.setprofile` registran llamadas
+cuya ruta, primera línea, nombre y huella de code object coinciden con el
+inventario. Inventario ejecuta dos suites; sus artefactos de llamadas se unen
+antes de calcular el porcentaje. El resultado reproducible queda en
+`function-inventory.json`, `function-calls-*.json` y
+`function-coverage.json`. Un artefacto ausente, obsoleto o asociado a otro
+inventario falla cerrado; nunca se reutilizan líneas como sustituto.
+
+En cualquier formato, un denominador de funciones igual a cero es `N/D`, no
+100 %. `function_minimum` permanece en `null`: esta instrumentación no cambia
 el gate vigente, que sigue evaluando únicamente el mínimo de 90 % de líneas.
 
-Medición global inicial sobre `05d5d27` más este cambio de observabilidad:
+Baseline conocido tras añadir la instrumentación Python:
 
 | App | Funciones cubiertas/total | Porcentaje |
 |---|---:|---:|
@@ -88,15 +101,17 @@ Medición global inicial sobre `05d5d27` más este cambio de observabilidad:
 | mercadopago | 27/30 | 90.00 % |
 | n8n | 1/1 | 100.00 % |
 | monitoring | 8/8 | 100.00 % |
-| inventario | coverage.py sin denominador | N/D |
-| enriquecimiento | coverage.py sin denominador | N/D |
-| gate | coverage.py sin denominador | N/D |
+| inventario | 86/93 | 92.47 % |
+| enriquecimiento | 109/125 | 87.20 % |
+| gate | 121/134 | 90.30 % |
 | pim | 3/3 métodos en Clover | 100.00 % |
 
-La medición completa terminó con código 0 y las doce aplicaciones conservaron
-su aprobación de líneas. Este baseline es informativo: todavía no existe un
-gate de funciones. El siguiente PR de la dimensión debe instrumentar Python con
-un denominador reproducible antes de añadir pruebas o exigir 90 % global.
+Los valores no Python provienen de la medición global del PR de observabilidad.
+La medición focalizada reproducible de las tres aplicaciones Python terminó con
+código 0 y conservó su aprobación de líneas: inventario 90.13 %,
+enriquecimiento 90.12 % y gate 90.03 %. La medición global sobre el HEAD limpio
+sigue siendo obligatoria antes del PR. Este baseline es informativo; aún no
+existe un gate de funciones.
 
 ## Alcances
 

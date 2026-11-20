@@ -51,6 +51,31 @@ con `sys.setprofile`/`threading.setprofile`. Añadir regresiones de decoradores,
 async, métodos, lambdas, módulos nunca importados y denominador cero. Este PR
 solo habilita medición; todavía no activa 90 % de funciones.
 
+Implementación del 20 nov: `python_functions.py` compila el alcance sin
+importarlo, inventaría funciones, métodos, async, anidadas, lambdas y módulos no
+importados, excluye frames implícitos de comprensiones/generadores y registra
+llamadas con `sys.setprofile` y `threading.setprofile`. La identidad combina
+ruta, primera línea, nombre y huella del code object; los artefactos llevan
+digest del inventario y la combinación falla ante digest obsoleto o IDs
+desconocidos. Inventario une sus dos suites antes de calcular el porcentaje.
+
+Validación independiente: 58/58 pruebas focalizadas, `py_compile` y
+`git diff --check` aprobaron. La primera medición reveló honestamente que el
+nuevo helper bajaba las líneas del gate a 89.98 %; no se cambió umbral ni
+exclusiones. Se añadió una regresión de fallo cerrado para IDs desconocidos, que
+cubre la ruta productiva. La repetición terminó con código 0: inventario
+90.13 % líneas y 92.47 % funciones (86/93), enriquecimiento 90.12 % y 87.20 %
+(109/125), gate 90.03 % y 90.30 % (121/134).
+`CI=true make verify-quick` terminó después con código 0 en los once
+adaptadores; el gate aprobó 268/268 y los demás componentes conservaron sus
+suites aprobadas. Solo aparecieron los avisos no fatales ya documentados.
+
+Siguiente paso exacto actualizado: ejecutar `CI=true make verify-quick`, guardar
+helper, runner, README y pruebas; medir las doce apps sobre el HEAD limpio y
+ejecutar los gates apilado y de `origin/main`. Solo después publicar el PR draft
+sobre #26. El umbral de funciones sigue desactivado; enriquecimiento aún está
+por debajo de 90 % y las tiendas/backend también requieren pruebas posteriores.
+
 ## Trabajo activo — observabilidad de cobertura de ramas
 
 19 nov 2026. El PR #24 cerró el enforcement de líneas: su HEAD `4ca91d4`
