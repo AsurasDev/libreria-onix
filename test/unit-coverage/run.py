@@ -220,7 +220,12 @@ def main():
         # A previous report is never accepted as evidence for a failed command.
         try:
             row = measure(app, output)
-            row['status'] = 'passed' if 100 * row['lines']['covered'] / row['lines']['total'] >= args.minimum else 'below-minimum'
+            lines_pass = (row['lines']['total'] > 0
+                          and row['lines']['covered'] * 100 >= args.minimum * row['lines']['total'])
+            functions_pass = (row['functions']['total'] > 0
+                              and row['functions']['covered'] * 100
+                              >= args.minimum * row['functions']['total'])
+            row['status'] = 'passed' if lines_pass and functions_pass else 'below-minimum'
         except (OSError, ValueError, KeyError, RuntimeError) as error:
             row = {'app': app, 'status': 'error', 'error': str(error)}
         rows.append(row)
@@ -229,11 +234,12 @@ def main():
               'worktree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),
               'tracked_patch_sha256': hashlib.sha256(subprocess.check_output(['git', 'diff', '--binary', 'HEAD'], cwd=ROOT)).hexdigest(),
               'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-              'minimum': args.minimum, 'branch_minimum': None, 'function_minimum': None,
+              'minimum': args.minimum, 'branch_minimum': None,
+              'function_minimum': args.minimum,
               'results': rows,
               'scope': 'owned source only; upstream dependencies excluded'}
     (output / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
-    table = ['| App | Lines | Branches | Functions | Line gate |',
+    table = ['| App | Lines | Branches | Functions | Line/function gate |',
              '|---|---:|---:|---:|---|']
     table += [
         f'| {row["app"]} | '

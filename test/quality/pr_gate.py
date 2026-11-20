@@ -96,11 +96,14 @@ def valid_coverage(summary,head,now=None):
             row.get('status')=='passed'
             and row['lines']['total']>0
             and row['lines']['covered']*100>=COVERAGE_MINIMUM*row['lines']['total']
+            and row['functions']['total']>0
+            and row['functions']['covered']*100>=COVERAGE_MINIMUM*row['functions']['total']
             for row in rows
         )
         return (summary.get('commit')==head
                 and summary.get('worktree_dirty') is False
                 and summary.get('minimum',0)>=COVERAGE_MINIMUM
+                and summary.get('function_minimum',0)>=COVERAGE_MINIMUM
                 and len(names)==len(set(names))
                 and set(names)==COVERAGE_APPS
                 and raw_pass
@@ -115,7 +118,7 @@ def require_coverage():
     except (OSError,json.JSONDecodeError) as error:
         raise RuntimeError('Falta cobertura vigente: ejecuta make coverage-app-deps, make coverage-deps y make coverage-unit') from error
     if not valid_coverage(summary,git(ROOT,'rev-parse','HEAD')):
-        raise RuntimeError('La cobertura no acredita 90 % por app sobre este HEAD limpio; repite make coverage-unit')
+        raise RuntimeError('La cobertura no acredita 90 % de líneas y funciones por app sobre este HEAD limpio; repite make coverage-unit')
     return hashlib.sha256(COVERAGE_SUMMARY.read_bytes()).hexdigest()
 
 

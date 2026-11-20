@@ -57,7 +57,7 @@ def test_success_without_a_new_report_cannot_reuse_stale_function_counts(monkeyp
     assert not report.exists()
 
 
-def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(monkeypatch, tmp_path):
+def test_function_percentage_below_minimum_fails_even_when_lines_pass(monkeypatch, tmp_path):
     output = prepare(monkeypatch, tmp_path)
 
     def successful_execution(command, cwd, env, log):
@@ -69,7 +69,7 @@ def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(
         }}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
-    assert coverage.main() == 0
+    assert coverage.main() == 1
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['lines'] == {'total': 100, 'covered': 90}
     assert row['branches'] == {'total': 10, 'covered': 4}
@@ -78,7 +78,7 @@ def test_branch_percentage_preserves_raw_counts_without_affecting_the_line_gate(
     assert row['functions'] == {'total': 20, 'covered': 15}
     assert row['function_percent'] == 75
     assert row['function_observation'] == {'status': 'measured'}
-    assert row['status'] == 'passed'
+    assert row['status'] == 'below-minimum'
 
 
 def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeypatch, tmp_path):
@@ -93,7 +93,7 @@ def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeyp
         }}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
-    assert coverage.main() == 0
+    assert coverage.main() == 1
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['branches'] == {'total': 0, 'covered': 0}
     assert row['branch_percent'] is None
@@ -103,7 +103,7 @@ def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeyp
     assert row['function_percent'] is None
     assert row['function_observation']['status'] == 'unavailable'
     markdown = (output / 'summary.md').read_text()
-    assert '| example | 100.0% | N/D | N/D | passed |' in markdown
+    assert '| example | 100.0% | N/D | N/D | below-minimum |' in markdown
     assert 'Branch coverage unavailable:' in markdown
     assert 'Function coverage unavailable:' in markdown
 
@@ -122,7 +122,7 @@ def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(mon
         )
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
-    assert coverage.main() == 0
+    assert coverage.main() == 1
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['lines'] == {'total': 13, 'covered': 13}
     assert row['branches'] == {'total': 0, 'covered': 0}
@@ -151,7 +151,7 @@ def test_python_functions_use_profiled_callables_instead_of_reusing_lines(monkey
             report.write_text(json.dumps({'total': 6, 'covered': 4}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
-    assert coverage.main() == 0
+    assert coverage.main() == 1
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['line_percent'] == 90
     assert row['functions'] == {'total': 6, 'covered': 4}
@@ -197,7 +197,7 @@ def test_python_empty_function_denominator_is_reported_as_unavailable(monkeypatc
                 json.dumps({'total': 0, 'covered': 0}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
-    assert coverage.main() == 0
+    assert coverage.main() == 1
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['functions'] == {'total': 0, 'covered': 0}
     assert row['function_percent'] is None
@@ -222,7 +222,11 @@ def test_threshold_uses_raw_counts_and_rejects_empty_denominators(monkeypatch, t
 
     def successful_execution(command, cwd, env, log):
         report = output / 'example/coverage-summary.json'
-        report.write_text(json.dumps({'total': {'lines': {'total': total, 'covered': covered}, 'branches': {}}}))
+        report.write_text(json.dumps({'total': {
+            'lines': {'total': total, 'covered': covered},
+            'branches': {},
+            'functions': {'total': 100, 'covered': 90},
+        }}))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
     assert coverage.main() == expected
@@ -241,9 +245,11 @@ def coverage_summary(**changes):
         'commit': 'head',
         'worktree_dirty': False,
         'minimum': 90,
+        'function_minimum': 90,
         'results': [
             {'app': app, 'status': 'passed',
-             'lines': {'covered': 90, 'total': 100}}
+             'lines': {'covered': 90, 'total': 100},
+             'functions': {'covered': 90, 'total': 100}}
             for app in apps
         ],
     }
@@ -258,10 +264,15 @@ def test_local_gate_accepts_only_fresh_complete_coverage_for_the_same_clean_head
     assert not valid_coverage(summary, 'other', now=101)
     assert not valid_coverage({**summary, 'worktree_dirty': True}, 'head', now=101)
     assert not valid_coverage({**summary, 'minimum': 89}, 'head', now=101)
+    assert not valid_coverage({**summary, 'function_minimum': 89}, 'head', now=101)
     assert not valid_coverage({**summary, 'results': summary['results'][:-1]}, 'head', now=101)
     below = [*summary['results']]
     below[0] = {**below[0], 'lines': {'covered': 8999, 'total': 10000}}
     assert not valid_coverage({**summary, 'results': below}, 'head', now=101)
+    below_functions = [*summary['results']]
+    below_functions[0] = {**below_functions[0],
+                          'functions': {'covered': 8999, 'total': 10000}}
+    assert not valid_coverage({**summary, 'results': below_functions}, 'head', now=101)
     assert not valid_coverage(summary, 'head', now=100 + 86401)
 
 

@@ -89,6 +89,11 @@ def test_ci_enforces_ninety_percent_coverage_for_every_application():
     assert upload['with']['if-no-files-found']=='error'
     makefile=(ROOT/'Makefile').read_text()
     assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
+    runner=(ROOT/'test/unit-coverage/run.py').read_text()
+    assert "'function_minimum': args.minimum" in runner
+    gate=(ROOT/'test/quality/pr_gate.py').read_text()
+    assert "summary.get('function_minimum',0)>=COVERAGE_MINIMUM" in gate
+    assert "row['functions']['covered']*100>=COVERAGE_MINIMUM*row['functions']['total']" in gate
     owners=(ROOT/'CODEOWNERS').read_text()
     assert '/test/unit-coverage/' in owners and '/.github/' in owners
 

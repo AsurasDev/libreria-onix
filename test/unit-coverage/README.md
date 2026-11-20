@@ -1,10 +1,10 @@
 # Unitarias y cobertura del código propio
 
-El objetivo es al menos **90 % de líneas por app**, incluyendo los archivos del
-alcance que ninguna prueba ejecuta. No se mezclan dependencias upstream con el
-código propio ni resultados de integración/E2E con la medición unitaria.
-Las ramas y funciones se informan por separado; el 90 % de líneas no acredita
-90 % en ninguna de esas dimensiones.
+El objetivo es al menos **90 % de líneas y 90 % de funciones por app**,
+incluyendo los archivos del alcance que ninguna prueba ejecuta. No se mezclan
+dependencias upstream con el código propio ni resultados de integración/E2E
+con la medición unitaria. Las ramas se informan por separado y aún no tienen
+umbral porque PIM no ofrece un denominador reproducible.
 
 ```sh
 make coverage-app-deps
@@ -86,32 +86,32 @@ antes de calcular el porcentaje. El resultado reproducible queda en
 inventario falla cerrado; nunca se reutilizan líneas como sustituto.
 
 En cualquier formato, un denominador de funciones igual a cero es `N/D`, no
-100 %. `function_minimum` permanece en `null`: esta instrumentación no cambia
-el gate vigente, que sigue evaluando únicamente el mínimo de 90 % de líneas.
+100 %, y falla cerrado. `function_minimum` vale 90: tanto el runner como el
+validador del recibo comparan los contadores crudos de líneas y funciones. Una
+fila solo queda `passed` si ambas dimensiones alcanzan su mínimo sobre el mismo
+HEAD limpio.
 
-Baseline conocido tras añadir la instrumentación Python:
+Medición global al activar el gate de funciones:
 
 | App | Funciones cubiertas/total | Porcentaje |
 |---|---:|---:|
-| backend | 402/461 | 87.20 % |
-| literaria | 754/924 | 81.60 % |
-| filosofica | 746/913 | 81.71 % |
-| segundazo | 719/884 | 81.33 % |
+| backend | 421/461 | 91.32 % |
+| literaria | 848/941 | 90.12 % |
+| filosofica | 840/930 | 90.32 % |
+| segundazo | 811/900 | 90.11 % |
 | catalogo | 115/125 | 92.00 % |
 | mercadopago | 27/30 | 90.00 % |
 | n8n | 1/1 | 100.00 % |
 | monitoring | 8/8 | 100.00 % |
 | inventario | 86/93 | 92.47 % |
-| enriquecimiento | 109/125 | 87.20 % |
+| enriquecimiento | 115/125 | 92.00 % |
 | gate | 121/134 | 90.30 % |
 | pim | 3/3 métodos en Clover | 100.00 % |
 
-Los valores no Python provienen de la medición global del PR de observabilidad.
-La medición focalizada reproducible de las tres aplicaciones Python terminó con
-código 0 y conservó su aprobación de líneas: inventario 90.13 %,
-enriquecimiento 90.12 % y gate 90.03 %. La medición global sobre el HEAD limpio
-sigue siendo obligatoria antes del PR. Este baseline es informativo; aún no
-existe un gate de funciones.
+El gate local, el job `unit-coverage-90` de CI y el recibo requerido por
+`make pr` usan este mismo contrato. La medición global sobre el HEAD limpio
+sigue siendo obligatoria antes de cada PR; un reporte parcial, obsoleto, sin
+denominador o con cualquier fila bajo 90 % no acredita cobertura.
 
 ## Alcances
 

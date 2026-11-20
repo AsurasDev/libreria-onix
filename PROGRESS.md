@@ -1,6 +1,23 @@
 # PROGRESS
 
-## Trabajo activo — cobertura de funciones storefront, bloque UI
+## Trabajo activo — enforcement de cobertura de funciones al 90 %
+
+20 nov 2026. Rama apilada `feat/function-coverage-90-enforcement`, basada en
+el HEAD `ac08567` del PR draft #32. Ese PR dejó todas las aplicaciones con
+denominador de funciones medible en al menos 90 % y aprobó `verify-quick`, la
+medición global y los gates apilado y completo contra `origin/main`.
+
+El runner todavía deja `function_minimum` en `null` y el recibo solo verifica
+líneas. Este PR debe hacer fallar cerrado cualquier fila con funciones bajo
+90 %, denominador ausente o evidencia obsoleta, sin activar aún el umbral de
+ramas de PIM. También debe probar el validador de contadores crudos y documentar
+el contrato de CI/PR.
+
+Siguiente paso exacto: actualizar runner, validador del recibo, pruebas y
+documentación; ejecutar la suite focalizada, `verify-quick`, medición global y
+los gates obligatorios antes del PR draft sobre #32.
+
+## Trabajo completado — cobertura de funciones storefront, bloque UI
 
 20 nov 2026. Rama apilada `feat/storefront-function-coverage-ui`, basada en
 el HEAD `0078c5f` del PR draft #31. Los bloques anteriores de datos/API y
