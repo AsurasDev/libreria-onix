@@ -42,6 +42,18 @@ pruebas, catálogo 74+2, n8n 5+8, inventario 48, enriquecimiento 90, monitoring
 actualizado: medir las doce aplicaciones sobre el HEAD limpio y ejecutar los
 gates apilado y de `origin/main`; no crear PR si alguna etapa falla.
 
+La medición global terminó con código 0 y confirmó backend en 421/461
+funciones (91.32 %) con las doce filas aprobadas. El gate apilado ejecutó la
+ruta completa por las fronteras críticas tocadas, pero dos intentos terminaron
+1/80: el producto sintético ya estaba `published/ready` en admin y aun así el
+primer GET público devolvía 404. No se aceptó como aprobación. Se corrigió la
+carrera del harness usando el `wait_for` existente también para la propagación
+pública, conservando las mismas aserciones de id, precio, inventario y página.
+La reproducción exacta contra los servicios reales aprobó 1/1 en 10.27 s.
+Siguiente paso exacto actualizado: guardar la estabilización, volver a ejecutar
+`verify-quick` y la cobertura global sobre el nuevo HEAD, y repetir el gate
+completo; no publicar si el recorrido no termina con código 0.
+
 ## Trabajo activo — cobertura de funciones Python al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el
