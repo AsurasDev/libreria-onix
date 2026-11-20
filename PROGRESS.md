@@ -32,6 +32,16 @@ diecinueve callables más que el baseline y seis de margen sobre el mínimo.
 Siguiente paso exacto actualizado: guardar estas pruebas, ejecutar
 `CI=true make verify-quick` y repetir la medición global sobre el HEAD limpio.
 
+`verify-quick` no aprobó en los dos primeros intentos: primero ESLint rechazó
+dos escapes innecesarios de la prueba SQL; después TypeScript detectó que el
+fixture de reconciliación usaba un cuerpo `unknown`. Ambos defectos se
+corrigieron únicamente en las pruebas y sus focalizadas volvieron a pasar. La
+tercera ejecución global terminó con código 0: backend 47/47 suites y 286/286
+pruebas, catálogo 74+2, n8n 5+8, inventario 48, enriquecimiento 90, monitoring
+10 y gate 268, además de las tres tiendas y Mercado Pago. Siguiente paso exacto
+actualizado: medir las doce aplicaciones sobre el HEAD limpio y ejecutar los
+gates apilado y de `origin/main`; no crear PR si alguna etapa falla.
+
 ## Trabajo activo — cobertura de funciones Python al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el
