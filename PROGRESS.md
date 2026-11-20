@@ -34,13 +34,22 @@ etiqueta humana `ready-to-merge`; el log confirma `HAS_READY_LABEL=false`. Los
 agentes no añaden esa etiqueta. Los checks técnicos restantes se dejaron en
 curso.
 
-Siguiente paso exacto: ejecutar `CI=true make verify-quick`, guardar los cuatro
-archivos del medidor, README, pruebas y este progreso; repetir la medición sobre
-el HEAD limpio y ejecutar `make qa-pr-check` contra
-`feat/branch-coverage-observability`. Solo con recibo válido, hacer push y crear
-el PR draft mediante `make pr` sobre #25. Después abrir un PR separado para la
-instrumentación reproducible de funciones Python; no activar 90 % de funciones
-antes de que las doce apps tengan denominador válido.
+El cierre quedó en `96ec28b`: la medición limpia reprodujo el baseline con
+código 0; el gate completo contra `feat/branch-coverage-observability` aprobó
+harness 259/259, visual 10/10, inventario real 9/9, full 80/80 y todos los Pact.
+El hook exigió además el plan distinto de `origin/main`; esa segunda ejecución
+completa aprobó los mismos bloques. La rama se publicó con recibo vigente y el
+PR draft #26 quedó apilado sobre #25, con checks remotos en curso y sin etiqueta
+humana `ready-to-merge`.
+
+Siguiente paso exacto: en `feat/python-function-coverage`, basada en `96ec28b`,
+instrumentar un denominador reproducible de callables Python para inventario,
+enriquecimiento y gate. Debe inventariar módulos nunca importados, funciones,
+métodos, anidadas, lambdas y async, excluir solo code objects implícitos de
+comprehensions, unir las suites aplicables de inventario y registrar llamadas
+con `sys.setprofile`/`threading.setprofile`. Añadir regresiones de decoradores,
+async, métodos, lambdas, módulos nunca importados y denominador cero. Este PR
+solo habilita medición; todavía no activa 90 % de funciones.
 
 ## Trabajo activo — observabilidad de cobertura de ramas
 
