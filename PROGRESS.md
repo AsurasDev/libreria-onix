@@ -1,6 +1,26 @@
 # PROGRESS
 
-## Trabajo activo — cobertura de funciones storefront, bloque datos/API
+## Trabajo activo — cobertura de funciones storefront, bloque páginas
+
+20 nov 2026. Rama apilada `feat/storefront-function-coverage-pages`, basada en
+el HEAD `1c8092d` del PR draft #30. El bloque previo añadió pruebas comunes de
+datos/API/server y quedó publicado sobre #29 después de aprobar `verify-quick`,
+la medición global, el gate normal contra #29 y el gate completo contra
+`origin/main` (268 unitarias del harness, 10 visuales, 9 de inventario real,
+80/80 del recorrido cruzado y todos los Pact).
+
+Baseline reproducido en el HEAD final: Literaria 780/932 funciones (83.69 %),
+Filosófica 772/921 (83.82 %) y Segundazo 744/891 (83.50 %). Este segundo bloque
+debe añadir otras 25–30 funciones netas por tienda mediante páginas, server
+components y componentes estáticos comunes. Solo se añadirán pruebas; no se
+tocarán producción, runner, umbrales ni exclusiones, y se evitarán tanto las
+rutas ya cubiertas por #30 como wrappers sintéticos duplicados por source maps.
+
+Siguiente paso exacto: auditar funciones aún no cubiertas y suites existentes,
+seleccionar superficies de página comunes con contratos observables y validar
+una focalizada por tienda antes de medir las tres aplicaciones.
+
+## Trabajo completado — cobertura de funciones storefront, bloque datos/API
 
 20 nov 2026. Rama apilada `feat/storefront-function-coverage-data`, basada en
 el HEAD `8f2a411` del PR draft #29. Ese PR elevó backend a 421/461 funciones
@@ -36,6 +56,12 @@ ejecutar `CI=true make verify-quick`, repetir la medición global de las doce
 aplicaciones y completar los gates apilado y de `origin/main` antes de crear el
 PR draft sobre #29. Las tiendas todavía no están al 90 %; los siguientes PR
 cubrirán páginas/componentes y después interacciones UI.
+
+El HEAD final reprodujo una entrada adicional del mapa V8 en Literaria:
+780/932 (83.69 %); Filosófica y Segundazo conservaron 772/921 y 744/891. Tanto
+el gate normal contra #29 como el gate completo requerido por el hook contra
+`origin/main` aprobaron. La rama se publicó y el PR draft #30 quedó apilado
+sobre #29. No se añadieron etiquetas humanas ni se fusionó o desplegó nada.
 
 ## Trabajo completado — cobertura de funciones backend al 90 %
 
