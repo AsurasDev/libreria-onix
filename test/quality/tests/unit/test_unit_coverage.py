@@ -1,5 +1,6 @@
 """Coverage evidence must fail closed on missing tools and boundary percentages."""
 import importlib.util
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -85,3 +86,27 @@ def test_local_gate_accepts_only_fresh_complete_coverage_for_the_same_clean_head
     below[0] = {**below[0], 'lines': {'covered': 8999, 'total': 10000}}
     assert not valid_coverage({**summary, 'results': below}, 'head', now=101)
     assert not valid_coverage(summary, 'head', now=100 + 86401)
+
+
+def test_local_gate_hashes_the_validated_coverage_summary(monkeypatch, tmp_path):
+    from quality import pr_gate
+    summary = tmp_path / 'summary.json'
+    summary.write_text('{"evidence":"exact"}')
+    monkeypatch.setattr(pr_gate, 'COVERAGE_SUMMARY', summary)
+    monkeypatch.setattr(pr_gate, 'clean', lambda root: None)
+    monkeypatch.setattr(pr_gate, 'git', lambda *args: 'head')
+    monkeypatch.setattr(pr_gate, 'valid_coverage', lambda data, head: data == {'evidence': 'exact'} and head == 'head')
+    assert pr_gate.require_coverage() == hashlib.sha256(summary.read_bytes()).hexdigest()
+
+
+def test_local_gate_rejects_missing_or_invalid_coverage_evidence(monkeypatch, tmp_path):
+    from quality import pr_gate
+    summary = tmp_path / 'summary.json'
+    monkeypatch.setattr(pr_gate, 'COVERAGE_SUMMARY', summary)
+    monkeypatch.setattr(pr_gate, 'clean', lambda root: None)
+    with pytest.raises(RuntimeError, match='Falta cobertura vigente'):
+        pr_gate.require_coverage()
+    summary.write_text('{}')
+    monkeypatch.setattr(pr_gate, 'git', lambda *args: 'head')
+    with pytest.raises(RuntimeError, match='no acredita 90'):
+        pr_gate.require_coverage()
