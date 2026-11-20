@@ -26,6 +26,14 @@ hubo commit, gate completo, PR, despliegue ni producción en ese bloque. La
 revisión principal confirmó 89/89 pruebas focales y el `verify-quick` global
 aprobó todos los componentes, incluido el harness 337/337.
 
+El primer gate apilado se bloqueó en la suite unitaria Docker: cinco pruebas de
+inventario asumían los nodeids host, donde no aparece el parámetro `chromium`,
+mientras el runner real sí lo incluye. La comparación ahora normaliza únicamente
+ese segmento de fixture en ambos lados; conserva archivo, prueba y variante de
+viewport. La prueba focal aprobó 33/33 tanto en host como dentro del runner
+Docker. El gate fallido no cuenta como aprobación y debe repetirse desde cero
+sobre el commit corregido.
+
 Siguiente paso exacto: revisar el diff, guardar el incremento y repetir
 `verify-quick`, cobertura global y los gates obligatorios antes del PR draft
 sobre #35.

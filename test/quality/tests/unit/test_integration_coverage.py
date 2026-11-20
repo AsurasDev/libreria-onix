@@ -29,6 +29,12 @@ def write_json(path, value):
     return path
 
 
+def portable_nodeid(nodeid):
+    """Ignore the browser fixture segment absent from host-only collection."""
+    nodeid = nodeid.replace('[chromium-', '[')
+    return nodeid[:-10] if nodeid.endswith('[chromium]') else nodeid
+
+
 def tree(tmp_path, monkeypatch, cases=None, selected='core'):
     monkeypatch.setattr(coverage, 'ROOT', tmp_path)
     monkeypatch.setattr(coverage.common, 'ROOT', tmp_path)
@@ -67,13 +73,11 @@ def test_versioned_manifest_covers_every_current_integration_case():
         'test/quality/tests/integration', '--collect-only', '-q',
         '--integration-path', 'full', '-m', 'integration',
     ], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
-    actual = {f'test/quality/{line}' for line in collected if line.startswith('tests/integration/')}
-    declared = set()
-    for row in manifest['scenarios']:
-        nodeid = row['nodeid'].replace('[chromium-', '[')
-        if nodeid.endswith('[chromium]'):
-            nodeid = nodeid[:-10]
-        declared.add(nodeid)
+    actual = {
+        portable_nodeid(f'test/quality/{line}')
+        for line in collected if line.startswith('tests/integration/')
+    }
+    declared = {portable_nodeid(row['nodeid']) for row in manifest['scenarios']}
     assert declared == actual
 
 
@@ -89,15 +93,14 @@ def test_each_path_inventory_matches_pytest_selection(path):
         'test/quality/tests/integration', '--collect-only', '-q',
         '--integration-path', path, '-m', markers,
     ], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
-    actual = {f'test/quality/{line}' for line in collected if line.startswith('tests/integration/')}
-    declared = set()
-    for row in manifest['scenarios']:
-        if path not in row['paths']:
-            continue
-        nodeid = row['nodeid'].replace('[chromium-', '[')
-        if nodeid.endswith('[chromium]'):
-            nodeid = nodeid[:-10]
-        declared.add(nodeid)
+    actual = {
+        portable_nodeid(f'test/quality/{line}')
+        for line in collected if line.startswith('tests/integration/')
+    }
+    declared = {
+        portable_nodeid(row['nodeid'])
+        for row in manifest['scenarios'] if path in row['paths']
+    }
     assert declared == actual
 
 
