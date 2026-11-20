@@ -17,9 +17,9 @@ los valores por aplicación están en `test/unit-coverage/README.md`.
 
 La medición global del nuevo formato terminó con código 0 y mantuvo las doce
 filas aprobadas por líneas. Baseline de ramas: backend 81.01 %, Literaria
-78.26 %, Filosófica 78.90 %, Segundazo 78.77 %, catálogo 89.36 %, Mercado Pago
+78.31 %, Filosófica 78.90 %, Segundazo 78.77 %, catálogo 89.36 %, Mercado Pago
 80.37 %, n8n 97.14 %, monitoring 88.15 %, inventario 74.73 %,
-enriquecimiento 78.83 % y gate 82.17 %; PIM queda N/D (0/0 conditionals).
+enriquecimiento 78.83 % y gate 82.22 %; PIM queda N/D (0/0 conditionals).
 Las pruebas focalizadas iniciales aprobaron 46/46. El primer `verify-quick`
 terminó `VERIFY_FAIL: lint` en Literaria porque el worktree aún no tenía
 ESLint; después de instalar las dependencias, `CI=true make verify-quick`
@@ -37,12 +37,29 @@ analítico, manteniendo el GET real. No se regeneraron referencias ni se amplió
 la tolerancia. Las pruebas focalizadas aprobaron 7/7 y 1/1; dos ejecuciones
 visuales consecutivas aprobaron 10/10 y 10/10 sobre la misma base.
 
-Siguiente paso exacto: guardar la estabilización, ejecutar de nuevo
-`CI=true make verify-quick`, medir cobertura global sobre el HEAD limpio y
-repetir `make qa-pr-check` contra `feat/unit-coverage-90`; solo con recibo válido
-actualizar la rama publicada y crear el PR draft mediante `make pr`. Después,
-abrir el PR apilado de observabilidad de funciones y continuar por dimensión
-con sus agentes especializados.
+El cierre del 19 nov quedó en `05d5d27`: `CI=true make verify-quick` aprobó los
+once adaptadores; la medición global aprobó las doce filas por líneas; el gate
+apilado contra `feat/unit-coverage-90` aprobó unitarias, contratos, integración,
+E2E, visual 10/10, rendimiento, Pact y cobertura. El hook de push necesitó un
+recibo distinto contra `origin/main`; su primer intento quedó bloqueado cuando
+Colima se detuvo durante una llamada Docker, sin emitir aprobación. Se retiró
+solo la caché regenerable `.local-quality/npm-cache`, se reinició Colima sin
+borrar imágenes ni volúmenes y el gate completo contra `origin/main` terminó
+con código 0: harness 256/256, visual 10/10, inventario real 9/9, selección
+full 80/80 y todos los Pact consumidor/proveedor. El push reutilizó ese recibo.
+
+PR draft apilado creado mediante `make pr`: #25
+`feat/branch-coverage-observability` sobre `feat/unit-coverage-90`, con HEAD
+`05d5d273613c122f18225aad984fbaf8e59f78a7`. Sus checks remotos quedaron en
+curso; no se añadió ninguna etiqueta de preparación ni se fusionó.
+
+Siguiente paso exacto: desde `05d5d27`, abrir
+`feat/function-coverage-observability`; medir funciones reales en los reportes
+Jest/c8 y Clover, declarar `N/D` donde coverage.py no tenga denominador válido,
+probar informe obsoleto, denominador cero y duplicación de mapas, y mantener el
+gate de 90 % de líneas sin sustituirlo. Ejecutar focalizadas y `verify-quick`,
+guardar el cambio, medir el baseline y crear el siguiente PR draft apilado sobre
+#25 solo después del gate obligatorio.
 
 Validación focalizada del medidor: 46/46 pruebas aprobaron, incluidas las rutas
 Jest/c8, coverage.py y Clover, el denominador cero y la independencia del gate
