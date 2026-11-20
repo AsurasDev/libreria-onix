@@ -21,6 +21,17 @@ medir backend y exigir al menos 90 % de funciones con margen. Después ejecutar
 `CI=true make verify-quick`, medición global y los gates obligatorios antes de
 crear un PR draft apilado sobre #28.
 
+Implementación: cuatro suites nuevas y una ampliada cubren los seis métodos de
+migración, reconciliación por id/ISBN y ausencia, eventos de inventario con
+deduplicación, retorno y sesión propia de Mercado Pago, tipos wishlist y vistas
+públicas filtradas. No se cambió producción, umbrales ni exclusiones. La
+repetición independiente aprobó 5/5 suites y 25/25 pruebas focalizadas. La
+medición oficial aprobó 47/47 suites y 286/286 pruebas del backend: 2163/2297
+líneas (94.17 %), 1297/1569 ramas (82.66 %) y 421/461 funciones (91.32 %),
+diecinueve callables más que el baseline y seis de margen sobre el mínimo.
+Siguiente paso exacto actualizado: guardar estas pruebas, ejecutar
+`CI=true make verify-quick` y repetir la medición global sobre el HEAD limpio.
+
 ## Trabajo activo — cobertura de funciones Python al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el

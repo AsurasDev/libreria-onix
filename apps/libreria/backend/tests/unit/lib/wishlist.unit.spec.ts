@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { addWishlistItem, countInterest, interestCountKey, interestCountVersionKey, removeWishlistItem, setInterestNotify } from "../../../src/lib/wishlist"
+import { addWishlistItem, countInterest, interestCountKey, interestCountVersionKey, isWishlistItemType, publicBookOrigins, publicInterestCounts, removeWishlistItem, setInterestNotify } from "../../../src/lib/wishlist"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../../../src/modules/wishlist"
 
@@ -33,6 +33,10 @@ function setup(product: unknown = imported, local = false) {
 const input = (type: "saved" | "interest", notify?: boolean) => ({ customerId: "customer", channelId: "channel", productId: "p", type, notify })
 
 describe("wishlist catalogue and interest rules", () => {
+  it("accepts only the two persisted wishlist item types", () => {
+    expect(["saved", "interest"].every(isWishlistItemType)).toBe(true)
+    expect(["", "Saved", "import", null, 1].some(isWishlistItemType)).toBe(false)
+  })
   it.each([null, { ...imported, status: "draft" }, { ...imported, sales_channels: [{ id: "other" }] }])("rejects books outside this store's catalogue", async product => {
     const { scope, service } = setup(product)
     await expect(addWishlistItem(scope, input("saved"))).rejects.toThrow("catálogo")
@@ -112,6 +116,16 @@ describe("wishlist catalogue and interest rules", () => {
 })
 
 describe("interest counts", () => {
+  it("publishes counts and origins only for books visible in this channel", async () => {
+    const national = { ...imported, metadata: { isbn: "978", erpnext_supply_origin: "national" } }
+    const { scope } = setup(national)
+    expect(await publicInterestCounts(scope, "channel", ["p", "p"])).toEqual({ p: 0 })
+    expect(await publicBookOrigins(scope, "channel", ["p", "p"])).toEqual({
+      p: expect.objectContaining({ origin: null, interest: false }),
+    })
+    expect(await publicInterestCounts(scope, "channel", [])).toEqual({})
+    expect(await publicBookOrigins(scope, "channel", [])).toEqual({})
+  })
   it("counts distinct readers in one grouped query and caches each book", async () => {
     const { scope, cache, services } = setup()
     cache.get.mockImplementation(async (key: string) => key === interestCountKey("channel", "cached") ? 7 : null)
