@@ -1,5 +1,32 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de funciones Python al 90 %
+
+20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el
+HEAD `bdce315` del PR draft #27. Ese PR quedó abierto sobre
+`feat/function-coverage-observability` después de aprobar `verify-quick`, la
+medición global y los gates completos tanto contra su base apilada como contra
+`origin/main`. El segundo gate tuvo una carrera transitoria de la fixture de
+canales de venta (cinco HTTP 422); una repetición completa desde entorno limpio
+aprobó harness 268/268, visual 10/10, inventario real 9/9, full 80/80 y todos
+los Pact. No se omitió ninguna comprobación.
+
+El baseline reproducible deja enriquecimiento en 109/125 funciones (87.20 %),
+por lo que necesita cuatro llamadas adicionales para superar el mínimo. El
+análisis de solo lectura identificó un bloque cohesivo en
+`enrichment/seix_catalogue.py`: construcción del spider, request inicial,
+errores, catálogo paginado y refresco de caché. Probar sus contratos públicos
+debe cubrir al menos seis callables y proyecta 115/125 (92.00 %) sin excluir
+código productivo ni activar todavía el gate global, pues backend y storefronts
+siguen por debajo de 90 %.
+
+Siguiente paso exacto: añadir pruebas unitarias de comportamiento para catálogo
+válido/vacío/paginado, error de request y caché fresca/obsoleta con fallo de
+subproceso; ejecutar la suite focalizada, medir enriquecimiento y confirmar al
+menos 90 % de funciones. Después ejecutar `CI=true make verify-quick`, guardar
+los cambios, medir las doce apps y completar los gates obligatorios antes de
+crear el siguiente PR draft apilado sobre #27.
+
 ## Trabajo activo — observabilidad de cobertura de funciones
 
 20 nov 2026. Rama apilada `feat/function-coverage-observability`, basada en el
