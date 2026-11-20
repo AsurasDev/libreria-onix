@@ -1,5 +1,30 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas de monitoring al 90 %
+
+20 nov 2026. Rama apilada `feat/monitoring-branch-coverage-90`, basada en el
+PR #33. El baseline era 119/135 ramas (88.15 %) en monitoring, con la mayor
+concentración de outcomes pendientes en el clasificador puro
+`apps/monitoring/agent/routes.cjs`. Solo se ampliaron sus pruebas unitarias:
+se cubren las etiquetas acotadas de health, telemetría, assets, pagos, cuenta,
+administración, catálogo, búsqueda, bolsa y checkout, además de métodos no
+admitidos y las dos señales de tráfico sintético. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación: la prueba focalizada aprobó 2/2. El primer
+`make -C apps/monitoring verify-quick` aprobó 10/10 unitarias, pero el sandbox
+bloqueó el socket local de la integración (`listen EPERM 127.0.0.1`); la
+repetición exacta autorizada fuera del aislamiento aprobó 10/10 unitarias y
+1/1 integración. `make coverage-unit COVERAGE_APPS=monitoring` terminó con
+código 0: 153/153 líneas (100 %), 147/149 ramas (98.66 %) y 8/8 funciones
+(100 %). `routes.cjs` quedó en 26/26 líneas y 54/54 ramas. El denominador de
+ramas aumentó al ejecutar todos los outcomes que V8 antes no materializaba;
+los conteos de esta medición son el resultado autoritativo.
+
+Siguiente paso exacto: guardar este incremento, ejecutar los gates apilado y
+completo requeridos sobre el HEAD limpio y crear el PR draft sobre #33. Esos
+gates y la publicación no se ejecutaron en este bloque por alcance explícito.
+
 ## Trabajo activo — enforcement de cobertura de funciones al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-enforcement`, basada en
