@@ -27,6 +27,16 @@ menos 90 % de funciones. Después ejecutar `CI=true make verify-quick`, guardar
 los cambios, medir las doce apps y completar los gates obligatorios antes de
 crear el siguiente PR draft apilado sobre #27.
 
+Implementación: dos pruebas nuevas ejercen la construcción, request inicial,
+error, catálogo válido/vacío/paginado y el refresco con caché fresca u obsoleta,
+incluido el fallo del subproceso que preserva el índice previo. No se modificó
+código productivo, umbrales ni exclusiones. La repetición independiente de la
+focalizada aprobó 17/17; la medición oficial aprobó la suite completa de 90
+casos y elevó enriquecimiento a 1068/1164 líneas (91.75 %), 401/496 ramas
+(80.85 %) y 115/125 funciones (92.00 %). Siguiente paso exacto actualizado:
+guardar pruebas y continuidad, ejecutar `CI=true make verify-quick` sobre el
+HEAD limpio y repetir la medición global de las doce aplicaciones.
+
 ## Trabajo activo — observabilidad de cobertura de funciones
 
 20 nov 2026. Rama apilada `feat/function-coverage-observability`, basada en el

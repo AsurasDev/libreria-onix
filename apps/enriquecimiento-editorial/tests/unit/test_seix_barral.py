@@ -1,10 +1,13 @@
-import json,tempfile,unittest
+import asyncio,json,subprocess,tempfile,unittest
+from datetime import datetime,timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from protego import Protego
 from scrapy.http import HtmlResponse
 from enrichment.seix_barral import parse_book,publication_date,SeixBarralSpider,complete_synopsis
-from enrichment.seix_catalogue import safe_url,page_url,candidates,catalogue_entries,load_index,CATALOGUE
+from enrichment import seix_catalogue
+from enrichment.seix_catalogue import safe_url,page_url,candidates,catalogue_entries,load_index,CATALOGUE,SeixCatalogueSpider
 from enrichment.worker import matching_mapping
 from enrichment.onix import write_onix
 from test_enrichment import FakeAPI
@@ -64,3 +67,36 @@ class SeixBarralTests(unittest.TestCase):
     def test_official_translator_field(self):
         html=(HTML+flight()).replace('</table>','<tr class="FichaTecnica__row"><th>Traductor</th><td>Javier Calvo Perales</td></tr></table>')
         d=parse_book(response(html),'9788432251436');self.assertEqual(d['translators'],[{'name':'Javier Calvo Perales'}])
+
+    def test_catalogue_spider_starts_records_errors_and_paginates_valid_entries(self):
+        spider=SeixCatalogueSpider()
+        async def requests():return [request async for request in spider.start()]
+        initial=asyncio.run(requests())
+        self.assertEqual(initial[0].url,CATALOGUE);self.assertEqual(initial[0].callback,spider.catalogue)
+        spider.error(SimpleNamespace(value=RuntimeError('publisher unavailable')));self.assertTrue(spider.failed)
+
+        spider=SeixCatalogueSpider()
+        ld={'@type':'ItemList','itemListElement':[{'item':{'@type':'Book','name':'Cosamala','url':URL}}]}
+        body='<script type="application/ld+json">'+json.dumps(ld)+'</script><a href="/libros/p/3?editoriales=9">3</a>'
+        first=HtmlResponse(url=CATALOGUE,body=body.encode(),encoding='utf-8')
+        following=list(spider.catalogue(first))
+        self.assertEqual(spider.entries[URL]['title'],'Cosamala');self.assertEqual(spider.pages,1);self.assertEqual(spider.total,3)
+        self.assertEqual(len(following),1);self.assertIn('/libros/p/2?editoriales=9',following[0].url)
+
+        empty=SeixCatalogueSpider()
+        self.assertEqual(list(empty.catalogue(HtmlResponse(url=CATALOGUE,body=b'<html></html>',encoding='utf-8'))),[])
+        self.assertTrue(empty.failed);self.assertEqual(empty.pages,0)
+
+    def test_catalogue_refresh_skips_fresh_cache_and_preserves_it_on_subprocess_failure(self):
+        fresh={'generated_at':datetime.now(timezone.utc).isoformat()}
+        with patch.object(seix_catalogue,'_next_refresh',0),patch.object(seix_catalogue.time,'monotonic',side_effect=[10,10]),patch.object(seix_catalogue,'load_index',return_value=fresh),patch.object(seix_catalogue.threading,'Thread') as thread:
+            seix_catalogue.ensure_refresh()
+        thread.assert_not_called()
+
+        class ImmediateThread:
+            def __init__(self,target,daemon):self.target=target;self.daemon=daemon
+            def start(self):self.target()
+        stale={'generated_at':'2000-01-01T00:00:00+00:00'}
+        with patch.object(seix_catalogue,'_next_refresh',0),patch.object(seix_catalogue.time,'monotonic',side_effect=[20,20]),patch.object(seix_catalogue,'load_index',return_value=stale),patch.object(seix_catalogue.threading,'Thread',ImmediateThread),patch.object(seix_catalogue.subprocess,'run',side_effect=subprocess.SubprocessError('offline')),patch('builtins.print') as output:
+            seix_catalogue.ensure_refresh()
+        payload=json.loads(output.call_args.args[0]);self.assertEqual(payload['catalogue_refresh'],'failed');self.assertTrue(payload['previous_index_preserved'])
