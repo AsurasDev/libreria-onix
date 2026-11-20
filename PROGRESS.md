@@ -20,6 +20,20 @@ Siguiente paso exacto: auditar funciones aún no cubiertas y suites existentes,
 seleccionar superficies de página comunes con contratos observables y validar
 una focalizada por tienda antes de medir las tres aplicaciones.
 
+Implementación: una suite idéntica de 7 casos por tienda cubre páginas server
+de direcciones, perfil, pedidos y confirmación; nueve skeletons; cuatro iconos;
+cuatro primitivas comunes y los estados estáticos de carrito vacío/login. Solo
+se añadieron pruebas. La repetición independiente aprobó 7/7 en cada tienda,
+los tres archivos tienen el mismo SHA-1 y `git diff --check` pasó. La medición
+oficial terminó con código 0: Literaria 810/939 funciones (86.26 %), Filosófica
+802/928 (86.42 %) y Segundazo 774/898 (86.19 %), un delta simétrico de +30
+funciones cubiertas y +7 de denominador en cada aplicación.
+
+Siguiente paso exacto actualizado: guardar suites y continuidad, ejecutar
+`CI=true make verify-quick`, repetir la medición global y completar los gates
+apilado y de `origin/main` antes del PR draft sobre #30. Después faltará el
+bloque final de interacciones UI para superar 90 % en las tres tiendas.
+
 ## Trabajo completado — cobertura de funciones storefront, bloque datos/API
 
 20 nov 2026. Rama apilada `feat/storefront-function-coverage-data`, basada en
