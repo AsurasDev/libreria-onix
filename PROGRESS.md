@@ -1,5 +1,26 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de funciones backend al 90 %
+
+20 nov 2026. Rama apilada `feat/function-coverage-90-backend`, basada en el
+HEAD `1e096bd` del PR draft #28. Ese PR elevó Enriquecimiento a 115/125
+funciones (92.00 %) con pruebas de comportamiento, y aprobó `verify-quick`, la
+medición global, el gate de componente contra #27 y el gate completo contra
+`origin/main` (268 unitarias del harness, 10 visuales, 9 de inventario real,
+80 de la suite cruzada y todos los Pact).
+
+Backend permanece en 402/461 funciones (87.20 %) y necesita al menos trece
+callables adicionales para alcanzar 415/461 (90.02 %). El inventario previo
+prioriza contratos reales: `up`/`down` de tres migraciones, reconciliación de
+catálogo, subscriber de inventario, retorno y sesión propia de Mercado Pago, y
+funciones públicas de wishlist. No se modificarán producción, umbrales ni
+exclusiones para inflar el resultado.
+
+Siguiente paso exacto: añadir pruebas unitarias que ejerciten esos contratos,
+medir backend y exigir al menos 90 % de funciones con margen. Después ejecutar
+`CI=true make verify-quick`, medición global y los gates obligatorios antes de
+crear un PR draft apilado sobre #28.
+
 ## Trabajo activo — cobertura de funciones Python al 90 %
 
 20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el
