@@ -64,9 +64,15 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     job=workflow['jobs']['quality-gate']
     assert job['name']=='quality-gate'
     assert not job.get('continue-on-error')
-    mandatory=next(s for s in job['steps'] if s.get('name')=='Mandatory fast suite')
-    assert mandatory['run']=='make qa-ci'
-    assert mandatory['if']=="steps.applicability.outputs.scope == 'tests'"
+    import subprocess
+    steps = job['steps']
+    selected = next(step for step in steps if step.get('name') == 'Run selected integration suite')
+    assert selected['if'] == "steps.applicability.outputs.scope == 'tests'"
+    assert selected['env']['QA_PATH'] == '${{ steps.applicability.outputs.path }}'
+    for path, expected in [('core', 'qa-ci'), ('catalog', 'qa QA_PATH=catalog'), ('full', 'qa QA_PATH=full')]:
+        result = subprocess.run(['sh', '-ec', 'make() { echo "$*"; }\n' + selected['run']],
+                                env={'QA_PATH': path}, check=True, text=True, capture_output=True)
+        assert result.stdout.splitlines() == [expected]
     for step in job['steps']:
         assert not step.get('continue-on-error')
 
@@ -86,6 +92,20 @@ def test_catalog_path_keeps_core_browser_and_contract_suites_selected():
     assert 'test_book_content_json_contract' in result.stdout
     assert 'test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront' in result.stdout
     assert 'test_full_chain_to_purchase' not in result.stdout
+
+
+def test_extended_paths_cover_every_core_smoke_case():
+    import subprocess
+    paths = json.loads((ROOT/'test/quality/paths.json').read_text())
+    def collected(path, marker):
+        result = subprocess.run([sys.executable, '-m', 'pytest', '-c', 'test/quality/pytest.ini',
+                                 'test/quality/tests', '--collect-only', '-q', '--integration-path',
+                                 path, '-m', marker], cwd=ROOT, check=True, capture_output=True, text=True)
+        return {line.strip() for line in result.stdout.splitlines() if '::' in line}
+    core = collected('core', '(' + paths['core']['markers'] + ') and smoke')
+    assert core
+    for path in ('catalog', 'full'):
+        assert core <= collected(path, paths[path]['markers'])
 
 
 @pytest.mark.parametrize('attributes',[

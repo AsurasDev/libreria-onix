@@ -28,12 +28,16 @@ jobs:
         run: |
           policy="$RUNNER_TEMP/test-scope.py"
           scope=tests
+          path=full
           if git show "$SCOPE_BASE:.agent-workflow/test_scope.py" > "$policy"; then
             plan=$(python3 "$policy" --root . --base "$SCOPE_BASE" --head "$SCOPE_HEAD" --plan) || plan='{"mode":"full"}'
             scope=$(printf '%s' "$plan" | python3 -c 'import json,sys; mode=json.load(sys.stdin)["mode"]; print(mode if mode in ("review-only","component") else "tests")') || scope=tests
+            path=$(printf '%s' "$plan" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("integration_path") or "full")') || path=full
             printf '%s\n' "$plan" >> "$GITHUB_STEP_SUMMARY"
           fi
           case "$scope" in tests|component|review-only) ;; *) scope=tests ;; esac
+          case "$path" in core|catalog|full) ;; *) path=full ;; esac
+          echo "path=$path" >> "$GITHUB_OUTPUT"
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           if [ "$scope" = review-only ]; then
             echo "Documentation/instructions only: human review required; application tests do not apply." >> "$GITHUB_STEP_SUMMARY"
@@ -55,14 +59,11 @@ jobs:
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh prepare
-      - name: Select affected integration path and source provenance
+      - name: Calculate image source hash
         if: steps.applicability.outputs.scope == 'tests'
         id: sources
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
         run: |
           echo "hash=$(python3 test/quality/pr_gate.py source-hash)" >> "$GITHUB_OUTPUT"
-          echo "path=$(python3 test/quality/pr_gate.py plan --base "$BASE")" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         if: steps.applicability.outputs.scope == 'tests'
       - name: Generate Pact consumer contracts
@@ -147,19 +148,18 @@ jobs:
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh trim
-      - name: Mandatory fast suite
+      - name: Run selected integration suite
         if: steps.applicability.outputs.scope == 'tests'
         env:
+          QA_PATH: ${{ steps.applicability.outputs.path }}
           QUALITY_PREBUILT: '1'
           QUALITY_QEMU_MIGRATION: '0'
-        run: make qa-ci
-      - name: Affected multi-application integration
-        if: (steps.sources.outputs.path != 'core') && steps.applicability.outputs.scope == 'tests'
-        env:
-          QA_PATH: ${{ steps.sources.outputs.path }}
-          QUALITY_PREBUILT: '1'
-          QUALITY_QEMU_MIGRATION: '0'
-        run: make qa
+        run: |
+          case "$QA_PATH" in
+            core) make qa-ci ;;
+            catalog|full) make qa QA_PATH="$QA_PATH" ;;
+            *) exit 1 ;;
+          esac
       - name: Verify Pact providers
         if: steps.applicability.outputs.scope == 'tests'
         env:

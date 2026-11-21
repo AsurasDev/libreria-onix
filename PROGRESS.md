@@ -1,5 +1,9 @@
 # PROGRESS
 
+## Gate por impacto — 21 de noviembre de 2026
+
+CI ejecuta una sola ruta integrada con el plan de la base. Una regresión compara todos los identificadores smoke de core con catalog y full. Validación local y revisión pendientes.
+
 ## Ajuste en preparación — pruebas aplicables y revisión documental
 
 Rama local `chore/review-only-changes` en `.local-quality/docs-test-selection/`, basada en el snapshot `f32a88f` del PR #21. GitHub informa que #21 sigue abierto y ahora está en `776cb6d`; la actualización del clon falló por DNS (`Could not resolve host: github.com`). Antes de publicar, actualizar/reconciliar con esa rama o con main tras su fusión.

@@ -132,7 +132,7 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 3. En las reglas de la rama de destino exigir los checks **`quality-gate`**, **`verify-pr`** y **`verify-full`**, la revisión de CODEOWNERS y una rama actualizada. La configuración de una workflow no activa por sí sola esta protección remota.
    - El gate Docker corre una sola vez por commit, en `quality-gate`. `verify-pr` (`verify.yml`) y `verify-full` (`verify-full.yml`) ejecutan `make verify-*` con `QUALITY_GATE_WAIT=1`: el adaptador de `test/quality` espera a que `quality-gate` termine en el mismo SHA (`.agent-workflow/wait_check.py`, permiso `checks: read`) en vez de reconstruir las imágenes.
    - `verify-full` vive en su propio workflow: las etiquetas (`ready-to-merge`) lo disparan sin cancelar `verify-pr`.
-4. El workflow se ejecuta en cada PR, sin filtros de rutas que puedan dejar el check obligatorio pendiente. Usa caché de imágenes/dependencias, ejecuta el core rápido y añade recorridos afectados. Sube informes siempre y limpia únicamente su proyecto Compose.
+4. El workflow se ejecuta en cada PR, sin filtros de rutas que puedan dejar el check obligatorio pendiente. Usa caché de imágenes/dependencias, ejecuta una sola vez el recorrido seleccionado por la política base (core rápido, catalog o full). Sube informes siempre y limpia únicamente su proyecto Compose.
 
 Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.
 
@@ -150,7 +150,7 @@ Validación inicial y mediciones locales: [VALIDATION.md](VALIDATION.md).
 
 `make setup-local` reinicia Colima conservando datos y aplica Docker, Virtualization.Framework y Rosetta, con 4 CPU, 12 GiB de RAM y 100 GiB de disco. Requiere Colima, Docker CLI y Rosetta disponibles. El reinicio detiene temporalmente otros contenedores de Colima. Los recursos se ajustan con `COLIMA_CPU`, `COLIMA_MEMORY` y `COLIMA_DISK`.
 
-`make qa-local-full` prepara ese entorno y ejecuta el mismo gate de PR con alcance `full`, forzando una validación nueva. CI conserva `make qa-ci` sin depender de Colima.
+`make qa-local-full` prepara ese entorno y ejecuta el mismo gate de PR con alcance `full`, forzando una validación nueva. CI usa `make qa-ci` para core y `make qa` para catalog o full.
 
 ## Actualización visual sobre QA existente
 
