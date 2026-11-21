@@ -5,6 +5,7 @@ La selección se calcula sobre el diff y la política versionada de la rama base
 | Plan | Comprobaciones |
 |---|---|
 | `review-only` | Revisión humana de documentos e instrucciones escritas |
+| `harness` | Unitarias del harness con JUnit cuando solo se modifica su auxiliar DORA o se amplían sus unitarias conocidas |
 | `component` | Comprobaciones propias de los componentes seleccionados y sus consumidores Pact disponibles |
 | `integration` | Componentes y consumidores afectados, contratos Pact y recorrido real `core`, `catalog` o `full` |
 | `full` | Validación completa para cambios compartidos, migraciones, configuración del gate o alcance desconocido |
@@ -26,7 +27,7 @@ Si falta la política en la rama base, no puede leerse la historia o no hay un d
 
 Las tiendas ejecutan el mismo transporte `catalog-client.mjs` que usa su acción de servidor `listProducts`, con el SDK de Medusa fijado en la misma versión que las apps. Se conservan los filtros, la paginación, el orden estable y la separación entre caché pública y precios de cliente. Las pruebas existentes del catálogo usan ese transporte real.
 
-Medusa verifica los tres contratos en `apps/libreria/backend/tests/pact/provider/`. Los estados del proveedor seleccionan los libros, región y canales de los fixtures QA existentes. El contenedor exporta por stdout únicamente los campos públicos necesarios; se conservan los permisos 0600 y los JWT de clientes quedan excluidos. La verificación exige `QUALITY_TEST_ENV=docker-local-only` y un endpoint local.
+Medusa verifica los contratos de las tiendas seleccionadas en `apps/libreria/backend/tests/pact/provider/`. Un cambio de la API compartida selecciona las tres tiendas. Los estados del proveedor seleccionan los libros, región y canales de los fixtures QA existentes. El contenedor exporta por stdout únicamente los campos públicos necesarios; se conservan los permisos 0600 y los JWT de clientes quedan excluidos. La verificación exige `QUALITY_TEST_ENV=docker-local-only` y un endpoint local.
 
 n8n ejecuta en un contenedor desechable el JSON versionado de `01-onix-a-akeneo.json`. Se añaden únicamente identificadores de importación; sus nodos, expresiones y conexiones se conservan. El destino del nodo HTTP apunta al servidor Pact a través de variables QA. El test verifica el envío y la respuesta final del workflow, además del rechazo de una entrada sin autenticación. El contenedor y el directorio temporal se eliminan al finalizar.
 
@@ -36,7 +37,7 @@ La cobertura inicial de Pact se limita a las cuatro interacciones de la tabla. L
 
 ## Ejecución
 
-Las herramientas están fijadas por `test/pact/package-lock.json`: Pact JS y el SDK Medusa. Los contratos generados quedan en `.local-quality/pacts/`. CI los publica como artefactos ligados al SHA del PR durante 14 días. Esta entrega usa artefactos de CI; Pact Broker queda para una adopción posterior.
+Las herramientas están fijadas por `test/pact/package-lock.json`: Pact JS y el SDK Medusa. Los contratos generados quedan en `.local-quality/pacts/<SHA-del-checkout>/`. CI los publica como artefactos ligados al SHA del PR durante 14 días. Esta entrega usa artefactos de CI; Pact Broker queda para una adopción posterior.
 
 ```sh
 make test-plan BASE=origin/main

@@ -72,17 +72,17 @@ jobs:
           scope=tests
           if git show "$SCOPE_BASE:.agent-workflow/test_scope.py" > "$policy"; then
             plan=$(python3 "$policy" --root . --base "$SCOPE_BASE" --head "$SCOPE_HEAD" --plan) || plan='{"mode":"full"}'
-            scope=$(printf '%s' "$plan" | python3 -c 'import json,sys; mode=json.load(sys.stdin)["mode"]; print(mode if mode in ("review-only","component") else "tests")') || scope=tests
+            scope=$(printf '%s' "$plan" | python3 -c 'import json,sys; mode=json.load(sys.stdin)["mode"]; print(mode if mode in ("review-only","component","harness") else "tests")') || scope=tests
             printf '%s\n' "$plan" >> "$GITHUB_STEP_SUMMARY"
           fi
-          case "$scope" in tests|component|review-only) ;; *) scope=tests ;; esac
+          case "$scope" in tests|component|harness|review-only) ;; *) scope=tests ;; esac
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           if [ "$scope" = review-only ]; then
             echo "Documentation/instructions only: human review required; application tests do not apply." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Require the selected component check
-        if: steps.applicability.outputs.scope == 'component'
+      - name: Require the selected quality check
+        if: steps.applicability.outputs.scope == 'component' || steps.applicability.outputs.scope == 'harness'
         run: python3 .agent-workflow/wait_check.py --check quality-gate --sha "$HEAD_SHA"
 
       - name: Prepare hosted runner disk

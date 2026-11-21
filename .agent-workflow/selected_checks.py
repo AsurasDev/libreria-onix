@@ -27,6 +27,9 @@ def run_components(plan, install=False, target="verify-quick"):
         'apps/enriquecimiento-editorial', 'apps/libreria/mercadopago', 'apps/monitoring',
     }
     for component in plan['components']:
+        if component == 'test/quality' and plan['mode'] == 'component':
+            subprocess.run([sys.executable, 'test/quality/run.py', 'unit'], cwd=ROOT, check=True)
+            continue
         if component not in allowed:
             raise RuntimeError('Unrecognized component: ' + component)
         # The inventory adapter lives in the Frappe app directory.

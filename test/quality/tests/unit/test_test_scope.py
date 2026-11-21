@@ -120,18 +120,18 @@ def test_ci_uses_base_policy_before_test_steps_and_retains_review(filename, job)
         assert "steps.applicability.outputs.scope" in step["if"]
         assert not step.get("continue-on-error")
         condition = step["if"]
-        assert ("== 'tests'" in condition or "== 'component'" in condition
+        assert ("== 'tests'" in condition or "== 'component'" in condition or "== 'harness'" in condition
                 or "!= 'review-only'" in condition)
     if filename == "quality.yml":
+        harness = next(step for step in steps if step.get("name") == "Run harness unit tests")
+        assert harness["if"] == "steps.applicability.outputs.scope == 'harness'"
+        assert harness["run"] == "python3 test/quality/run.py unit"
         component = next(step for step in steps if step.get("name") == "Verify isolated components")
         assert component["if"] == "steps.applicability.outputs.scope == 'component'"
         assert "--install" in component["run"]
-        pact = next(step for step in steps if step.get("name") == "Verify Pact providers")
-        assert "run.mjs provider literaria filosofica segundazo" in pact["run"]
-        consumer = next(step for step in steps if step.get("name") == "Generate Pact consumer contracts")
-        assert consumer["if"] == "steps.applicability.outputs.scope == 'tests'"
-        assert "run.mjs consumer" in consumer["run"]
-        assert "run.mjs provider n8n" in consumer["run"]
+        pact = next(step for step in steps if step.get("name") == "Verify selected Pact consumers and providers")
+        assert pact["if"] == "steps.applicability.outputs.scope == 'tests'"
+        assert 'pr_gate.py pacts --base "$BASE" --head "$HEAD" --path "$QA_PATH"' in pact["run"]
     if filename == "verify-full.yml":
         assert "HAS_READY_LABEL" in steps[0]["run"]
 
@@ -177,6 +177,7 @@ def test_untracked_executable_document_requires_tests(repo):
     assert policy.scope(root, base) == "review-only"
     document.chmod(0o755)
     assert policy.scope(root, base) == "tests"
+    assert policy.impact_plan(root, base)["mode"] == "full"
 
 
 def test_missing_base_policy_requires_tests(repo):
@@ -189,3 +190,46 @@ def test_missing_base_policy_requires_tests(repo):
         ["python3", str(SCRIPT), "--root", str(root), "--base", base, "--trusted-base"]
     )
     assert result.decode().strip() == "tests"
+
+
+def test_harness_route_uses_trusted_committed_diff_and_preserves_existing_checks(repo):
+    root, git, _ = repo
+    guard = '.agent-workflow/diff_guard.py'
+    (root / guard).write_bytes((ROOT / guard).read_bytes())
+    test = root / 'test/quality/tests/unit/test_dora.py'
+    test.parent.mkdir(parents=True)
+    original = 'def test_existing():\n    assert 2 + 2 == 4\n'
+    test.write_text(original)
+    git('add', '.')
+    git('commit', '-qm', 'base with known harness test')
+    base = git('rev-parse', 'HEAD').decode().strip()
+    test.write_text(original + '\ndef test_extra():\n    assert 3 + 2 == 5\n')
+    assert policy.impact_plan(root, base)['mode'] == 'harness'
+    git('add', '.')
+    git('commit', '-qm', 'extend coverage')
+    assert policy.impact_plan(root, base, 'HEAD')['mode'] == 'harness'
+    test.write_text(original.replace('assert 2 + 2 == 4', 'pass'))
+    assert policy.impact_plan(root, base)['mode'] == 'full'
+    test.write_text(original + '\ndef test_extra():\n    pytest.skip("disabled")\n')
+    assert policy.impact_plan(root, base)['mode'] == 'full'
+    test.unlink()
+    assert policy.impact_plan(root, base)['mode'] == 'full'
+
+
+@pytest.mark.parametrize("target", ["verify-quick", "verify-normal", "verify-pr", "verify-full"])
+def test_local_harness_targets_call_only_the_unit_runner(repo, target):
+    root, git, _ = repo
+    guard = '.agent-workflow/diff_guard.py'
+    (root / guard).write_bytes((ROOT / guard).read_bytes())
+    helper = root / '.agent-workflow/dora.py'
+    helper.write_text('value = 1\n')
+    runner = root / 'test/quality/run.py'
+    runner.parent.mkdir(parents=True)
+    runner.write_text('import sys\nassert sys.argv[1:] == ["unit"]\nprint("harness unit invoked")\n')
+    git('add', '.')
+    git('commit', '-qm', 'base with metrics helper and runner probe')
+    base = git('rev-parse', 'HEAD').decode().strip()
+    helper.write_text('value = 2\n')
+    result = subprocess.run(['make', '-f', str(ROOT / 'Makefile'), target, 'BASE=' + base],
+                            cwd=root, text=True, capture_output=True, check=True)
+    assert result.stdout.strip() == 'harness unit invoked'

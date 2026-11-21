@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pactDirectory, root, Verifier } from '../../../../../../test/pact/runtime.mjs';
 
-test('Medusa satisfies the catalog contracts of all three storefronts', async () => {
+test('Medusa satisfies the catalog contracts of the selected storefronts', async () => {
   if (process.env.QUALITY_TEST_ENV !== 'docker-local-only') {
     throw new Error('Provider verification requires the disposable QA environment');
   }
@@ -19,7 +19,9 @@ test('Medusa satisfies the catalog contracts of all three storefronts', async ()
     resolve(root, 'test/quality/compose.yaml'), 'exec', '-T', 'medusa',
     'node', '/quality/export-pact-state.cjs',
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
-  const names = ['literaria', 'filosofica', 'segundazo'];
+  const stores = ['literaria', 'filosofica', 'segundazo'];
+  const names = process.env.PACT_STOREFRONTS?.split(',') ?? stores;
+  if (names.some(name => !stores.includes(name))) throw new Error('Invalid storefront contract selection');
   const files = await readdir(pactDirectory);
   const contracts = names.map((name) => {
     const filename = name + '-medusa-store.json';

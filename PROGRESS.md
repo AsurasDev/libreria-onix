@@ -2,7 +2,9 @@
 
 ## Gate por impacto — 21 de noviembre de 2026
 
-CI ejecuta una sola ruta integrada con el plan de la base. Una regresión compara todos los identificadores smoke de core con catalog y full. Validación local y revisión pendientes.
+CI ejecuta una sola ruta integrada con el plan de la base. Una regresión compara todos los identificadores smoke de core con catalog y full. Primer cambio en el PR borrador #50, commit f039ba4. Pasaron verify-quick y qa-pr-check full, incluidas 199 unitarias del harness, 10 visuales, 80 integradas y los cuatro contratos Pact.
+
+El segundo cambio añade una ruta explícita del harness, conserva combinaciones con aplicaciones y valida el recibo por participantes Pact. Las unitarias del harness preceden al arranque, las tres tiendas tienen etapas independientes de caché y las bases del ERP arrancan durante la preparación de Medusa. Las rutas críticas incluyen el selector, Make, los workflows y el gate. Se prueban diffs sintéticos de harness, funcionalidad, rendimiento y mezclas. Pasaron verify-quick, los 74 casos focalizados, las 214 unitarias en el runner aislado (43 s) y el contrato real Literaria–Medusa por separado. La primera ejecución aislada detectó un fallo de recolección; la regresión ahora compara exclusivamente los cinco grupos integrados y muestra la salida de pytest en caso de fallo. GitHub Actions no inició quality-gate en #50 por facturación/límite de gasto. Siguiente paso: gate completo sobre este commit y apertura del borrador dependiente de #50; revisión humana y habilitación de Actions pendientes.
 
 ## Ajuste en preparación — pruebas aplicables y revisión documental
 

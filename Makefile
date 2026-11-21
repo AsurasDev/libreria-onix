@@ -173,6 +173,7 @@ deps: check-dirs ## Instala las dependencias de cada componente
 verify-quick verify-normal verify-full deps:
 	@plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
 	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
+	if [ "$@" != deps ] && [ "$$mode" = harness ]; then $(PYTHON) test/quality/run.py unit; exit $$?; fi; \
 	if [ "$@" != deps ] && [ "$$mode" = review-only ]; then \
 		echo "$@: revisión humana requerida; pruebas no aplicables"; exit 0; \
 	fi; \
@@ -190,6 +191,7 @@ verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el
 	fi; \
 	plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
 	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
+	if [ "$$mode" = harness ]; then $(PYTHON) test/quality/run.py unit; exit $$?; fi; \
 	if [ "$$mode" = component ]; then $(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)"; exit $$?; fi; \
 	level="$(VERIFY_LEVEL)"; \
 	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
