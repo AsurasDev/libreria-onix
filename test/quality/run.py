@@ -15,6 +15,12 @@ ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
     text=True).strip()
 COMPOSE=['docker','compose','--project-name','literaria-quality','-f',str(ROOT/'test/quality/compose.yaml')]
 
+def png_dimensions(path):
+    header=path.read_bytes()[:24]
+    if len(header)!=24 or header[:8]!=b'\x89PNG\r\n\x1a\n' or header[12:16]!=b'IHDR':
+        raise RuntimeError(f'Captura PNG inválida: {path}')
+    return int.from_bytes(header[16:20],'big'),int.from_bytes(header[20:24],'big')
+
 def run(args, **kwargs):
     if args[0]=='docker' and 'build' in args:
         context=subprocess.check_output(['docker','context','show'],text=True).strip()
@@ -106,7 +112,17 @@ def prepare(path='core',parallel=None):
         if pending:pending.result()
 
 def tests(suite,path,smoke=False,update=False):
+    report_dir=Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))
+    (ROOT/report_dir).mkdir(parents=True,exist_ok=True)
     if suite=='visual':
+        # Invalidate first: even a failed baseline attempt cannot leave prior
+        # approval evidence behind.
+        (ROOT/report_dir/'visual-evidence.json').unlink(missing_ok=True)
+        if update:
+            (STATE/'reports/visual-evidence.json').unlink(missing_ok=True)
+        visual_dir=ROOT/report_dir/'visual'
+        if visual_dir.exists():
+            for artifact in visual_dir.glob('*.png'):artifact.unlink()
         # Search suggestions are visual fixture state, while their write path is
         # exercised by separate contract tests. Repeated visual runs must start
         # from the same empty local-only aggregate.
@@ -116,8 +132,6 @@ def tests(suite,path,smoke=False,update=False):
         compose('exec','-T','-u','frappe','-w','/home/frappe/frappe-bench','erpnext','bench','--site','frontend','execute','bookstore_imports.local_inventory_integration_tests.run')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-supply.cjs')
-    report_dir=Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))
-    (ROOT/report_dir).mkdir(parents=True,exist_ok=True)
     marker=PATHS[path]['markers']
     if suite=='all':marker=f'({marker}) and not visual'
     if smoke:marker=f'({marker}) and smoke'
@@ -133,6 +147,7 @@ def tests(suite,path,smoke=False,update=False):
     if suite in ('contracts','all'):evidence_names.append('contracts-evidence.json')
     if suite in ('integration','all'):evidence_names.append('integration-evidence.json')
     if suite in ('e2e','all'):evidence_names.append('e2e-evidence.json')
+    if suite=='visual' and not update:evidence_names.append('visual-evidence.json')
     if evidence_names:
         from pr_gate import fingerprint, git
         relative = report.relative_to(ROOT)
@@ -145,7 +160,21 @@ def tests(suite,path,smoke=False,update=False):
             'artifact_sha256': hashlib.sha256(report.read_bytes()).hexdigest(),
         }
         for evidence_name in evidence_names:
-            (report.parent/evidence_name).write_text(json.dumps(evidence,indent=2)+'\n')
+            payload={**evidence}
+            if evidence_name=='visual-evidence.json':
+                payload['baseline_update']=False
+                payload['visual_artifacts']=[]
+                for actual in sorted((ROOT/report_dir/'visual').glob('*.png')):
+                    if actual.name.endswith('.diff.png'):continue
+                    baseline=ROOT/'test/quality/baselines'/actual.name
+                    width,height=png_dimensions(actual)
+                    payload['visual_artifacts'].append({
+                        'name':actual.name,
+                        'actual_sha256':hashlib.sha256(actual.read_bytes()).hexdigest(),
+                        'baseline_sha256':hashlib.sha256(baseline.read_bytes()).hexdigest(),
+                        'width':width,'height':height,
+                    })
+            (report.parent/evidence_name).write_text(json.dumps(payload,indent=2)+'\n')
 
 def unit():
     with phase('unit'):unit_suites()

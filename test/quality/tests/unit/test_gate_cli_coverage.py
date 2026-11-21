@@ -225,7 +225,7 @@ def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
     monkeypatch.setattr(gate,'impact_plan',lambda base:{'mode':'component','components':['x']})
     gate.validate_or_run('component',force=True,plan={'mode':'component','components':['x']});assert 'component-checks' in gate.RECEIPT.read_text()
-    gate.RECEIPT.unlink();gate.validate_or_run('core',force=True,plan={'mode':'integration'});assert any('run.py' in ' '.join(c) for c in calls);assert gate.RECEIPT.exists()
+    gate.RECEIPT.unlink();gate.validate_or_run('core',force=True,plan={'mode':'integration'});assert any('run.py' in ' '.join(c) for c in calls);assert any('visual_coverage.py' in ' '.join(c) for c in calls);assert gate.RECEIPT.exists()
     monkeypatch.setattr(gate,'fingerprint',iter(['a','b']).__next__)
     with pytest.raises(RuntimeError,match='cambiaron'):gate.validate_or_run('core',force=True)
 
@@ -250,9 +250,22 @@ def test_unit_coverage_measure_all_tool_paths(tmp_path,monkeypatch):
 
 def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
     from quality import run as runner
+    from PIL import Image
+    png=tmp_path/'capture.png';Image.new('RGB',(19,23),'white').save(png)
+    assert runner.png_dimensions(png)==(19,23)
+    png.write_text('bad')
+    with pytest.raises(RuntimeError,match='PNG inválida'):runner.png_dimensions(png)
     calls=[];state=tmp_path/'.local-quality';monkeypatch.setattr(runner,'ROOT',tmp_path);monkeypatch.setattr(runner,'STATE',state);monkeypatch.setattr(runner,'PATHS',{'core':{'markers':'core'},'directus-akeneo':{'markers':'catalog'}})
     monkeypatch.setattr(runner,'run',lambda args,**kwargs:calls.append(('run',args,kwargs)) or SimpleNamespace(returncode=0,stdout='[]'))
-    monkeypatch.setattr(runner,'compose',lambda *args,**kwargs:calls.append(('compose',args,kwargs)) or SimpleNamespace(returncode=0,stdout='client_id: id, secret: sec'))
+    def fake_compose(*args,**kwargs):
+        calls.append(('compose',args,kwargs))
+        if 'test/quality/tests/visual' in args:
+            actual=tmp_path/'reports/visual/example.png'
+            baseline=tmp_path/'test/quality/baselines/example.png'
+            actual.parent.mkdir(parents=True,exist_ok=True);baseline.parent.mkdir(parents=True,exist_ok=True)
+            Image.new('RGB',(19,23),'white').save(actual);Image.new('RGB',(19,23),'white').save(baseline)
+        return SimpleNamespace(returncode=0,stdout='client_id: id, secret: sec')
+    monkeypatch.setattr(runner,'compose',fake_compose)
     import quality.pr_gate as gate;monkeypatch.setattr(gate,'fingerprint',lambda:'hash');monkeypatch.setattr(gate,'git',lambda *args:'head');monkeypatch.setitem(sys.modules,'pr_gate',gate)
     runner.build_images('directus-akeneo');assert any('build' in c[1] for c in calls)
     import quality.extras as extras;monkeypatch.setattr(extras,'prepare_catalog',lambda compose,env,state:calls.append(('catalog',(),{})));monkeypatch.setitem(sys.modules,'extras',extras)
@@ -265,6 +278,11 @@ def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
         assert evidence['path']=='core' and evidence['source_hash']=='hash'
     runner.tests('visual','core')
     assert any('TRUNCATE TABLE search_vote' in c[1] for c in calls if c[0]=='compose')
+    visual_evidence=json.loads((report.parent/'visual-evidence.json').read_text())
+    assert visual_evidence['baseline_update'] is False
+    assert visual_evidence['visual_artifacts'][0]['width']==19
+    runner.tests('visual','core',update=True)
+    assert not (report.parent/'visual-evidence.json').exists()
 
 
 def test_project_decisions_fields_and_main_mutations(tmp_path, monkeypatch, capsys):

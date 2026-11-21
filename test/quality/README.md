@@ -14,6 +14,7 @@ make integration-coverage         # Escenarios aplicables 90 %; críticos 100 %
 make qa-e2e                       # Tienda real: Playwright Python + Chromium
 make e2e-coverage                 # Journeys E2E 90 %; críticos 100 %
 make qa-visual                    # Comparación con las referencias guardadas
+make visual-coverage              # Estados visuales 90 %; críticos 100 %
 make qa-performance               # Presupuestos HTTP y navegador
 make qa-ci                        # Preparación limpia y conjunto rápido obligatorio
 make qa                           # Todas las pruebas del recorrido core
@@ -90,6 +91,22 @@ Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro e
 ## Referencias visuales
 
 Se comparan píxeles en Linux/Chromium fijado, escritorio 1280×900 y móvil 390×844: principal, catálogo, búsqueda, ficha y bolsa. Se esperan fuentes e imágenes, se reduce movimiento, se fija el reloj de los SVG animados y se oculta el cursor decorativo. La tolerancia técnica está en `test/quality/visual.py`; se guarda imagen actual y diff cuando falla.
+
+`visual-requirements.json` versiona la matriz superficie × estado × viewport:
+los estados sembrados de principal y catálogo, búsqueda con resultados y
+sugerencias, bolsa anónima vacía y ficha disponible, cada uno en escritorio y
+móvil. El denominador son esas diez celdas, no el número de capturas encontradas.
+Cada celda exige su caso JUnit de comparación aprobado, una captura actual y
+una baseline PNG inventariadas exactamente, dimensiones declaradas y hashes
+iguales a la evidencia generada por esa ejecución. `make visual-coverage` aplica
+`cubiertos * 100 >= 90 * total` y exige el 100 % de los estados críticos.
+
+La evidencia y los SHA-256 de JUnit, captura y baseline quedan ligados a `HEAD`
+y al hash de fuentes. El checker rechaza capturas, pruebas o baselines nuevas no
+inventariadas y compara el manifiesto con la rama base para impedir reducir o
+redefinir el denominador. `make qa-baselines` elimina la evidencia visual y no
+puede acreditarla: después de inspeccionar y guardar referencias es obligatorio
+ejecutar `make qa-visual` antes de medir cobertura.
 
 ```sh
 make qa-baselines

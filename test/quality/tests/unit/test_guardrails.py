@@ -78,6 +78,11 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     assert '--source-hash "$QUALITY_SOURCE_HASH"' in e2e_coverage['run']
     assert '--base "$BASE_SHA"' in e2e_coverage['run']
     assert 'e2e-coverage' in REQUIRED
+    visual_coverage=next(
+        s for s in job['steps'] if s.get('name')=='Enforce visual state coverage')
+    assert '--source-hash "$QUALITY_SOURCE_HASH"' in visual_coverage['run']
+    assert '--base "$BASE_SHA"' in visual_coverage['run']
+    assert 'visual-coverage' in REQUIRED
     for step in job['steps']:
         assert not step.get('continue-on-error')
 

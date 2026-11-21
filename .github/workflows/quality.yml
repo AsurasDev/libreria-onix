@@ -226,6 +226,12 @@ jobs:
           QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
         run: python3 test/quality/e2e_coverage.py --source-hash "$QUALITY_SOURCE_HASH" --base "$BASE_SHA"
+      - name: Enforce visual state coverage
+        if: steps.applicability.outputs.scope == 'tests'
+        env:
+          QUALITY_SOURCE_HASH: ${{ steps.sources.outputs.hash }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+        run: python3 test/quality/visual_coverage.py --source-hash "$QUALITY_SOURCE_HASH" --base "$BASE_SHA"
       - name: Publish generated Pact contracts
         if: always() && steps.applicability.outputs.scope != 'review-only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

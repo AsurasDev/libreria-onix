@@ -1,5 +1,38 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de estados visuales al 90 %
+
+20 nov 2026. Rama apilada `feat/visual-state-coverage-90`, basada en el PR
+draft #37. Se añadió un denominador versionado de diez celdas superficie ×
+estado × viewport: principal sembrada, catálogo sembrado, búsqueda con
+resultados y sugerencias, bolsa anónima vacía y ficha disponible, cada una en
+1280×900 y 390×844. Ocho celdas de catálogo, búsqueda, bolsa y ficha son
+críticas. La fórmula exacta es `cubiertas * 100 >= 90 * total`, con críticas al
+100 %.
+
+El checker exige correspondencia exacta entre manifiesto, casos JUnit
+`tests.visual.*`, capturas actuales y las diez PNG versionadas. Verifica
+dimensiones, exige el JUnit de comparación aprobado y registra SHA-256 de JUnit,
+captura y baseline ligados a `HEAD` y al hash de fuentes. La comparación con la
+rama base
+impide eliminar o redefinir celdas y degradar criticidad. `qa-baselines` elimina
+evidencia previa y nunca acredita cobertura; solo una ejecución posterior de
+`qa-visual` puede recrearla. El gate local, CI y el recibo exigen ahora
+`visual-coverage`.
+
+Validación focal: checker, runner, guardrails y gate aprobaron 83/83; la suite
+unitaria completa aprobó 393/393 fuera del sandbox para permitir los sockets
+loopback de `test_smoke.py`. La medición focal
+`make coverage-unit COVERAGE_APPS=gate` terminó con código 0: 2200/2404 líneas
+(91.51 %), 813/958 ramas (84.86 %) y 153/166 funciones (92.17 %).
+La revisión principal repitió las 83/83 focales y `CI=true make verify-quick`
+terminó con código 0 en todos los componentes, incluido el harness 393/393. No se
+modificaron baselines ni producción. No hubo commit, PR, despliegue ni
+producción en este bloque.
+
+Siguiente paso exacto: guardar el commit, ejecutar la medición global y los
+gates apilado/completo; el gate real debe acreditar 10/10 estados antes del PR.
+
 ## Trabajo activo — cobertura de journeys E2E al 90 %
 
 20 nov 2026. Rama apilada `feat/e2e-journey-coverage-90`, basada en el
