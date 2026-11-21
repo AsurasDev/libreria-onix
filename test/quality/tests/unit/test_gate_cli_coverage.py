@@ -387,10 +387,13 @@ def test_unit_coverage_main_validates_arguments_and_records_errors(tmp_path, mon
     with pytest.raises(SystemExit): coverage.main()
     monkeypatch.setattr(sys, 'argv', ['coverage', 'ok', '--minimum', '101', '--output', str(tmp_path / 'out')])
     with pytest.raises(SystemExit): coverage.main()
+    monkeypatch.setattr(sys, 'argv', ['coverage', 'ok', '--branch-minimum', '101',
+                                     '--output', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit): coverage.main()
 
     row = {'app': 'ok', 'lines': {'total': 10, 'covered': 9},
-           'branches': {'total': 2, 'covered': 1}, 'functions': {'total': 10, 'covered': 9},
-           'line_percent': 90, 'branch_percent': 50, 'function_percent': 90,
+           'branches': {'total': 2, 'covered': 2}, 'functions': {'total': 10, 'covered': 9},
+           'line_percent': 90, 'branch_percent': 100, 'function_percent': 90,
            'branch_observation': {'status': 'measured'}, 'function_observation': {'status': 'measured'}}
     monkeypatch.setattr(coverage, 'measure', lambda app, output: row.copy() if app == 'ok' else (_ for _ in ()).throw(RuntimeError('broken')))
     monkeypatch.setattr(coverage.subprocess, 'check_output', lambda command, **kwargs: '' if kwargs.get('text') and 'status' in command else 'head' if kwargs.get('text') else b'patch')

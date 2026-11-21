@@ -1,10 +1,11 @@
 # Unitarias y cobertura del código propio
 
-El objetivo es al menos **90 % de líneas y 90 % de funciones por app**,
+El objetivo es al menos **90 % de líneas, ramas y funciones por app**,
 incluyendo los archivos del alcance que ninguna prueba ejecuta. No se mezclan
 dependencias upstream con el código propio ni resultados de integración/E2E
-con la medición unitaria. Las ramas se informan por separado y aún no tienen
-umbral porque PIM no ofrece un denominador reproducible.
+con la medición unitaria. PIM es la única excepción para ramas: Clover/Xdebug
+emite `conditionals=0`, por lo que se exige un estado `N/D` explícito y 0/0 en
+vez de fabricar 100 %. Sus líneas y funciones sí conservan el umbral de 90 %.
 
 ```sh
 make coverage-app-deps
@@ -30,8 +31,10 @@ vacío impide acreditar cobertura, incluso si existe un reporte anterior.
 `branch_percent` por aplicación. `summary.md` los muestra en una columna
 separada. Un denominador cero se informa como `N/D`, con una razón explícita;
 no se convierte en 100 % ni se sustituye con el porcentaje de líneas. El campo
-`branch_minimum` permanece en `null`: el gate vigente sigue evaluando únicamente
-el mínimo de 90 % de líneas.
+`branch_minimum` vale 90 y tanto el runner como el recibo local comparan los
+contadores crudos. Cualquier aplicación medida por debajo de 90 % —o con
+denominador vacío— falla cerrada. Solo `pim` admite exactamente el 0/0 y la razón
+de indisponibilidad de Clover/Xdebug descrita arriba.
 
 Medición global inicial sobre este runner apilado en `4ca91d4` (los valores
 sirven como línea base para los PR siguientes):
@@ -54,10 +57,10 @@ sirven como línea base para los PR siguientes):
 En PIM, la ejecución reproducible de PHPUnit/Xdebug cubre 13/13 líneas, pero
 Clover emite `conditionals=0` incluso con complejidad de método mayor que uno.
 Por eso el runner registra ramas como no disponibles, en vez de acreditar un
-porcentaje ficticio. El siguiente paso es elevar cada aplicación medida a 90 %
-en PR separados y apilados, resolver una medición reproducible para PIM y
-habilitar el umbral de ramas solo cuando todas las filas tengan denominador
-válido y pasen.
+porcentaje ficticio. La excepción está limitada por nombre de aplicación,
+contadores, porcentaje ausente, estado y razón; no permite que otra fila omita
+el umbral ni que PIM presente el 0/0 como cobertura completa. Si PHPUnit llega
+a exponer un denominador reproducible, PIM deberá pasar por la regla general.
 
 Los tres storefronts ejecutan TS/TSX mediante un loader de pruebas. Ese loader
 emite CommonJS sin `esModuleInterop` y normaliza el namespace de dependencias en
@@ -83,10 +86,12 @@ de transpile o pierde ramas reales.
 Dos mediciones completas consecutivas confirmaron denominadores de ramas
 estables: 4028 para Literaria, 3924 para Filosófica y 3729 para Segundazo. Los
 conteos cubiertos fueron 3549/3548, 3462/3463 y 3297/3297 respectivamente. Por
-tanto, la corrección elimina el denominador artificial, pero no acredita todavía
-estabilidad total en Literaria y Filosófica: existe una variación residual de un
-outcome cubierto y una función que debe aislarse en los tests asíncronos antes de
-activar un umbral de ramas. Segundazo sí repitió exactamente 3297/3729 (88.42 %).
+tanto, la corrección elimina el denominador artificial. La variación residual
+de un outcome cubierto en Literaria/Filosófica permanece documentada, pero ya
+no puede acercar ninguna tienda al límite: al activar el gate, y después de
+retirar contratos que solo cargaban módulos, quedaron en 3959/4257 (93.00 %),
+3854/4148 (92.91 %) y 3622/3911 (92.61 %) respectivamente. Cada resultado final
+se repitió dos veces de forma consecutiva.
 
 ## Observabilidad de funciones
 

@@ -1,5 +1,28 @@
 # PROGRESS
 
+## Trabajo activo — gate de ramas al 90 % en cada PR
+
+21 nov 2026. Rama `codex/branch-coverage-gate-90`, apilada sobre el incremento
+final de storefronts. El runner ahora compara conteos crudos y exige 90 % de
+líneas, ramas y funciones por aplicación; `summary.json` registra
+`branch_minimum: 90`. El recibo local valida las tres dimensiones contra el
+mismo HEAD limpio y las doce aplicaciones. PIM es la única excepción de ramas:
+debe presentar exactamente 0/0, porcentaje ausente, estado `unavailable` y la
+razón conocida de Clover/Xdebug; no se acepta 100 % ficticio ni la excepción en
+otra aplicación.
+
+Las pruebas focales del cambio aprobaron 60/60 y el gate unitario completo
+aprobó 437/437. También existen casos fail-closed para rama bajo 90 %, umbral
+ausente o bajo, N/D no autorizado y PIM falsificado. `make coverage-unit` sigue
+siendo el comando que usa CI, por lo que el nuevo valor por defecto activa la
+protección en `unit-coverage-90`; `make qa-pr-check` consume el mismo reporte al
+crear el recibo local.
+
+Siguiente paso exacto: guardar el cambio, ejecutar la medición global de las
+doce aplicaciones sobre el HEAD limpio y confirmar que todas las ramas medidas
+superan 90 % y PIM conserva N/D estricto. Después ejecutar `make verify-quick` y
+el gate completo antes del PR draft. No se desplegó, fusionó ni tocó producción.
+
 ## Completado localmente — cobertura de ramas de las tres tiendas al 90 %
 
 21 nov 2026. Rama `codex/storefront-branch-coverage-90`, apilada sobre la

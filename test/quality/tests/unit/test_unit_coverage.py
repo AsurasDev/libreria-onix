@@ -68,7 +68,7 @@ def test_function_percentage_below_minimum_fails_even_when_lines_pass(monkeypatc
         report = output / 'example/coverage-summary.json'
         report.write_text(json.dumps({'total': {
             'lines': {'total': 100, 'covered': 90},
-            'branches': {'total': 10, 'covered': 4, 'pct': 40},
+            'branches': {'total': 10, 'covered': 9, 'pct': 90},
             'functions': {'total': 20, 'covered': 15, 'pct': 75},
         }}))
 
@@ -76,13 +76,32 @@ def test_function_percentage_below_minimum_fails_even_when_lines_pass(monkeypatc
     assert coverage.main() == 1
     row = json.loads((output / 'summary.json').read_text())['results'][0]
     assert row['lines'] == {'total': 100, 'covered': 90}
-    assert row['branches'] == {'total': 10, 'covered': 4}
-    assert row['branch_percent'] == 40
+    assert row['branches'] == {'total': 10, 'covered': 9}
+    assert row['branch_percent'] == 90
     assert row['branch_observation'] == {'status': 'measured'}
     assert row['functions'] == {'total': 20, 'covered': 15}
     assert row['function_percent'] == 75
     assert row['function_observation'] == {'status': 'measured'}
     assert row['status'] == 'below-minimum'
+
+
+def test_branch_percentage_below_minimum_fails_when_lines_and_functions_pass(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+
+    def successful_execution(command, cwd, env, log):
+        report = output / 'example/coverage-summary.json'
+        report.write_text(json.dumps({'total': {
+            'lines': {'total': 100, 'covered': 90},
+            'branches': {'total': 20, 'covered': 17},
+            'functions': {'total': 10, 'covered': 9},
+        }}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 1
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['branch_percent'] == 85
+    assert row['status'] == 'below-minimum'
+    assert json.loads((output / 'summary.json').read_text())['branch_minimum'] == 90
 
 
 def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeypatch, tmp_path):
@@ -136,6 +155,29 @@ def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(mon
     assert row['functions'] == {'total': 4, 'covered': 3}
     assert row['function_percent'] == 75
     assert row['function_observation'] == {'status': 'measured'}
+
+
+def test_pim_is_the_only_explicit_branch_denominator_exception(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {'pim': ('.', 'php', ['src/Onix'])})
+    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'pim', '--output', str(output)])
+
+    def successful_execution(command, cwd, env, log):
+        (output / 'pim/coverage.xml').write_text(
+            '<coverage><project><metrics statements="10" coveredstatements="9" '
+            'conditionals="0" coveredconditionals="0" methods="10" coveredmethods="9"/>'
+            '</project></coverage>'
+        )
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['status'] == 'passed'
+    assert row['branches'] == {'total': 0, 'covered': 0}
+    assert row['branch_percent'] is None
+    assert row['branch_observation'] == {
+        'status': 'unavailable', 'reason': coverage.PIM_BRANCH_REASON,
+    }
 
 
 def test_python_functions_use_profiled_callables_instead_of_reusing_lines(monkeypatch, tmp_path):
@@ -260,7 +302,7 @@ def test_threshold_uses_raw_counts_and_rejects_empty_denominators(monkeypatch, t
         report = output / 'example/coverage-summary.json'
         report.write_text(json.dumps({'total': {
             'lines': {'total': total, 'covered': covered},
-            'branches': {},
+            'branches': {'total': 100, 'covered': 90},
             'functions': {'total': 100, 'covered': 90},
         }}))
 
@@ -281,10 +323,18 @@ def coverage_summary(**changes):
         'commit': 'head',
         'worktree_dirty': False,
         'minimum': 90,
+        'branch_minimum': 90,
         'function_minimum': 90,
         'results': [
             {'app': app, 'status': 'passed',
              'lines': {'covered': 90, 'total': 100},
+             'branches': ({'covered': 0, 'total': 0} if app == 'pim'
+                          else {'covered': 90, 'total': 100}),
+             'branch_percent': None if app == 'pim' else 90,
+             'branch_observation': (
+                 {'status': 'unavailable', 'reason':
+                  __import__('quality.pr_gate', fromlist=['PIM_BRANCH_REASON']).PIM_BRANCH_REASON}
+                 if app == 'pim' else {'status': 'measured'}),
              'functions': {'covered': 90, 'total': 100}}
             for app in apps
         ],
@@ -300,6 +350,7 @@ def test_local_gate_accepts_only_fresh_complete_coverage_for_the_same_clean_head
     assert not valid_coverage(summary, 'other', now=101)
     assert not valid_coverage({**summary, 'worktree_dirty': True}, 'head', now=101)
     assert not valid_coverage({**summary, 'minimum': 89}, 'head', now=101)
+    assert not valid_coverage({**summary, 'branch_minimum': 89}, 'head', now=101)
     assert not valid_coverage({**summary, 'function_minimum': 89}, 'head', now=101)
     assert not valid_coverage({**summary, 'results': summary['results'][:-1]}, 'head', now=101)
     below = [*summary['results']]
@@ -309,6 +360,21 @@ def test_local_gate_accepts_only_fresh_complete_coverage_for_the_same_clean_head
     below_functions[0] = {**below_functions[0],
                           'functions': {'covered': 8999, 'total': 10000}}
     assert not valid_coverage({**summary, 'results': below_functions}, 'head', now=101)
+    below_branches = [*summary['results']]
+    below_branches[0] = {**below_branches[0],
+                         'branches': {'covered': 8999, 'total': 10000}}
+    assert not valid_coverage({**summary, 'results': below_branches}, 'head', now=101)
+    unavailable = [*summary['results']]
+    unavailable[0] = {**unavailable[0],
+                      'branches': {'covered': 0, 'total': 0},
+                      'branch_percent': None,
+                      'branch_observation': {
+                          'status': 'unavailable', 'reason': 'no denominator'}}
+    assert not valid_coverage({**summary, 'results': unavailable}, 'head', now=101)
+    pim = next(index for index, row in enumerate(summary['results']) if row['app'] == 'pim')
+    forged_pim = [*summary['results']]
+    forged_pim[pim] = {**forged_pim[pim], 'branch_percent': 100}
+    assert not valid_coverage({**summary, 'results': forged_pim}, 'head', now=101)
     assert not valid_coverage(summary, 'head', now=100 + 86401)
 
 

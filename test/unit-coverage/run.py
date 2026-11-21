@@ -31,6 +31,8 @@ APPS = {
     'pim': ('apps/pim', 'php', ['src/Onix']),
 }
 STOREFRONT_APPS = {'literaria', 'filosofica', 'segundazo'}
+PIM_BRANCH_REASON = ('Clover/Xdebug reported conditionals=0; branch coverage is N/D '
+                     'until PHPUnit exposes a reproducible branch denominator')
 
 
 def execute(command, cwd, env, log):
@@ -202,10 +204,8 @@ def measure(name, output):
     lines, line_percent, line_observation = coverage_dimension(lines, 'line')
     if line_observation['status'] != 'measured':
         raise RuntimeError('empty coverage denominator')
-    php_branch_reason = ('Clover/Xdebug reported conditionals=0; branch coverage is N/D '
-                         'until PHPUnit exposes a reproducible branch denominator')
     branches, branch_percent, branch_observation = coverage_dimension(
-        branches, 'branch', php_branch_reason if tool == 'php' else None)
+        branches, 'branch', PIM_BRANCH_REASON if tool == 'php' else None)
     functions, function_percent, function_observation = coverage_dimension(
         functions, 'function')
     return {'app': name, 'source': sources, 'lines': lines, 'branches': branches,
@@ -222,12 +222,15 @@ def main():
     parser.add_argument('apps', nargs='*', metavar='APP')
     parser.add_argument('--output', type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument('--minimum', type=float, default=90)
+    parser.add_argument('--branch-minimum', type=float, default=90)
     args = parser.parse_args()
     unknown = set(args.apps) - set(APPS)
     if unknown:
         parser.error('unknown app(s): ' + ', '.join(sorted(unknown)))
     if not 0 <= args.minimum <= 100:
         parser.error('--minimum must be between 0 and 100')
+    if not 0 <= args.branch_minimum <= 100:
+        parser.error('--branch-minimum must be between 0 and 100')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -240,7 +243,22 @@ def main():
             functions_pass = (row['functions']['total'] > 0
                               and row['functions']['covered'] * 100
                               >= args.minimum * row['functions']['total'])
-            row['status'] = 'passed' if lines_pass and functions_pass else 'below-minimum'
+            branches_pass = (
+                row['branches']['total'] > 0
+                and row['branches']['covered'] * 100
+                >= args.branch_minimum * row['branches']['total']
+            )
+            pim_branches_unavailable = (
+                app == 'pim'
+                and row['branches'] == {'total': 0, 'covered': 0}
+                and row['branch_percent'] is None
+                and row['branch_observation'] == {
+                    'status': 'unavailable', 'reason': PIM_BRANCH_REASON,
+                }
+            )
+            row['status'] = ('passed' if lines_pass and functions_pass
+                             and (branches_pass or pim_branches_unavailable)
+                             else 'below-minimum')
         except (OSError, ValueError, KeyError, RuntimeError) as error:
             row = {'app': app, 'status': 'error', 'error': str(error)}
         rows.append(row)
@@ -249,12 +267,12 @@ def main():
               'worktree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),
               'tracked_patch_sha256': hashlib.sha256(subprocess.check_output(['git', 'diff', '--binary', 'HEAD'], cwd=ROOT)).hexdigest(),
               'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-              'minimum': args.minimum, 'branch_minimum': None,
+              'minimum': args.minimum, 'branch_minimum': args.branch_minimum,
               'function_minimum': args.minimum,
               'results': rows,
               'scope': 'owned source only; upstream dependencies excluded'}
     (output / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
-    table = ['| App | Lines | Branches | Functions | Line/function gate |',
+    table = ['| App | Lines | Branches | Functions | Coverage gate |',
              '|---|---:|---:|---:|---|']
     table += [
         f'| {row["app"]} | '
