@@ -131,53 +131,51 @@ def test_zero_branch_denominator_is_not_presented_as_one_hundred_percent(monkeyp
     assert 'Function coverage unavailable:' in markdown
 
 
-def test_php_zero_conditionals_reports_clover_branch_coverage_as_unavailable(monkeypatch, tmp_path):
+def test_php_uses_native_path_coverage_instead_of_clover_conditionals(monkeypatch, tmp_path):
     output = prepare(monkeypatch, tmp_path)
     monkeypatch.setattr(coverage, 'APPS', {'pim': ('.', 'php', ['src/Onix'])})
     monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'pim', '--output', str(output)])
 
     def successful_execution(command, cwd, env, log):
-        report = output / 'pim/coverage.xml'
-        report.write_text(
-            '<coverage><project><metrics statements="13" coveredstatements="13" '
-            'conditionals="0" coveredconditionals="0" methods="4" coveredmethods="3"/>'
-            '</project></coverage>'
-        )
-
-    monkeypatch.setattr(coverage, 'execute', successful_execution)
-    assert coverage.main() == 1
-    row = json.loads((output / 'summary.json').read_text())['results'][0]
-    assert row['lines'] == {'total': 13, 'covered': 13}
-    assert row['branches'] == {'total': 0, 'covered': 0}
-    assert row['branch_percent'] is None
-    assert row['branch_observation']['status'] == 'unavailable'
-    assert 'Clover/Xdebug reported conditionals=0' in row['branch_observation']['reason']
-    assert row['functions'] == {'total': 4, 'covered': 3}
-    assert row['function_percent'] == 75
-    assert row['function_observation'] == {'status': 'measured'}
-
-
-def test_pim_is_the_only_explicit_branch_denominator_exception(monkeypatch, tmp_path):
-    output = prepare(monkeypatch, tmp_path)
-    monkeypatch.setattr(coverage, 'APPS', {'pim': ('.', 'php', ['src/Onix'])})
-    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'pim', '--output', str(output)])
-
-    def successful_execution(command, cwd, env, log):
-        (output / 'pim/coverage.xml').write_text(
-            '<coverage><project><metrics statements="10" coveredstatements="9" '
-            'conditionals="0" coveredconditionals="0" methods="10" coveredmethods="9"/>'
-            '</project></coverage>'
-        )
+        if '/coverage-tools/php_coverage_summary.php' in command:
+            (output / 'pim/php-coverage-summary.json').write_text(json.dumps({
+                'lines': {'total': 13, 'covered': 13},
+                'branches': {'total': 12, 'covered': 12},
+                'functions': {'total': 3, 'covered': 3},
+            }))
 
     monkeypatch.setattr(coverage, 'execute', successful_execution)
     assert coverage.main() == 0
     row = json.loads((output / 'summary.json').read_text())['results'][0]
-    assert row['status'] == 'passed'
+    assert row['lines'] == {'total': 13, 'covered': 13}
+    assert row['branches'] == {'total': 12, 'covered': 12}
+    assert row['branch_percent'] == 100
+    assert row['branch_observation'] == {'status': 'measured'}
+    assert row['functions'] == {'total': 3, 'covered': 3}
+    assert row['function_percent'] == 100
+    assert row['function_observation'] == {'status': 'measured'}
+
+
+def test_pim_without_native_branch_denominator_fails_closed(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {'pim': ('.', 'php', ['src/Onix'])})
+    monkeypatch.setattr(coverage.sys, 'argv', ['coverage', 'pim', '--output', str(output)])
+
+    def successful_execution(command, cwd, env, log):
+        if '/coverage-tools/php_coverage_summary.php' in command:
+            (output / 'pim/php-coverage-summary.json').write_text(json.dumps({
+                'lines': {'total': 10, 'covered': 9},
+                'branches': {'total': 0, 'covered': 0},
+                'functions': {'total': 10, 'covered': 9},
+            }))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 1
+    row = json.loads((output / 'summary.json').read_text())['results'][0]
+    assert row['status'] == 'below-minimum'
     assert row['branches'] == {'total': 0, 'covered': 0}
     assert row['branch_percent'] is None
-    assert row['branch_observation'] == {
-        'status': 'unavailable', 'reason': coverage.PIM_BRANCH_REASON,
-    }
+    assert row['branch_observation']['status'] == 'unavailable'
 
 
 def test_python_functions_use_profiled_callables_instead_of_reusing_lines(monkeypatch, tmp_path):
@@ -328,13 +326,9 @@ def coverage_summary(**changes):
         'results': [
             {'app': app, 'status': 'passed',
              'lines': {'covered': 90, 'total': 100},
-             'branches': ({'covered': 0, 'total': 0} if app == 'pim'
-                          else {'covered': 90, 'total': 100}),
-             'branch_percent': None if app == 'pim' else 90,
-             'branch_observation': (
-                 {'status': 'unavailable', 'reason':
-                  __import__('quality.pr_gate', fromlist=['PIM_BRANCH_REASON']).PIM_BRANCH_REASON}
-                 if app == 'pim' else {'status': 'measured'}),
+             'branches': {'covered': 90, 'total': 100},
+             'branch_percent': 90,
+             'branch_observation': {'status': 'measured'},
              'functions': {'covered': 90, 'total': 100}}
             for app in apps
         ],

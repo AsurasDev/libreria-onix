@@ -1,15 +1,29 @@
 # PROGRESS
 
+## Trabajo activo — cobertura nativa de ramas de PIM
+
+21 nov 2026. Se comprobó que el 0/0 anterior era una limitación del reporte
+Clover, no de Xdebug ni una ausencia de decisiones en el código propio. PHPUnit
+con `--path-coverage` y la salida nativa de `php-code-coverage` mide
+`apps/pim/src/Onix` como 13/13 líneas, 12/12 ramas y 3/3 funciones. El runner
+ahora extrae esos contadores mediante un helper PHP aislado, conserva Clover y
+HTML como artefactos, y elimina la excepción N/D de PIM tanto del gate global
+como del recibo local. Un denominador PHP vacío pasa a fallar cerrado.
+
+Siguiente paso exacto: aprobar las pruebas focales del runner y del gate,
+ejecutar `make coverage-unit COVERAGE_APPS=pim`, actualizar el resumen global,
+ejecutar `make verify-quick` y guardar el cambio antes del gate integral y un PR
+apilado sobre #48. No se desplegó, fusionó ni tocó producción.
+
 ## Completado localmente — gate de ramas al 90 % en cada PR
 
 21 nov 2026. Rama `codex/branch-coverage-gate-90`, apilada sobre el incremento
 final de storefronts. El runner ahora compara conteos crudos y exige 90 % de
 líneas, ramas y funciones por aplicación; `summary.json` registra
 `branch_minimum: 90`. El recibo local valida las tres dimensiones contra el
-mismo HEAD limpio y las doce aplicaciones. PIM es la única excepción de ramas:
-debe presentar exactamente 0/0, porcentaje ausente, estado `unavailable` y la
-razón conocida de Clover/Xdebug; no se acepta 100 % ficticio ni la excepción en
-otra aplicación.
+mismo HEAD limpio y las doce aplicaciones. En ese checkpoint PIM todavía usaba
+la excepción 0/0 de Clover; el bloque activo superior la reemplaza por medición
+nativa de Xdebug y elimina la excepción.
 
 Las pruebas focales del cambio aprobaron 60/60 y el gate unitario completo
 aprobó 437/437. También existen casos fail-closed para rama bajo 90 %, umbral
@@ -23,9 +37,9 @@ medidas fueron backend 1430/1569 (91.14 %), Literaria 3958/4257 (92.98 %),
 Filosófica 3853/4148 (92.89 %), Segundazo 3622/3911 (92.61 %), catálogo 627/693
 (90.48 %), Mercado Pago 185/188 (98.40 %), n8n 34/35 (97.14 %), monitoring
 147/149 (98.66 %), inventario 501/550 (91.09 %), enriquecimiento 453/496
-(91.33 %) y gate 941/1040 (90.48 %). PIM conservó el N/D exacto de ramas y
-aprobó 13/13 líneas y 3/3 funciones. Todas las filas superaron también 90 % de
-líneas y funciones.
+(91.33 %) y gate 941/1040 (90.48 %). PIM conservó entonces el N/D de Clover; la
+medición nativa posterior registra 12/12 ramas. Todas las filas superaron
+también 90 % de líneas y funciones.
 
 Siguiente paso exacto: guardar esta bitácora, regenerar la cobertura global
 vinculada al HEAD limpio definitivo, repetir `make verify-quick` y ejecutar el

@@ -330,7 +330,12 @@ def test_unit_coverage_measure_all_tool_paths(tmp_path,monkeypatch):
         if 'combine' in command:(out/'function-coverage.json').write_text(json.dumps({'total':5,'covered':4}))
         if command[:3] == ['docker', 'run', '--rm']:
             php = tmp_path/'reports'/'php'; php.mkdir(parents=True,exist_ok=True)
-            (php/'coverage.xml').write_text('<coverage><project><metrics statements="10" coveredstatements="9" conditionals="2" coveredconditionals="1" methods="5" coveredmethods="4"/></project></coverage>')
+            if '/coverage-tools/php_coverage_summary.php' in command:
+                (php/'php-coverage-summary.json').write_text(json.dumps({
+                    'lines': {'total': 10, 'covered': 9},
+                    'branches': {'total': 2, 'covered': 1},
+                    'functions': {'total': 5, 'covered': 4},
+                }))
     monkeypatch.setattr(coverage,'execute',execute)
     node=coverage.measure('node',tmp_path/'reports');assert node['line_percent']==90;assert node['branch_percent']==50;assert node['function_percent']==75
     py=coverage.measure('py',tmp_path/'reports');assert py['lines']['covered']==9;assert py['branch_percent']==50;assert py['function_percent']==80

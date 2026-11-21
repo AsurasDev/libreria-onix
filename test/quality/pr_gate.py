@@ -8,8 +8,6 @@ STATE=ROOT/'.local-quality'
 RECEIPT=STATE/'pr-receipt.json'
 COVERAGE_SUMMARY=STATE/'coverage/summary.json'
 COVERAGE_MINIMUM=90
-PIM_BRANCH_REASON=('Clover/Xdebug reported conditionals=0; branch coverage is N/D '
-                   'until PHPUnit exposes a reproducible branch denominator')
 COVERAGE_APPS={
     'backend','literaria','filosofica','segundazo','catalogo','mercadopago',
     'n8n','monitoring','inventario','enriquecimiento','gate','pim',
@@ -102,17 +100,12 @@ def valid_coverage(summary,head,now=None):
             and row['lines']['covered']*100>=COVERAGE_MINIMUM*row['lines']['total']
             and row['functions']['total']>0
             and row['functions']['covered']*100>=COVERAGE_MINIMUM*row['functions']['total']
-            and (
-                (row['branches']['total']>0
-                 and row.get('branch_observation')=={'status':'measured'}
-                 and row['branches']['covered']*100
-                 >=COVERAGE_MINIMUM*row['branches']['total'])
-                or (row['app']=='pim'
-                    and row['branches']=={'total':0,'covered':0}
-                    and row.get('branch_percent') is None
-                    and row.get('branch_observation')=={
-                        'status':'unavailable','reason':PIM_BRANCH_REASON})
-            )
+            and row['branches']['total']>0
+            and row.get('branch_observation')=={'status':'measured'}
+            and row.get('branch_percent')==round(
+                100*row['branches']['covered']/row['branches']['total'],2)
+            and row['branches']['covered']*100
+            >=COVERAGE_MINIMUM*row['branches']['total']
             for row in rows
         )
         return (summary.get('commit')==head

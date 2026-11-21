@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = ROOT / '.local-quality/coverage'
@@ -31,10 +30,6 @@ APPS = {
     'pim': ('apps/pim', 'php', ['src/Onix']),
 }
 STOREFRONT_APPS = {'literaria', 'filosofica', 'segundazo'}
-PIM_BRANCH_REASON = ('Clover/Xdebug reported conditionals=0; branch coverage is N/D '
-                     'until PHPUnit exposes a reproducible branch denominator')
-
-
 def execute(command, cwd, env, log):
     result = subprocess.run(command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
@@ -84,7 +79,8 @@ def measure(name, output):
     directory.mkdir(parents=True, exist_ok=True)
     # A command that exits zero without producing its report must not inherit
     # counters from an earlier run.
-    for artifact in ('coverage-summary.json', 'coverage.json', 'coverage.xml',
+    for artifact in ('coverage-summary.json', 'coverage.json', 'coverage.xml', 'coverage.php',
+                     'php-coverage-summary.json',
                      'function-inventory.json', 'function-coverage.json'):
         (directory / artifact).unlink(missing_ok=True)
     for artifact in (directory / 'raw').glob('*.json'):
@@ -144,8 +140,17 @@ def measure(name, output):
                      '-t', image, '.'], cwd, env, log)
             execute(['docker', 'run', '--rm', '--platform', 'linux/amd64',
                      '--network', 'none', '--mount', f'type=bind,src={directory.resolve()},target=/coverage',
-                     image, 'php', 'vendor/bin/phpunit', '--coverage-clover', '/coverage/coverage.xml',
+                     image, 'php', 'vendor/bin/phpunit', '--path-coverage',
+                     '--coverage-php', '/coverage/coverage.php',
+                     '--coverage-clover', '/coverage/coverage.xml',
                      '--coverage-html', '/coverage/html'], cwd, env, log)
+            execute(['docker', 'run', '--rm', '--platform', 'linux/amd64',
+                     '--network', 'none',
+                     '--mount', f'type=bind,src={directory.resolve()},target=/coverage',
+                     '--mount', ('type=bind,src=' + str((ROOT / 'test/unit-coverage/php_coverage_summary.php').resolve())
+                                 + ',target=/coverage-tools/php_coverage_summary.php,readonly'),
+                     image, 'php', '/coverage-tools/php_coverage_summary.php',
+                     '/coverage/coverage.php', '/coverage/php-coverage-summary.json'], cwd, env, log)
         else:
             python = str(cwd / '.venv/bin/python') if (cwd / '.venv/bin/python').exists() else sys.executable
             function_tool = ROOT / 'test/unit-coverage/python_functions.py'
@@ -178,15 +183,10 @@ def measure(name, output):
             execute([python, str(function_tool), 'combine', '--inventory', str(inventory),
                      '--output', str(function_report), *map(str, calls)], cwd, env, log)
     if tool == 'php':
-        metrics = ET.parse(directory / 'coverage.xml').getroot().find('./project/metrics')
-        if metrics is None:
-            raise RuntimeError('PHP coverage report has no project metrics')
-        lines = {'total': int(metrics.get('statements', '0')),
-                 'covered': int(metrics.get('coveredstatements', '0'))}
-        branches = {'total': int(metrics.get('conditionals', '0')),
-                    'covered': int(metrics.get('coveredconditionals', '0'))}
-        functions = {'total': int(metrics.get('methods', '0')),
-                     'covered': int(metrics.get('coveredmethods', '0'))}
+        php_summary = json.loads((directory / 'php-coverage-summary.json').read_text())
+        lines = php_summary['lines']
+        branches = php_summary['branches']
+        functions = php_summary['functions']
         data = None
     else:
         report = directory / ('coverage.json' if tool == 'python' else 'coverage-summary.json')
@@ -204,8 +204,7 @@ def measure(name, output):
     lines, line_percent, line_observation = coverage_dimension(lines, 'line')
     if line_observation['status'] != 'measured':
         raise RuntimeError('empty coverage denominator')
-    branches, branch_percent, branch_observation = coverage_dimension(
-        branches, 'branch', PIM_BRANCH_REASON if tool == 'php' else None)
+    branches, branch_percent, branch_observation = coverage_dimension(branches, 'branch')
     functions, function_percent, function_observation = coverage_dimension(
         functions, 'function')
     return {'app': name, 'source': sources, 'lines': lines, 'branches': branches,
@@ -248,16 +247,8 @@ def main():
                 and row['branches']['covered'] * 100
                 >= args.branch_minimum * row['branches']['total']
             )
-            pim_branches_unavailable = (
-                app == 'pim'
-                and row['branches'] == {'total': 0, 'covered': 0}
-                and row['branch_percent'] is None
-                and row['branch_observation'] == {
-                    'status': 'unavailable', 'reason': PIM_BRANCH_REASON,
-                }
-            )
             row['status'] = ('passed' if lines_pass and functions_pass
-                             and (branches_pass or pim_branches_unavailable)
+                             and branches_pass
                              else 'below-minimum')
         except (OSError, ValueError, KeyError, RuntimeError) as error:
             row = {'app': app, 'status': 'error', 'error': str(error)}

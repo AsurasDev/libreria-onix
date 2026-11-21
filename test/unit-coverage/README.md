@@ -3,9 +3,9 @@
 El objetivo es al menos **90 % de líneas, ramas y funciones por app**,
 incluyendo los archivos del alcance que ninguna prueba ejecuta. No se mezclan
 dependencias upstream con el código propio ni resultados de integración/E2E
-con la medición unitaria. PIM es la única excepción para ramas: Clover/Xdebug
-emite `conditionals=0`, por lo que se exige un estado `N/D` explícito y 0/0 en
-vez de fabricar 100 %. Sus líneas y funciones sí conservan el umbral de 90 %.
+con la medición unitaria. PIM activa `--path-coverage` y obtiene líneas, ramas
+y funciones directamente del reporte nativo de `php-code-coverage`; Clover se
+conserva como artefacto interoperable, pero no es la fuente de ramas.
 
 ```sh
 make coverage-app-deps
@@ -33,8 +33,7 @@ separada. Un denominador cero se informa como `N/D`, con una razón explícita;
 no se convierte en 100 % ni se sustituye con el porcentaje de líneas. El campo
 `branch_minimum` vale 90 y tanto el runner como el recibo local comparan los
 contadores crudos. Cualquier aplicación medida por debajo de 90 % —o con
-denominador vacío— falla cerrada. Solo `pim` admite exactamente el 0/0 y la razón
-de indisponibilidad de Clover/Xdebug descrita arriba.
+denominador vacío— falla cerrada, incluido PIM.
 
 Medición global inicial sobre este runner apilado en `4ca91d4` (los valores
 sirven como línea base para los PR siguientes):
@@ -52,15 +51,14 @@ sirven como línea base para los PR siguientes):
 | inventario | 411/550 | 74.73 % |
 | enriquecimiento | 391/496 | 78.83 % |
 | gate | 526/638 | 82.45 % |
-| pim | 0/0 en Clover | N/D |
+| pim | 12/12 con Xdebug path coverage | 100.00 % |
 
-En PIM, la ejecución reproducible de PHPUnit/Xdebug cubre 13/13 líneas, pero
-Clover emite `conditionals=0` incluso con complejidad de método mayor que uno.
-Por eso el runner registra ramas como no disponibles, en vez de acreditar un
-porcentaje ficticio. La excepción está limitada por nombre de aplicación,
-contadores, porcentaje ausente, estado y razón; no permite que otra fila omita
-el umbral ni que PIM presente el 0/0 como cobertura completa. Si PHPUnit llega
-a exponer un denominador reproducible, PIM deberá pasar por la regla general.
+En PIM, Clover continúa emitiendo `conditionals=0`, por lo que no se usa para
+decidir el gate de ramas. PHPUnit genera además su objeto de cobertura nativo
+con `--path-coverage`; un helper cargado dentro de la misma imagen consulta los
+contadores de `php-code-coverage`. Esa fuente reproducible registra 13/13
+líneas, 12/12 ramas y 3/3 funciones. Un objeto sin path coverage o cualquier
+denominador vacío falla cerrado.
 
 Los tres storefronts ejecutan TS/TSX mediante un loader de pruebas. Ese loader
 emite CommonJS sin `esModuleInterop` y normaliza el namespace de dependencias en
