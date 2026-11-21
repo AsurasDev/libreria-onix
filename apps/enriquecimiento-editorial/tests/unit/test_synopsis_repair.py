@@ -6,19 +6,24 @@ from enrichment.repair_synopsis import repair
 
 
 class SynopsisRepair(unittest.TestCase):
-    def run_repair(self, edited=False, changed_source=False, apply=True):
-        previous = 'Texto para\nOpen City\n, una revista.'
+    def run_repair(self, edited=False, changed_source=False, apply=True, concurrent=False, robots_allowed=True, previous=None):
+        previous = previous if previous is not None else 'Texto para\nOpen City\n, una revista.'
         old = ''.join('<p>'+html.escape(p)+'</p>' for p in previous.splitlines())
         text = {'id':'text_1','book_id':'book_1','content':'Revisado a mano.' if edited else old}
         api = SimpleNamespace()
-        api.rows = lambda *args, **kwargs: [text.copy()]
+        def rows(collection, filters, **kwargs):
+            if concurrent and 'id' in filters:
+                return [{**text, 'content':'Cambio concurrente.'}]
+            return [text.copy()]
+        api.rows = rows
         writes = []
         def call(path, method, updates):
             writes.extend(updates)
             text.update(updates[0])
         api.call = call
         body = '<script type="application/ld+json">'+json.dumps({'@type':'Book','isbn':'9788433920881','name':'Libro'})+'</script><h2>Sinopsis</h2><div><p>Texto para <em>Open City</em>, una revista'+(' nueva' if changed_source else '')+'.</p></div>'
-        response = SimpleNamespace(content=body.encode(), text='User-agent: *\nAllow: /', url='https://www.anagrama-ed.es/libro/x/y/9788433920881/z', raise_for_status=lambda:None)
+        robots_text='User-agent: *\nAllow: /' if robots_allowed else 'User-agent: *\nDisallow: /'
+        response = SimpleNamespace(content=body.encode(), text=robots_text, url='https://www.anagrama-ed.es/libro/x/y/9788433920881/z', raise_for_status=lambda:None)
         session = SimpleNamespace(headers={}, get=lambda *args, **kwargs: response)
         row = {'isbn13':'9788433920881','book_id':'book_1','source_url':response.url,'extracted_data':{'synopsis':previous}}
         with tempfile.TemporaryDirectory() as folder, patch('enrichment.repair_synopsis.requests.Session', return_value=session):
@@ -42,3 +47,17 @@ class SynopsisRepair(unittest.TestCase):
         _, writes, audit = self.run_repair(apply=False)
         self.assertFalse(writes)
         self.assertEqual(audit[0]['status'],'planned')
+
+    def test_skips_healthy_or_incomplete_candidates(self):
+        for previous in ['Sin saltos', 'Primer párrafo.\nSegundo párrafo.']:
+            _, writes, audit = self.run_repair(previous=previous)
+            self.assertFalse(writes)
+            self.assertEqual(audit,[])
+
+    def test_honors_robots_and_preserves_concurrent_edits(self):
+        _, writes, audit = self.run_repair(robots_allowed=False)
+        self.assertFalse(writes)
+        self.assertEqual(audit[0]['status'],'robots_disallowed')
+        _, writes, audit = self.run_repair(concurrent=True)
+        self.assertFalse(writes)
+        self.assertEqual(audit[0]['status'],'preserved_concurrent_edit')

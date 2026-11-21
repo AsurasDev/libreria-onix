@@ -16,6 +16,11 @@ class AsteroideTests(unittest.TestCase):
         self.assertEqual(data['authors'][0]['name'],'Lucía Solla Sobral')
     def test_ebook_is_not_physical_edition(self):
         with self.assertRaises(ValueError):parse_book(response(),'9788410178748')
+    def test_missing_title_and_translation_rows(self):
+        with self.assertRaisesRegex(ValueError,'título'):
+            parse_book(response(HTML.replace('<h1>Comerás flores</h1>','')),'9788410178595')
+        body=HTML.replace('</h1>','</h1><ul><li>Prólogo: Invitado</li><li>Traducción: Ana Pérez</li></ul>',1)
+        self.assertEqual(parse_book(response(body),'9788410178595')['translators'],[{'name':'Ana Pérez'}])
     def test_host_allowlist(self):
         for url in ['https://librosdelasteroide.com.evil.test/a','http://www.librosdelasteroide.com/a','https://localhost/a','https://u:p@www.librosdelasteroide.com/a']:
             with self.assertRaises(ValueError):safe_url(url)

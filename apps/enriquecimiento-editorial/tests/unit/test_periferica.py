@@ -20,6 +20,12 @@ class PerifericaTests(unittest.TestCase):
         self.assertEqual(list(spider.search(response()))[0]['isbn13'],'9788410171770')
     def test_ebook_rejected(self):
         with self.assertRaises(ValueError):parse_book(response(),'9788410171787')
+    def test_ignores_unstructured_fields_and_duplicate_authors_and_requires_title(self):
+        body=HTML.replace('<div class="product-description-element">ISBN:', '<div class="product-description-element">Sin estructura</div><div class="product-description-element">ISBN:')
+        body=body.replace('</span><div id="description">','</span><span class="product-block-author"><a href="/autor/carson-sally/">Sally Carson</a></span><div id="description">')
+        self.assertEqual(len(parse_book(response(body),'9788410171770')['authors']),1)
+        with self.assertRaisesRegex(ValueError,'título'):
+            parse_book(response(HTML.replace('<h1 class="entry-title-details">La cruz torcida</h1>','')),'9788410171770')
     def test_invalid_source_urls(self):
         for url in ['http://www.editorialperiferica.com/a','https://www.editorialperiferica.com.evil.test/a','https://localhost/a','https://u:p@www.editorialperiferica.com/a']:
             with self.assertRaises(ValueError):safe_url(url)

@@ -39,6 +39,57 @@ class WorkerLifecycleTests(unittest.TestCase):
         child.terminate.assert_called_once(); child.kill.assert_called_once()
         self.assertIn('300 segundos', api.data['pending_books'][0]['result_message'])
 
+    def test_successful_child_heartbeats_and_keeps_manual_approval(self):
+        api = FakeAPI()
+        row = {'id': 'pending', 'isbn13': ISBN, 'publisher': 'ANAGRAMA', 'source_title': 'Title'}
+        api.data['pending_books'] = [row]
+        data = {
+            'isbn13': ISBN, 'title': 'Title', 'authors': [{'name': 'Author', 'profile_status': 'partial'}],
+            'translators': [], 'product_form': 'BC', 'page_count': 100, 'publication_date': '2026-01-01',
+            'synopsis': 'Synopsis', 'cover_url': None, 'collections': [], 'source_url': 'https://www.anagrama-ed.es/libro/example'
+        }
+        class Child:
+            returncode = 0
+            def __init__(self): self.polls = iter([None, 0])
+            def poll(self): return next(self.polls, 0)
+        def spawn(args, **kwargs):
+            Path(args[-1]).write_text(json.dumps(data)); return Child()
+        with patch.object(worker, 'STOP', False), patch.object(worker, 'CHILD', None), \
+             patch.object(worker.subprocess, 'Popen', side_effect=spawn), \
+             patch.object(worker.time, 'monotonic', side_effect=[0, 1, 21, 21]), \
+             patch.object(worker.time, 'sleep'), patch.dict('os.environ', {}, clear=True), patch('builtins.print'):
+            self.assertEqual(worker.process_one(api, row, {'script_key': 'anagrama_v1'}), 'completed')
+        self.assertEqual(api.data['pending_books'][0]['extraction_status'], 'completed')
+        self.assertIn('Perfiles de autor pendientes', api.data['pending_books'][0]['result_message'])
+        self.assertFalse(api.data['books'][0]['active'])
+
+    def test_replaced_run_loses_ownership_before_processing(self):
+        api = FakeAPI()
+        row = {'id': 'pending', 'isbn13': ISBN, 'publisher': 'ANAGRAMA'}
+        api.data['pending_books'] = [row]
+        def spawn(*args, **kwargs):
+            api.data['pending_books'][0]['run_id'] = 'replacement'
+            return SimpleNamespace(poll=lambda: None, terminate=lambda: None, wait=lambda timeout=None: None)
+        with patch.object(worker, 'STOP', False), patch.object(worker, 'CHILD', None), \
+             patch.object(worker.subprocess, 'Popen', side_effect=spawn), patch.object(worker.time, 'monotonic', return_value=0), \
+             patch('builtins.print'):
+            self.assertEqual(worker.process_one(api, row, {'script_key': 'anagrama_v1'}), 'interrupted')
+        self.assertEqual(api.data['pending_books'][0]['run_id'], 'replacement')
+
+    def test_author_backfill_skips_ineligible_rows_and_records_subprocess_errors(self):
+        api = FakeAPI()
+        for data in ['invalid', {}, {'authors': []}, {'authors': [{'name': 'A'}], 'author_profiles_version': 1}]:
+            worker.backfill_authors(api, {'id': 'p', 'isbn13': ISBN, 'publisher': 'ANAGRAMA', 'extracted_data': data})
+        self.assertNotIn('book_extraction_runs', api.data)
+
+        row = {'id': 'p', 'isbn13': ISBN, 'publisher': 'ANAGRAMA', 'book_id': 'book',
+               'extracted_data': {'authors': [{'name': 'A'}]}}
+        api.data['pending_books'] = [row]
+        with patch.object(worker.subprocess, 'run', side_effect=subprocess.TimeoutExpired('scrape', 300)), patch('builtins.print'):
+            worker.backfill_authors(api, row)
+        self.assertEqual(api.data['book_extraction_runs'][0]['status'], 'error')
+        self.assertIn('Perfiles de autores', api.data['book_extraction_runs'][0]['message'])
+
     def run_once(self, argv, rows, mappings=None, status='completed'):
         api = Mock()
         api.rows.side_effect = lambda collection, *args, **kwargs: (

@@ -4,7 +4,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from enrichment.worker import process_one
 from scrapy.http import HtmlResponse
-from enrichment.anagrama import parse_book,safe_url
+from enrichment.anagrama import isbn13,parse_book,safe_url
 from enrichment.onix import write_onix
 from enrichment.worker import matching_mapping,interrupted_records
 class FakeAPI:
@@ -50,6 +50,19 @@ class Tests(unittest.TestCase):
     def test_isbn_mismatch(self):
         raw='<script type="application/ld+json">'+json.dumps({'@type':'Book','isbn':'9788433980830','name':'Las gratitudes'})+'</script>';r=HtmlResponse(url='https://www.anagrama-ed.es/libro/panorama/x/9788433980830/x',body=raw.encode(),encoding='utf-8')
         with self.assertRaises(ValueError):parse_book(r,'9788433950819')
+    def test_anagrama_rejects_invalid_isbn_and_missing_title(self):
+        with self.assertRaises(ValueError):isbn13('9788433980831')
+        raw='<script type="application/ld+json">'+json.dumps({'@type':'Book','isbn':'9788433980830'})+'</script>'
+        response=HtmlResponse(url='https://www.anagrama-ed.es/libro/panorama/x/9788433980830/x',body=raw.encode(),encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'título'):parse_book(response,'9788433980830')
+    def test_anagrama_fallback_synopsis_translator_and_collection(self):
+        book={'@type':'Book','isbn':'9788433980830','name':'Libro'}
+        raw='<script type="application/ld+json">'+json.dumps(book)+'</script><h2>Sinopsis</h2><div>Texto sin párrafo.</div><p>Traducción de Ana Pérez</p><a href="/coleccion/otra">Otra</a><a href="/coleccion/panorama">Panorama</a><a href="/coleccion/panorama">Panorama</a>'
+        response=HtmlResponse(url='https://www.anagrama-ed.es/libro/panorama/x/9788433980830/x',body=raw.encode(),encoding='utf-8')
+        data=parse_book(response,'9788433980830')
+        self.assertEqual(data['synopsis'],'Texto sin párrafo.')
+        self.assertEqual(data['translators'],[{'name':'Ana Pérez'}])
+        self.assertEqual(data['collections'],['Panorama'])
     def test_synopsis_keeps_inline_names_inside_real_paragraphs(self):
         raw='<script type="application/ld+json">'+json.dumps({'@type':'Book','isbn':'9788433980830','name':'Libro'})+'</script><h2>Sinopsis</h2><div><p>Escrito para <em>Open City</em>, una revista.</p><p>Segundo <strong>párrafo</strong>.</p></div>'
         response=HtmlResponse(url='https://www.anagrama-ed.es/libro/panorama/x/9788433980830/x',body=raw.encode(),encoding='utf-8')

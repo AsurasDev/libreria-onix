@@ -1,5 +1,29 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas del enriquecimiento editorial al 90 %
+
+21 nov 2026. Rama apilada `codex/enrichment-branch-coverage-90`, basada en el
+PR #41. El baseline de `apps/enriquecimiento-editorial` era 401/496 ramas
+(80.85 %). Solo se ampliaron pruebas para acreditar contratos reales de
+lifecycle del worker (heartbeat, timeout, ownership, apagado y backfill),
+parsers y catálogo de Seix Barral, videos y JSON-LD de Anagrama, reparación de
+sinopsis ante robots y ediciones concurrentes, y variantes malformadas o
+deduplicadas de Asteroide, Acantilado y Periférica. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación: las tres suites focales iniciales aprobaron 8/8, 21/21 y 7/7; la
+suite unitaria completa del componente aprobó 105/105. El comando oficial
+`make coverage-unit COVERAGE_APPS=enriquecimiento` terminó con código 0 y dejó
+1099/1164 líneas (94.42 %), 453/496 ramas (91.33 %) y 115/125 funciones
+(92.00 %), una mejora de 52 ramas cubiertas sin cambiar el denominador. El
+`make -C apps/enriquecimiento-editorial verify-quick` también terminó con
+código 0 y volvió a aprobar las 105 pruebas. El único aviso fue el ya conocido
+de `urllib3` sobre LibreSSL, no fatal.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre #41. No se
+ejecutaron gate completo, commit, PR, despliegue ni producción en este bloque.
+
 ## Trabajo activo — cobertura de ramas de Mercado Pago al 90 %
 
 21 nov 2026. Rama apilada `codex/mercadopago-branch-coverage-90`, basada en el

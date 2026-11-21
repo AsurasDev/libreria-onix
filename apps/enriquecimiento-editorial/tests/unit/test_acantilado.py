@@ -22,6 +22,13 @@ class AcantiladoTests(unittest.TestCase):
         self.assertEqual([p['name'] for p in d['authors']],['Stefan Zweig','Joseph Roth'])
         self.assertEqual([p['name'] for p in d['translators']],['Berta Vias Mahou','Joan Fontcuberta'])
 
+    def test_ignores_unlabelled_fields_and_non_excerpt_links_and_requires_title(self):
+        body=HTML.replace('<div class="cont_datos">','<div class="cont_datos"><p>Texto sin etiqueta</p>')
+        body=body.replace('<div class="btportada">','<div class="btportada"><a href="/ayuda">Ayuda</a>')
+        self.assertTrue(parse_book(response(body),'9788495359926')['excerpt_url'].endswith('.pdf'))
+        with self.assertRaisesRegex(ValueError,'título'):
+            parse_book(response(HTML.replace('<h1 class="producto_titulo">Momentos estelares</h1>','')),'9788495359926')
+
     def test_date_requires_matching_isbn_and_first_edition(self):
         text='isbn: 978-84-95359-92-6\nvigesimoquinta reimpresión septiembre de 2021\nprimera edición octubre de 2002'
         self.assertEqual(excerpt_date(text,'9788495359926'),'2002-10-01')

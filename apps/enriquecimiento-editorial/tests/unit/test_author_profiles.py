@@ -16,6 +16,8 @@ class AuthorProfiles(unittest.TestCase):
         self.assertIn('/autores/',p['portrait_url'])
     def test_wrong_author_rejected(self):
         with self.assertRaises(ValueError):parse_author(self.response(),'Otra Persona')
+        response=HtmlResponse(url='https://www.anagrama-ed.es/libro/no-es-autor',body=b'<h1>Autora Prueba</h1>',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'ficha de autor'):parse_author(response,'Autora Prueba')
     def test_absent_photo_is_partial(self):
         r=HtmlResponse(url='https://www.anagrama-ed.es/autor/autora-1',body=b'<div><h1>Autora Prueba</h1><div class="prose"><p>Biografia</p></div></div>',encoding='utf-8')
         self.assertEqual(parse_author(r,'Autora Prueba')['profile_status'],'partial')
