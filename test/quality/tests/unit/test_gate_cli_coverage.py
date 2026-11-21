@@ -260,7 +260,7 @@ def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
     import quality.results as results;monkeypatch.setattr(results,'require_executed',lambda report:report.write_text('<x/>') or {'tests':1});monkeypatch.setitem(sys.modules,'results',results)
     report=tmp_path/'reports/all.xml';report.parent.mkdir(parents=True);report.write_text('<x/>');monkeypatch.setenv('QUALITY_REPORT_DIR','reports')
     runner.tests('all','core',smoke=True,update=True);assert any('--update-visuals' in c[1] for c in calls if c[0]=='compose')
-    for name in ('contracts-evidence.json','integration-evidence.json'):
+    for name in ('contracts-evidence.json','integration-evidence.json','e2e-evidence.json'):
         evidence=json.loads((report.parent/name).read_text())
         assert evidence['path']=='core' and evidence['source_hash']=='hash'
     runner.tests('visual','core')
@@ -485,6 +485,9 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     monkeypatch.setattr(sys, 'argv', ['run.py', 'ci', '--path', 'core'])
     runner.main()
     assert ('prepare', 'core', True) in events and len([event for event in events if event[0] == 'tests']) == 6
+    e2e_event=next(event for event in events if event[:2]==('tests','e2e'))
+    visual_event=next(event for event in events if event[:2]==('tests','visual'))
+    assert e2e_event[3]['smoke'] is False and visual_event[3]['smoke'] is True
     events.clear(); monkeypatch.setattr(sys, 'argv', ['run.py', 'baseline', '--path', 'core'])
     runner.main()
     assert events[-1][3]['update'] is True

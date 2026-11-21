@@ -73,6 +73,11 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     assert '--path "$QA_PATH" --source-hash "$QUALITY_SOURCE_HASH"' in integration_coverage['run']
     assert integration_coverage['env']['QA_PATH']=='${{ steps.sources.outputs.path }}'
     assert 'integration-coverage' in REQUIRED
+    e2e_coverage=next(
+        s for s in job['steps'] if s.get('name')=='Enforce E2E journey coverage')
+    assert '--source-hash "$QUALITY_SOURCE_HASH"' in e2e_coverage['run']
+    assert '--base "$BASE_SHA"' in e2e_coverage['run']
+    assert 'e2e-coverage' in REQUIRED
     for step in job['steps']:
         assert not step.get('continue-on-error')
 

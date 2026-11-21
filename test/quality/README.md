@@ -12,6 +12,7 @@ make contract-coverage            # Cobertura contractual 90 %; críticos 100 %
 make qa-integration               # Flujo Directus → Medusa
 make integration-coverage         # Escenarios aplicables 90 %; críticos 100 %
 make qa-e2e                       # Tienda real: Playwright Python + Chromium
+make e2e-coverage                 # Journeys E2E 90 %; críticos 100 %
 make qa-visual                    # Comparación con las referencias guardadas
 make qa-performance               # Presupuestos HTTP y navegador
 make qa-ci                        # Preparación limpia y conjunto rápido obligatorio
@@ -77,6 +78,12 @@ Los runners guardan el SHA-256 de cada artefacto junto con el `HEAD` y el hash d
 `integration-scenarios.json` versiona 36 escenarios concretos y sus variantes parametrizadas. Cada entrada declara el recorrido donde aplica y una dimensión (`success`, `auth`, `validation`, `idempotency`, `concurrency` o `rollback`). El denominador de un PR es el conjunto aplicable al `QA_PATH` seleccionado, no el número de pruebas que casualmente se ejecutó. `qa-ci` ejecuta todos los escenarios de integración de `core`; los recorridos ampliados generan su propia evidencia.
 
 Un escenario solo está cubierto si su caso JUnit aprobado aparece en un artefacto ligado al mismo recorrido, `HEAD`, hash de fuentes y SHA-256. Un caso nuevo ejecutado pero no inventariado, un caso omitido, un artefacto obsoleto o evidencia de otro recorrido falla cerrado. `make integration-coverage QA_PATH=<recorrido>` exige `cubiertos * 100 >= 90 * total` y el 100 % de los escenarios críticos. El resumen se guarda en `.local-quality/integration-coverage/summary.json`.
+
+### Cobertura de journeys E2E
+
+`e2e-journeys.json` versiona 23 journeys o estados observables y sus 30 variantes obligatorias de Chromium, viewport y preferencia de movimiento. El denominador son los journeys declarados, no el pass-rate: un journey solo queda cubierto cuando todas sus variantes aparecen aprobadas en el JUnit sellado. La unión de variantes debe coincidir exactamente con los casos ejecutados bajo `tests.e2e.*`; una prueba nueva no inventariada o una variante omitida falla cerrado. Por esta razón `qa-ci` ejecuta el universo E2E completo, no solo sus marcadores smoke.
+
+`make e2e-coverage` exige `cubiertos * 100 >= 90 * total` con aritmética entera y el 100 % de los journeys críticos. La evidencia se vincula a `HEAD`, hash de fuentes y SHA-256, y el resumen queda en `.local-quality/e2e-coverage/summary.json`. El alcance es Chromium y las variantes versionadas; no afirma cobertura de Firefox/Safari, login externo con Google, cobros reales ni equivalencia visual por píxeles.
 
 Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro externo ni un login real en CI**. Tanto el recorrido core como el completo verifican la creación y lectura de un pedido. La compra integrada utiliza un cliente ficticio registrado y `pp_system_default`, el proveedor de prueba local de Medusa. La autenticación del comprador de pruebas se limita al entorno aislado. No se afirma que esta prueba valide la autorización de Google ni el procesamiento real de Mercado Pago. El video se verifica como recurso y carga diferida; no se reproduce un proveedor remoto en el gate.
 

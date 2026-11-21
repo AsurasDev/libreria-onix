@@ -1,5 +1,35 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de journeys E2E al 90 %
+
+20 nov 2026. Rama apilada `feat/e2e-journey-coverage-90`, basada en el
+incremento de cobertura de integración. Se añadió un denominador versionado de
+23 journeys o estados observables con 30 variantes JUnit exactas de Chromium,
+viewport y preferencia de movimiento. Un journey queda cubierto únicamente si
+aprueban todas sus variantes; la fórmula es
+`cubiertos * 100 >= 90 * total` y los siete journeys críticos deben estar al
+100 %. La evidencia queda ligada a `HEAD`, hash de fuentes y SHA-256.
+
+El checker exige correspondencia exacta con todos los casos ejecutados bajo
+`tests.e2e.*`, rechaza duplicados, omisiones, skips y artefactos obsoletos. La
+comparación contra la rama base impide eliminar journeys, reducir variantes,
+redefinir su semántica o degradar criticidad en la misma PR. `qa-ci` ejecuta
+ahora el universo E2E completo en vez de limitarlo a `smoke`; el gate local y
+CI exigen `e2e-coverage`. El alcance declarado es Chromium y las variantes
+versionadas, no Firefox/Safari, Google externo, cobros reales ni píxeles.
+
+Validación: checker + runner + guardrails aprobaron 85/85 tanto en la revisión
+principal como en la implementación delegada; la suite unitaria completa
+aprobó 366/366. `CI=true make verify-quick` terminó con código 0 en todos los
+componentes y volvió a aprobar el harness 366/366. La medición focal
+`make coverage-unit COVERAGE_APPS=gate` terminó con código 0: 2014/2206 líneas
+(91.30 %), 734/870 ramas (84.37 %) y 144/157 funciones (91.72 %). No hubo
+todavía gate completo, PR, despliegue ni producción en este bloque.
+
+Siguiente paso exacto: guardar el commit, medir cobertura global y ejecutar los
+gates apilado/completo; el gate real debe producir 23/23 journeys y 30/30
+variantes antes del PR draft.
+
 ## Trabajo activo — cobertura de escenarios de integración al 90 %
 
 20 nov 2026. Rama apilada `feat/integration-scenario-coverage-90`, basada en

@@ -132,6 +132,7 @@ def tests(suite,path,smoke=False,update=False):
     evidence_names=[]
     if suite in ('contracts','all'):evidence_names.append('contracts-evidence.json')
     if suite in ('integration','all'):evidence_names.append('integration-evidence.json')
+    if suite in ('e2e','all'):evidence_names.append('e2e-evidence.json')
     if evidence_names:
         from pr_gate import fingerprint, git
         relative = report.relative_to(ROOT)
@@ -182,7 +183,7 @@ def main():
         if args.command=='ci':
             tests('unit','core')
             for suite in ['contracts','integration','e2e','visual','performance']:
-                tests(suite,args.path,smoke=suite not in ('contracts','integration'))
+                tests(suite,args.path,smoke=suite not in ('contracts','integration','e2e'))
         else:
             if with_unit:
                 tests('unit','core')
