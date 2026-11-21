@@ -1,5 +1,37 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de requisitos de rendimiento al 90 %
+
+20 nov 2026. Rama apilada `feat/performance-requirement-coverage-90`, basada
+en el PR draft #38. Se está añadiendo un denominador versionado de doce
+requisitos observables acreditados por los cuatro casos JUnit de rendimiento:
+payloads de catálogo, búsqueda y contenido; latencia HTTP tras warm-up;
+errores y latencia bajo navegación concurrente; y LCP, CLS y respuesta de
+búsqueda ISBN en escritorio y móvil. Ocho requisitos son críticos. No se
+modifican `budgets.json`, producción ni los límites existentes.
+
+El manifiesto debe cubrir exactamente todas las claves numéricas de
+`budgets.json` y todos los casos ejecutados bajo `tests.performance.*`. La
+evidencia queda ligada al recorrido, `HEAD`, hash de fuentes y SHA-256. La
+fórmula usa aritmética entera (`cubiertos * 100 >= 90 * total`) y exige además
+el 100 % de los críticos. La comparación con la base impide bajar el mínimo,
+eliminar o redefinir requisitos, retirar presupuestos o recorridos y degradar
+criticidad. `qa-ci` ejecutará el universo completo de rendimiento.
+
+Implementación terminada sin cambios a presupuestos ni producción. Checker,
+runner, gate, CI y guardrails aprobaron 88/88 pruebas focales; la suite unitaria
+completa aprobó 425/425. `make coverage-unit COVERAGE_APPS=gate` terminó con
+código 0: 2365/2575 líneas (91.84 %), 882/1032 ramas observadas (85.47 %) y
+163/176 funciones (92.61 %). El primer `verify-quick` no alcanzó las pruebas
+porque el sandbox bloqueó `registry.npmjs.org`; la repetición exacta fuera del
+aislamiento terminó con código 0 en todos los componentes y volvió a aprobar
+425/425 en el harness.
+
+Siguiente paso exacto: revisión principal del diff, commit y medición global;
+ejecutar los gates apilado/completo y exigir 12/12 requisitos, 4/4 casos y
+críticos al 100 % antes del PR draft. No hubo commit, PR, despliegue ni
+producción en este bloque.
+
 ## Trabajo activo — cobertura de estados visuales al 90 %
 
 20 nov 2026. Rama apilada `feat/visual-state-coverage-90`, basada en el PR

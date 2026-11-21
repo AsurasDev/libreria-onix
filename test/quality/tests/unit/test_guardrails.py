@@ -83,6 +83,16 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     assert '--source-hash "$QUALITY_SOURCE_HASH"' in visual_coverage['run']
     assert '--base "$BASE_SHA"' in visual_coverage['run']
     assert 'visual-coverage' in REQUIRED
+    performance_coverage=next(
+        s for s in job['steps'] if s.get('name')=='Enforce performance requirement coverage')
+    assert '--path "$QA_PATH" --source-hash "$QUALITY_SOURCE_HASH"' in performance_coverage['run']
+    assert '--base "$BASE_SHA"' in performance_coverage['run']
+    assert performance_coverage['env']['QA_PATH']=='${{ steps.sources.outputs.path }}'
+    assert 'performance-coverage' in REQUIRED
+    makefile=(ROOT/'Makefile').read_text()
+    assert 'test --suite performance --path $(QA_PATH)' in makefile
+    runner=(ROOT/'test/quality/run.py').read_text()
+    assert "suite not in ('contracts','integration','e2e','performance')" in runner
     for step in job['steps']:
         assert not step.get('continue-on-error')
 

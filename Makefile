@@ -127,6 +127,9 @@ e2e-coverage: ## Exige 90 % de journeys E2E y 100 % de los críticos
 visual-coverage: ## Exige 90 % de estados visuales y 100 % de los críticos
 	python3 test/quality/visual_coverage.py --base "$(BASE)"
 
+performance-coverage: ## Exige 90 % de requisitos de rendimiento y 100 % de los críticos
+	python3 test/quality/performance_coverage.py --path $(QA_PATH) --base "$(BASE)"
+
 qa-integration: ## Integración real del recorrido elegido con QA_PATH
 	python3 test/quality/run.py test --suite integration --path $(QA_PATH)
 
@@ -137,7 +140,7 @@ qa-visual: ## Compara la tienda con las capturas aprobadas
 	python3 test/quality/run.py test --suite visual
 
 qa-performance: ## Valida presupuestos HTTP, carga y uso del navegador
-	python3 test/quality/run.py test --suite performance
+	python3 test/quality/run.py test --suite performance --path $(QA_PATH)
 
 qa-baselines: ## Genera referencias visuales para revisión explícita, nunca en CI
 	python3 test/quality/run.py baseline
@@ -154,7 +157,7 @@ qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
 	python3 test/quality/pr_gate.py create-pr --base "$(BASE)" -- $(PR_ARGS)
 
-.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts contract-coverage integration-coverage e2e-coverage visual-coverage qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
+.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts contract-coverage integration-coverage e2e-coverage visual-coverage performance-coverage qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
 # Entorno de pruebas reproducible en macOS Apple Silicon.
 COLIMA_CPU ?= 4

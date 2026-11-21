@@ -225,7 +225,7 @@ def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
     monkeypatch.setattr(gate,'impact_plan',lambda base:{'mode':'component','components':['x']})
     gate.validate_or_run('component',force=True,plan={'mode':'component','components':['x']});assert 'component-checks' in gate.RECEIPT.read_text()
-    gate.RECEIPT.unlink();gate.validate_or_run('core',force=True,plan={'mode':'integration'});assert any('run.py' in ' '.join(c) for c in calls);assert any('visual_coverage.py' in ' '.join(c) for c in calls);assert gate.RECEIPT.exists()
+    gate.RECEIPT.unlink();gate.validate_or_run('core',force=True,plan={'mode':'integration'});assert any('run.py' in ' '.join(c) for c in calls);assert any('visual_coverage.py' in ' '.join(c) for c in calls);assert any('performance_coverage.py' in ' '.join(c) for c in calls);assert gate.RECEIPT.exists()
     monkeypatch.setattr(gate,'fingerprint',iter(['a','b']).__next__)
     with pytest.raises(RuntimeError,match='cambiaron'):gate.validate_or_run('core',force=True)
 
@@ -273,7 +273,7 @@ def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
     import quality.results as results;monkeypatch.setattr(results,'require_executed',lambda report:report.write_text('<x/>') or {'tests':1});monkeypatch.setitem(sys.modules,'results',results)
     report=tmp_path/'reports/all.xml';report.parent.mkdir(parents=True);report.write_text('<x/>');monkeypatch.setenv('QUALITY_REPORT_DIR','reports')
     runner.tests('all','core',smoke=True,update=True);assert any('--update-visuals' in c[1] for c in calls if c[0]=='compose')
-    for name in ('contracts-evidence.json','integration-evidence.json','e2e-evidence.json'):
+    for name in ('contracts-evidence.json','integration-evidence.json','e2e-evidence.json','performance-evidence.json'):
         evidence=json.loads((report.parent/name).read_text())
         assert evidence['path']=='core' and evidence['source_hash']=='hash'
     runner.tests('visual','core')

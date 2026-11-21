@@ -15,6 +15,7 @@ make qa-e2e                       # Tienda real: Playwright Python + Chromium
 make e2e-coverage                 # Journeys E2E 90 %; críticos 100 %
 make qa-visual                    # Comparación con las referencias guardadas
 make visual-coverage              # Estados visuales 90 %; críticos 100 %
+make performance-coverage         # Requisitos de rendimiento 90 %; críticos 100 %
 make qa-performance               # Presupuestos HTTP y navegador
 make qa-ci                        # Preparación limpia y conjunto rápido obligatorio
 make qa                           # Todas las pruebas del recorrido core
@@ -119,6 +120,22 @@ Una referencia inexistente falla. CI **no puede generar ni aprobar referencias**
 ## Rendimiento
 
 `test/quality/budgets.json` fija límites explícitos de tamaño de catálogo/búsqueda, tiempos de respuesta tras warm-up, navegación concurrente con máximo de tres clientes, LCP/CLS observados en Chromium y respuesta al escribir un ISBN. Hay un libro con descripción extensa para detectar regresiones de serialización en los listados. La búsqueda del contenido debe seguir devolviendo fragmentos pequeños.
+
+`performance-requirements.json` versiona doce requisitos observables que cubren
+exactamente las claves numéricas de esos presupuestos y los cuatro casos JUnit
+que los comprueban en los recorridos `core`, `catalog` y `full`. Un caso puede
+acreditar varias métricas únicamente cuando sus aserciones viven en ese mismo
+caso; el resumen informa por separado requisitos y casos. Un caso nuevo no
+inventariado, omitido, duplicado, fallido o skipped falla cerrado. `qa-ci`
+ejecuta todo el universo de rendimiento, no una selección `smoke` parcial.
+
+`make performance-coverage QA_PATH=<recorrido>` exige
+`cubiertos * 100 >= 90 * total` con aritmética entera y el 100 % de los
+requisitos críticos. La evidencia queda ligada al recorrido, `HEAD`, hash de
+fuentes y SHA-256 del JUnit; la protección contra reducción impide bajar el
+mínimo, eliminar o redefinir requisitos, retirar claves de presupuesto o
+recorridos y degradar criticidad. El resumen queda en
+`.local-quality/performance-coverage/summary.json`.
 
 Se guardan muestras y métricas en `.local-quality/reports/performance`. Estas pruebas detectan regresiones en Docker/CI; no son estadísticas de usuarios reales ni sustituyen métricas de producción. La ventana móvil comprueba esa presentación y su tiempo de carga; no emula una red celular.
 
