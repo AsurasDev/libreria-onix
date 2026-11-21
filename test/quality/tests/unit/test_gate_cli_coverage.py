@@ -136,6 +136,10 @@ def test_dora_fetch_project_and_main_paths(tmp_path, monkeypatch, capsys):
 
 def test_quality_runner_helpers_and_command_dispatch(tmp_path, monkeypatch, capsys):
     from quality import run as runner
+    monkeypatch.setattr(runner, 'ENV', {})
+    monkeypatch.setattr(runner.subprocess, 'check_output', lambda *a, **k: '/git/common\n')
+    runner.ensure_git_common_dir()
+    assert runner.ENV['QUALITY_GIT_COMMON_DIR'] == '/git/common'
     monkeypatch.setattr(runner, 'STATE', tmp_path / 'state')
     runner.STATE.mkdir();
     for name in ('runtime.json','fixture.json','source.json','ready.json'): (runner.STATE / name).write_text('{}')

@@ -9,11 +9,16 @@ STATE=ROOT/'.local-quality'
 PATHS=json.loads((ROOT/'test/quality/paths.json').read_text())
 ENV={**os.environ,'COMPOSE_BAKE':'false','COMPOSE_PROJECT_NAME':'literaria-quality','DOCKER_BUILDKIT':'1'}
 # Mount the common Git directory at its original absolute path so .git files
-# in linked worktrees keep resolving inside the QA runner.
-ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
-    ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
-    text=True).strip()
+# in linked worktrees keep resolving inside the QA runner. Resolve it only when
+# orchestrating Compose: the runner imports this module in its own unit tests,
+# and the repository metadata is intentionally not required inside that image.
 COMPOSE=['docker','compose','--project-name','literaria-quality','-f',str(ROOT/'test/quality/compose.yaml')]
+
+def ensure_git_common_dir():
+    if not ENV.get('QUALITY_GIT_COMMON_DIR'):
+        ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
+            ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
+            text=True).strip()
 
 def png_dimensions(path):
     header=path.read_bytes()[:24]
@@ -28,7 +33,9 @@ def run(args, **kwargs):
         ENV.pop('BUILDX_BUILDER',None)
     return subprocess.run(args,cwd=ROOT,env=ENV,check=True,**kwargs)
 
-def compose(*args, **kwargs):return run(COMPOSE+list(args),**kwargs)
+def compose(*args, **kwargs):
+    ensure_git_common_dir()
+    return run(COMPOSE+list(args),**kwargs)
 
 @contextmanager
 def phase(name):

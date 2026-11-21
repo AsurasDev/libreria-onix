@@ -1,5 +1,19 @@
 # PROGRESS
 
+## Trabajo activo — PR consolidado #49
+
+21 nov 2026. A solicitud del usuario, #49 se cambió de base a `main` y ahora
+contiene todo el stack #24–#48; esos 25 PR quedaron cerrados como reemplazados,
+sin borrar sus ramas. `unit-coverage-90` aprobó en GitHub. El recorrido completo
+contra `main` reveló que `test/quality/run.py` resolvía el Git common dir al
+importarse dentro del runner CI, donde `/workspace` no necesita ni expone los
+metadatos Git. La resolución se movió al momento real de invocar Compose en el
+host; las pruebas del módulo ya comprueban esa inicialización diferida.
+
+Siguiente paso exacto: validar las pruebas focales y `verify-quick`, guardar el
+fix, regenerar la cobertura global del nuevo HEAD y ejecutar `make qa-pr-check`
+antes de actualizar #49. No se desplegó, fusionó ni tocó producción.
+
 ## Trabajo activo — cobertura nativa de ramas de PIM
 
 21 nov 2026. Se comprobó que el 0/0 anterior era una limitación del reporte
