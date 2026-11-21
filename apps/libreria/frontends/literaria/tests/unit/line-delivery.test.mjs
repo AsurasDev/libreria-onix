@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {lineDelivery} from '../../src/modules/literaria/lib/line-delivery.ts'
+import { createLoader } from '../support/load.mjs'
+const { lineDelivery } = createLoader()('modules/literaria/lib/line-delivery.ts')
 const local={variant_sku:'literaria-local-9788432251436',product:{metadata:{erpnext_supply_origin:'import',erpnext_lead_days:15}}}
 test('local cart line retains local delivery even with imported product metadata',()=>{
  assert.match(lineDelivery(local),/1 día hábil.*5 días hábiles/)

@@ -59,6 +59,35 @@ en PR separados y apilados, resolver una medición reproducible para PIM y
 habilitar el umbral de ramas solo cuando todas las filas tengan denominador
 válido y pasen.
 
+Los tres storefronts ejecutan TS/TSX mediante un loader de pruebas. Ese loader
+emite CommonJS sin `esModuleInterop` y normaliza el namespace de dependencias en
+su `require`; así conserva imports default y nombrados sin generar
+`__importDefault`/`__importStar`. Esos helpers contenían decisiones que V8
+atribuía mediante sourcemaps a imports, firmas y JSX de `src`, inflando el
+denominador con ramas que no existían en TypeScript. No se excluye ningún
+archivo ni se ignora ninguna rama de fuente.
+
+El recolector elimina también los rangos V8 crudos de la ejecución anterior y
+ejecuta los archivos unitarios de cada storefront con concurrencia uno. La
+selección de pruebas y fuentes es la misma; se evita que transformaciones de
+procesos paralelos o artefactos obsoletos compitan al consolidar un mismo path.
+Los tests que necesitan evaluar un módulo compilado reutilizan el loader común,
+en vez de publicar un segundo sourcemap incompatible para esa fuente.
+
+Antes de invocar c8, `storefront_loader_guard.mjs` compila un fixture con un
+import y un condicional real. El guardrail rechaza helpers de import generados,
+verifica que el sourcemap conserve la fuente TS y ejecuta ambos outcomes del
+condicional. Esto falla cerrado si una modificación vuelve a introducir ramas
+de transpile o pierde ramas reales.
+
+Dos mediciones completas consecutivas confirmaron denominadores de ramas
+estables: 4028 para Literaria, 3924 para Filosófica y 3729 para Segundazo. Los
+conteos cubiertos fueron 3549/3548, 3462/3463 y 3297/3297 respectivamente. Por
+tanto, la corrección elimina el denominador artificial, pero no acredita todavía
+estabilidad total en Literaria y Filosófica: existe una variación residual de un
+outcome cubierto y una función que debe aislarse en los tests asíncronos antes de
+activar un umbral de ramas. Segundazo sí repitió exactamente 3297/3729 (88.42 %).
+
 ## Observabilidad de funciones
 
 `summary.json` conserva `functions.total`, `functions.covered` y

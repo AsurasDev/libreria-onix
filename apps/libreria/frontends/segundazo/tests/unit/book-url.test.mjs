@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLoader, nextMocks } from '../support/load.mjs'
-import { bookSlug, isbnFromBookSlug, cartBookPath } from '../../src/modules/literaria/lib/book-url.ts'
+const { bookSlug, isbnFromBookSlug, cartBookPath } = createLoader()('modules/literaria/lib/book-url.ts')
 const slug = 'las-gratitudes-delphine-de-vigan-isbn-9788433980830'
 const product = { id:'prod_1', handle:'9788433980830', title:'Las gratitudes', metadata:{author:'Delphine de Vigan',isbn:'9788433980830',catalog_sync_status:'ready'},variants:[{id:'v_1',sku:'9788433980830',calculated_price:{calculated_amount:80000,currency_code:'cop'}}] }
 test('normalizes title, author and ISBN while retaining editions as distinct URLs', () => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { descriptionHtml } from "../../src/modules/literaria/lib/description-html.ts"
+import { createLoader } from "../support/load.mjs"
+const { descriptionHtml } = createLoader()("modules/literaria/lib/description-html.ts")
 
 test("preserves paragraphs and editorial emphasis", () => {
   const html = '<p>Una <em>novela</em>.</p><p><strong>Segundo</strong> párrafo.<br>Fin.</p>'

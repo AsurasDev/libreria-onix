@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { storefrontError } from '../../src/lib/util/storefront-error.ts'
+import { createLoader } from '../support/load.mjs'
+const { storefrontError } = createLoader()('lib/util/storefront-error.ts')
 test('translates service failures without exposing raw diagnostics',()=>{
  assert.match(storefrontError('Insufficient inventory for sku 123'),/No hay suficientes/)
  assert.match(storefrontError('card_declined'),/pago fue rechazado/)

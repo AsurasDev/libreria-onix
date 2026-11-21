@@ -30,6 +30,7 @@ APPS = {
     'gate': ('.', 'python', ['test/quality', '.agent-workflow', 'test/unit-coverage']),
     'pim': ('apps/pim', 'php', ['src/Onix']),
 }
+STOREFRONT_APPS = {'literaria', 'filosofica', 'segundazo'}
 
 
 def execute(command, cwd, env, log):
@@ -84,6 +85,8 @@ def measure(name, output):
     for artifact in ('coverage-summary.json', 'coverage.json', 'coverage.xml',
                      'function-inventory.json', 'function-coverage.json'):
         (directory / artifact).unlink(missing_ok=True)
+    for artifact in (directory / 'raw').glob('*.json'):
+        artifact.unlink()
     for artifact in directory.glob('function-calls-*.json'):
         artifact.unlink()
     env = os.environ.copy()
@@ -97,6 +100,12 @@ def measure(name, output):
                      '--coverageReporters=json', '--coverageReporters=html', '--coverageReporters=text-summary',
                      '--coverageDirectory=' + str(directory)], cwd, env, log)
         elif tool == 'c8':
+            if name in STOREFRONT_APPS:
+                execute([
+                    'node', str(ROOT / 'test/unit-coverage/storefront_loader_guard.mjs'),
+                    str(cwd / 'tests/support/load.mjs'),
+                    str(ROOT / 'test/unit-coverage/fixtures/storefront-loader-branch.ts'),
+                ], cwd, env, log)
             if name == 'mercadopago':
                 execute(['npm', 'run', 'build'], cwd, env, log)
             if name == 'monitoring':
@@ -119,8 +128,14 @@ def measure(name, output):
                                                 else 'tests/unit/*.test.mjs'))))
             if not tests:
                 raise RuntimeError('no unit test files discovered')
+            node_test = ['node', '--experimental-vm-modules', '--test']
+            if name in STOREFRONT_APPS:
+                # Each storefront test file runs in an isolated process and
+                # several files exercise timers/global shims. Serial execution
+                # preserves the full selection while making V8 ranges stable.
+                node_test.append('--test-concurrency=1')
             execute([str(ROOT / 'test/unit-coverage/node_modules/.bin/c8'), '--config', str(config_path),
-                     'node', '--experimental-vm-modules', '--test', *tests], cwd, env, log)
+                     *node_test, *tests], cwd, env, log)
         elif tool == 'php':
             image = 'libreria-quality-pim-unit:local'
             execute(['docker', 'build', '--platform', 'linux/amd64', '--target', 'unit-test',

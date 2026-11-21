@@ -1,5 +1,47 @@
 # PROGRESS
 
+## Trabajo activo — observabilidad de ramas de storefronts
+
+21 nov 2026. Rama `codex/storefront-coverage-observability`, basada en el PR
+#45. Se corrigió la atribución de c8 para las tres tiendas sin excluir fuentes,
+reducir umbrales, ignorar ramas ni cargar menos producción. El loader de pruebas
+emitía CommonJS con `esModuleInterop`, por lo que TypeScript generaba helpers
+`__importDefault`/`__importStar`; V8 contaba sus decisiones y el sourcemap las
+atribuía a imports, firmas y JSX de `src`. El loader ahora emite CommonJS sin
+esos helpers, normaliza namespaces al resolver dependencias y todos los tests que
+compilan TS reutilizan esa transformación. El recolector borra rangos V8 crudos
+anteriores, ejecuta los archivos de storefront en serie y falla cerrado con un
+guardrail que conserva la fuente TS y ejecuta ambos outcomes de una rama real.
+
+La prueba focal de `profile-name` conservó 5/5 casos y pasó de 11/23 ramas y
+68/79 líneas a 7/9 ramas y 79/79 líneas. Las pruebas focales de los módulos cuya
+carga se unificó aprobaron 26/26 en Literaria, 20/20 en Filosófica y 20/20 en
+Segundazo; `test_unit_coverage.py` aprobó 16/16 y `git diff --check` terminó con
+código 0. Dos mediciones completas consecutivas dejaron estos resultados:
+
+| Tienda | Corrida 1 | Corrida 2 | Estado |
+|---|---:|---:|---|
+| Literaria | 3549/4028 (88.11 %) | 3548/4028 (88.08 %) | denominador estable; cubiertas ±1 |
+| Filosófica | 3462/3924 (88.23 %) | 3463/3924 (88.25 %) | denominador estable; cubiertas ±1 |
+| Segundazo | 3297/3729 (88.42 %) | 3297/3729 (88.42 %) | idéntico |
+
+Las líneas fueron idénticas en ambas corridas: Literaria 21199/22093 (95.95 %),
+Filosófica 21108/21981 (96.03 %) y Segundazo 20537/21454 (95.73 %). No se afirma
+estabilidad completa para Literaria/Filosófica: queda una variación residual de
+una rama y una función, compatible con un outcome asíncrono/orden de merge de
+V8, separada del inflado determinista del transpile ya eliminado. La primera
+ejecución de `make verify-quick` falló en el sandbox porque pnpm no pudo acceder
+a `registry.npmjs.org`; la repetición exacta autorizada fuera del sandbox
+terminó con código 0 en todos los componentes y aprobó 435/435 pruebas del gate.
+Los avisos ya conocidos de React, módulos experimentales y LibreSSL no fueron
+fatales.
+
+Siguiente paso exacto: localizar el archivo que cambia ±1 comparando reportes
+por archivo y convertir su temporizador/outcome asíncrono en una prueba
+determinista; después repetir dos mediciones y continuar con pruebas de ramas
+reales hasta 90 %. No se ejecutaron gate completo, commit, PR, despliegue ni
+producción en este bloque.
+
 ## Trabajo activo — cobertura de ramas del backend al 90 %
 
 21 nov 2026. Rama apilada `codex/backend-branch-coverage-90`, basada en el

@@ -28,6 +28,9 @@ def test_failed_execution_cannot_reuse_an_old_successful_coverage_report(monkeyp
     report = output / 'example/coverage-summary.json'
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps({'total': {'lines': {'total': 1, 'covered': 1}, 'branches': {}}}))
+    raw = output / 'example/raw/stale.json'
+    raw.parent.mkdir()
+    raw.write_text('{}')
 
     def unavailable(*args):
         raise RuntimeError('test runner unavailable')
@@ -38,6 +41,7 @@ def test_failed_execution_cannot_reuse_an_old_successful_coverage_report(monkeyp
     assert row['status'] == 'error'
     assert 'line_percent' not in row
     assert 'function_percent' not in row
+    assert not raw.exists()
 
 
 def test_success_without_a_new_report_cannot_reuse_stale_function_counts(monkeypatch, tmp_path):
@@ -214,6 +218,38 @@ def test_mercadopago_rejects_compiled_files_left_after_source_map_remapping():
         })
     # Other applications can legitimately own a directory named dist.
     coverage.validate_source_map_report('catalogo', {'total': {}, '/repo/dist/server.js': {}})
+
+
+def test_storefront_measurement_checks_loader_branch_fidelity_before_c8(monkeypatch, tmp_path):
+    output = prepare(monkeypatch, tmp_path)
+    monkeypatch.setattr(coverage, 'APPS', {
+        'literaria': ('apps/libreria/frontends/literaria', 'c8', ['src/**/*.{ts,tsx}']),
+    })
+    monkeypatch.setattr(coverage.sys, 'argv', [
+        'coverage', 'literaria', '--output', str(output),
+    ])
+    monkeypatch.setattr(coverage.glob, 'glob', lambda pattern: [str(tmp_path / 'tests/unit/example.test.mjs')])
+    commands = []
+
+    def successful_execution(command, cwd, env, log):
+        commands.append(command)
+        if any('c8' in part for part in command):
+            (output / 'literaria/coverage-summary.json').write_text(json.dumps({'total': {
+                'lines': {'total': 10, 'covered': 10},
+                'branches': {'total': 2, 'covered': 2},
+                'functions': {'total': 1, 'covered': 1},
+            }}))
+            (output / 'literaria/coverage.json').write_text(json.dumps({'total': {}}))
+
+    monkeypatch.setattr(coverage, 'execute', successful_execution)
+    assert coverage.main() == 0
+    assert commands[0] == [
+        'node', str(tmp_path / 'test/unit-coverage/storefront_loader_guard.mjs'),
+        str(tmp_path / 'apps/libreria/frontends/literaria/tests/support/load.mjs'),
+        str(tmp_path / 'test/unit-coverage/fixtures/storefront-loader-branch.ts'),
+    ]
+    assert any('c8' in part for part in commands[1])
+    assert '--test-concurrency=1' in commands[1]
 
 
 @pytest.mark.parametrize('covered,total,expected', [(90, 100, 0), (18000, 20001, 1), (0, 0, 1)])

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { catalogSearchTerms, eligibleSearch, normalizeSearch, searchSuggestions } from '../../src/modules/literaria/lib/frequent-searches.ts'
+import { createLoader } from '../support/load.mjs'
+const { catalogSearchTerms, eligibleSearch, normalizeSearch, searchSuggestions } = createLoader()('modules/literaria/lib/frequent-searches.ts')
 const books=[{title:'Las gratitudes',author:'Delphine de Vigan',publisher:'Editorial Anagrama',isbn:'9788433980830'},{title:'Koljós',author:'Emmanuel Carrère',publisher:'Editorial Anagrama',isbn:'9788433949097'}]
 test('normalizes accents, whitespace and case into the same query',()=>{
  assert.equal(normalizeSearch('  CARRÈRE '),'carrere')

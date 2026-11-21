@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bookDelivery } from '../../src/modules/literaria/lib/delivery.ts'
+import { createLoader } from '../support/load.mjs'
+const { bookDelivery } = createLoader()('modules/literaria/lib/delivery.ts')
 test('uses each imported book lead time',()=>{
  for(const days of [7,15,28])assert.match(bookDelivery({stock:0,allowBackorder:true,supplyOrigin:'import',leadDays:days}).detail,new RegExp(`${days} días`))
  assert.equal(bookDelivery({stock:0,allowBackorder:true,supplyOrigin:'import'}).label,'Importación bajo demanda')
