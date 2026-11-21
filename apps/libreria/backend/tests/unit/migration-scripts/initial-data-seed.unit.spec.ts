@@ -76,3 +76,22 @@ test("an existing commercial seed delegates to invariant reconciliation without 
   expect(flows.createSalesChannelsWorkflow).not.toHaveBeenCalled()
   expect(sample.logger.info).toHaveBeenCalledWith(expect.stringContaining("ya existía"))
 })
+
+test("partial seeds reuse and update the owned store, channel and linked publishable key", async () => {
+  const sample = fixture([
+    [{ id: "store", default_sales_channel_id: "channel" }], [],
+    [{ id: "channel", name: "Legacy" }], [
+      { id: "secret", type: "secret", title: "Internal" },
+      { id: "other-store", type: "publishable", title: "Segundazo Libros" },
+      { id: "key", type: "publishable", sales_channels: [{ id: "channel" }] },
+    ],
+  ])
+  await initialDataSeed({ container: sample.container })
+  expect(flows.updateSalesChannelsWorkflow).toHaveBeenCalledWith(sample.container)
+  expect(flows.createSalesChannelsWorkflow).not.toHaveBeenCalled()
+  expect(flows.createApiKeysWorkflow).not.toHaveBeenCalled()
+  expect(flows.linkSalesChannelsToApiKeyWorkflow).not.toHaveBeenCalled()
+  expect(flows.updateStoresWorkflow).toHaveBeenCalledWith(sample.container)
+  expect(flows.createStoresWorkflow).not.toHaveBeenCalled()
+  expect(flows.createShippingProfilesWorkflow).toHaveBeenCalledWith(sample.container)
+})

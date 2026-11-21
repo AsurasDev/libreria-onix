@@ -31,6 +31,11 @@ type StateOptions = {
   createCommerce?: boolean
   channelAmbiguous?: boolean
   legacy?: boolean
+  renameLocation?: boolean
+  legacyLocation?: boolean
+  legacyFulfillment?: boolean
+  mixedColombiaZone?: boolean
+  missingSecondProfile?: boolean
 }
 
 function state(options: StateOptions = {}) {
@@ -48,7 +53,7 @@ function state(options: StateOptions = {}) {
       return { data: [{ supported_currencies: [{ currency_code: "cop" }], default_sales_channel_id: ids.channel,
         default_region_id: ids.region, default_location_id: ids.location }] }
     }
-    if (entity === "shipping_profile") return { data: configured ? [{ id: "profile" }] : [] }
+    if (entity === "shipping_profile") return { data: configured && !(options.missingSecondProfile && count > 0) ? [{ id: "profile" }] : [] }
     if (entity === "sales_channel") return { data: options.channelAmbiguous
       ? [{ id: "one", name: "A" }, { id: "two", name: "B" }]
       : [{ id: ids.channel, name: "Colombia" }] }
@@ -74,21 +79,23 @@ function state(options: StateOptions = {}) {
     }
     if (entity === "stock_location") {
       if (count === 0) return { data: createCommerce ? [] : [{
-        id: ids.location, name: "warehouse-co", metadata: { retained: true }, address: { country_code: "CO" },
+        id: ids.location, name: options.renameLocation ? "old-warehouse" : "warehouse-co", metadata: options.renameLocation ? null : { retained: true }, address: { country_code: "CO" },
         sales_channels: [{ id: ids.channel }], fulfillment_providers: [{ id: "manual_manual" }],
         fulfillment_sets: [{ id: ids.set }],
-      }] }
+      }, ...(options.legacyLocation ? [{id:"legacy-location",name:"legacy",metadata:{},address:{country_code:"US"},sales_channels:[],fulfillment_providers:[],fulfillment_sets:[]}] : [])] }
       return { data: [{ name: "warehouse-co", address: { country_code: "CO" } }] }
     }
     if (entity === "fulfillment_set") {
       if (count === 0) return { data: createCommerce ? [] : [{ id: ids.set, service_zones: [{
-        id: ids.zone, geo_zones: [{ country_code: "co" }],
-      }] }] }
+        id: ids.zone, geo_zones: options.mixedColombiaZone ? [{country_code:"co"},{country_code:"us"}] : [{ country_code: "co" }],
+      }, ...(options.legacyFulfillment ? [{id:"zone-old",geo_zones:[{country_code:"us"}]}] : [])] },
+      ...(options.legacyFulfillment ? [{id:"set-old",service_zones:[{id:"zone-us",geo_zones:[{country_code:"us"}]}]}] : [])] }
       return { data: [{ id: ids.set, service_zones: [{ id: ids.zone, geo_zones: [{ country_code: "co" }] }] }] }
     }
     if (entity === "shipping_option") {
       if (count === 0) return { data: createCommerce ? [] : [{ id: ids.option,
-        service_zone: { id: ids.zone, geo_zones: [{ country_code: "co" }] }, prices: [{ currency_code: "cop" }] }] }
+        service_zone: { id: ids.zone, geo_zones: [{ country_code: "co" }] }, prices: [{ currency_code: "cop" }] },
+        ...(options.legacyFulfillment ? [{id:"shipping-old",service_zone:{id:"zone-old",geo_zones:[{country_code:"us"}]},prices:[]}] : [])] }
       return { data: [{ id: ids.option, service_zone: { geo_zones: [{ country_code: "co" }] },
         prices: [{ currency_code: "cop" }] }] }
     }
@@ -103,11 +110,14 @@ function state(options: StateOptions = {}) {
     ] : []),
     deletePricePreferences: jest.fn(),
   }
-  const inventory = { listInventoryLevels: jest.fn().mockResolvedValue([]) }
+  const legacyLevel={id:"level-old",inventory_item_id:"item",location_id:"legacy-location",stocked_quantity:3,incoming_quantity:1,reserved_quantity:0}
+  const inventory = { listInventoryLevels: options.legacyLocation
+    ? jest.fn().mockResolvedValueOnce([legacyLevel]).mockResolvedValueOnce([legacyLevel]).mockResolvedValue([])
+    : jest.fn().mockResolvedValue([]) }
   const link = { create: jest.fn() }
   const fulfillment = {
     createFulfillmentSets: jest.fn().mockResolvedValue({ id: ids.set, service_zones: [{ id: ids.zone, geo_zones: [{ country_code: "co" }] }] }),
-    createServiceZones: jest.fn(),
+    createServiceZones: jest.fn().mockResolvedValue({id:"zone-created",geo_zones:[{country_code:"co"}]}),
   }
   const dependencies: Record<string, unknown> = {
     [ContainerRegistrationKeys.QUERY]: { graph }, [ContainerRegistrationKeys.LOGGER]: logger,
@@ -166,4 +176,31 @@ test("a first commercial setup creates the Colombia region, warehouse, tax, fulf
   expect(sample.link.create).toHaveBeenCalledTimes(2)
   expect(flows.linkSalesChannelsToStockLocationWorkflow).toHaveBeenCalledWith(sample.container)
   expect(sample.logger.info).toHaveBeenLastCalledWith("Migración Colombia/COP completada.")
+})
+
+test("migration renames a legacy warehouse and consolidates its stock levels", async () => {
+  const sample=state({renameLocation:true,legacyLocation:true})
+  await colombiaOnlyCommerce({container:sample.container})
+  expect(flows.createInventoryLevelsWorkflow).toHaveBeenCalledWith(sample.container)
+  expect(flows.deleteInventoryLevelsWorkflow).toHaveBeenCalledWith(sample.container)
+  expect(flows.deleteStockLocationsWorkflow).toHaveBeenCalledWith(sample.container)
+  expect(flows.updateStockLocationsWorkflow).toHaveBeenCalledWith(sample.container)
+})
+
+test("migration removes legacy fulfillment rows and repairs a mixed Colombia zone", async () => {
+  const legacy=state({legacyFulfillment:true})
+  await colombiaOnlyCommerce({container:legacy.container})
+  expect(flows.deleteShippingOptionsWorkflow).toHaveBeenCalledWith(legacy.container)
+  expect(flows.deleteServiceZonesWorkflow).toHaveBeenCalledWith(legacy.container)
+  expect(flows.deleteFulfillmentSetsWorkflow).toHaveBeenCalledWith(legacy.container)
+
+  const mixed=state({mixedColombiaZone:true})
+  await colombiaOnlyCommerce({container:mixed.container})
+  expect(mixed.fulfillment.createServiceZones).toHaveBeenCalledWith(expect.objectContaining({fulfillment_set_id:mixed.ids.set}))
+  expect(flows.createShippingOptionsWorkflow).toHaveBeenCalledWith(mixed.container)
+})
+
+test("migration fails closed if shipping profiles disappear during setup", async () => {
+  const sample=state({createCommerce:true,missingSecondProfile:true})
+  await expect(colombiaOnlyCommerce({container:sample.container})).rejects.toThrow("shipping profile")
 })

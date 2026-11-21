@@ -15,12 +15,14 @@ jest.mock("../../../src/migration-scripts/colombia-only-commerce", () => ({ __es
 
 const workflow = () => ({ run: jest.fn().mockResolvedValue({}) })
 
-function fixture(options: { reserved?: boolean; refreshCorrect?: boolean; duplicate?: boolean } = {}) {
+function fixture(options: { reserved?: boolean; refreshCorrect?: boolean; duplicate?: boolean; noItem?: boolean;
+  multipleItems?: boolean; multipleProductVariants?: boolean; alreadyClean?: boolean } = {}) {
   const isbn = LEGACY_CATALOG_ISBNS[0]
   const item = { id: `item-${isbn}`, sku: isbn }
-  const variant = { id: "variant", sku: isbn, manage_inventory: false, prices: [{ id: "price" }],
-    inventory_items: [{ inventory: { id: "stale" } }],
-    product: { id: "product", metadata: { retained: true }, variants: [{ id: "variant" }] } }
+  const variant = { id: "variant", sku: isbn, manage_inventory: options.alreadyClean ? true : false,
+    prices: options.alreadyClean ? [] : [{ id: "price" }],
+    inventory_items: [{ inventory: { id: options.alreadyClean ? item.id : "stale" } }],
+    product: { id: "product", metadata: { retained: true }, variants: options.multipleProductVariants ? [{ id: "variant" },{id:"other"}] : [{ id: "variant" }] } }
   const graph = jest.fn(async ({ entity, fields }: { entity: string; fields: string[] }) => {
     if (entity === "order") return { data: [] }
     if (entity === "product_variant" && fields.length === 1) return { data: [{
@@ -30,7 +32,8 @@ function fixture(options: { reserved?: boolean; refreshCorrect?: boolean; duplic
     throw new Error(`Unexpected entity ${entity}`)
   })
   const inventory = {
-    listInventoryItems: jest.fn(async ({ sku }: { sku: string }) => [{ id: `item-${sku}`, sku }]),
+    listInventoryItems: jest.fn(async ({ sku }: { sku: string }) => options.noItem ? [] : options.multipleItems
+      ? [{ id: `item-${sku}`, sku },{id:`other-${sku}`,sku}] : [{ id: `item-${sku}`, sku }]),
     listInventoryLevels: jest.fn().mockResolvedValue(options.reserved ? [{ reserved_quantity: 1 }] : []),
     updateInventoryItems: jest.fn(),
   }
@@ -88,4 +91,16 @@ test("cleanup refuses ambiguous products, reserved stale inventory and a non-exc
   await expect(cleanupFiveIsbnLegacy({ container: fixture({ duplicate: true }).container })).rejects.toThrow("2 variantes")
   await expect(cleanupFiveIsbnLegacy({ container: fixture({ reserved: true }).container })).rejects.toThrow("reservas")
   await expect(cleanupFiveIsbnLegacy({ container: fixture({ refreshCorrect: false }).container })).rejects.toThrow("exclusivamente")
+  await expect(cleanupFiveIsbnLegacy({ container: fixture({ multipleItems: true }).container })).rejects.toThrow("inventory items")
+  await expect(cleanupFiveIsbnLegacy({ container: fixture({ multipleProductVariants: true }).container })).rejects.toThrow("más de una variante")
+})
+
+test("cleanup supports absent inventory and already normalized links", async () => {
+  const absent=fixture({noItem:true});await cleanupFiveIsbnLegacy({container:absent.container})
+  expect(absent.inventory.updateInventoryItems).not.toHaveBeenCalled()
+  expect(absent.link.create).not.toHaveBeenCalled()
+  const clean=fixture({alreadyClean:true});await cleanupFiveIsbnLegacy({container:clean.container})
+  expect(clean.pricing.removePrices).not.toHaveBeenCalled()
+  expect(clean.link.create).not.toHaveBeenCalled();expect(clean.link.dismiss).not.toHaveBeenCalled()
+  expect(updateProductVariantsWorkflow).not.toHaveBeenCalled()
 })

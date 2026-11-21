@@ -144,7 +144,7 @@ test("complete ERP bibliographic data publishes the existing canonical book with
 
 test("a native inventory item creates its placeholder and converts the authoritative EUR price", async () => {
   const sample = fixture()
-  sample.graph.mockImplementation(async ({ entity }: { entity: string }) => {
+  sample.graph.mockImplementation((async ({ entity }: { entity: string }) => {
     if (entity === "product_variant") return { data: [] }
     if (entity === "region") return { data: [{ id: "region", currency_code: "cop", countries: [{ iso_2: "co" }] }] }
     if (entity === "store") return { data: [{ id: "store", default_sales_channel_id: "channel",
@@ -152,7 +152,7 @@ test("a native inventory item creates its placeholder and converts the authorita
     if (entity === "shipping_profile") return { data: [{ id: "profile", type: "default" }] }
     if (entity === "stock_location") return { data: [{ id: "location", name: "warehouse-co", address: { country_code: "co" } }] }
     throw new Error(`Unexpected entity ${entity}`)
-  })
+  }) as never)
   const create = workflow([{ id: "created-product", metadata: { catalog_initialized_at: "2026-01-01" },
     variants: [{ id: "created-variant" }] }])
   jest.mocked(createProductsWorkflow).mockReturnValue(create as never)
@@ -234,4 +234,108 @@ test("missing approved price and ERP availability remain distinct retry states",
   await expect(reconcileInventoryBook(availability.container, { inventoryItemId: availability.item.id })).resolves.toEqual(
     expect.objectContaining({ status: "awaiting_availability", reason: expect.stringContaining("existencias") })
   )
+})
+
+test("repairs a stale inventory link, enables inventory management and dismisses legacy links", async () => {
+  const sample = fixture({ erpnext_item_code: "ERP-1", erpnext_price_cop: 48000,
+    erpnext_price_approval: "approved", erpnext_mode: "stock", erpnext_stocked_quantity: 1 })
+  sample.existing.manage_inventory = false
+  sample.existing.inventory_items = [{ inventory: { id: "legacy" } }] as never
+  sample.inventory.listInventoryLevels.mockResolvedValue([{ reserved_quantity: 0 }] as never)
+  sample.link.create.mockImplementation(async () => {
+    sample.existing.inventory_items.push({ inventory: { id: sample.item.id } })
+  })
+  sample.link.dismiss.mockImplementation(async () => {
+    sample.existing.inventory_items = sample.existing.inventory_items.filter((entry) => entry.inventory.id !== "legacy")
+  })
+  await expect(reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })).resolves.toEqual(
+    expect.objectContaining({ status: "ready" }))
+  expect(sample.link.create).toHaveBeenCalled(); expect(sample.link.dismiss).toHaveBeenCalled()
+  expect(jest.mocked(updateProductVariantsWorkflow).mock.results.some((entry) => {
+    const value = entry.value as ReturnType<typeof workflow>
+    return value?.run?.mock.calls.some(([call]) => call.input.product_variants[0].manage_inventory === true)
+  })).toBe(true)
+})
+
+test("refuses to remove legacy links with reservations and records the bounded error", async () => {
+  const sample = fixture()
+  sample.existing.inventory_items = [{ inventory: { id: "legacy" } }, { inventory: { id: sample.item.id } }] as never
+  sample.inventory.listInventoryLevels.mockResolvedValue([{ reserved_quantity: 1 }] as never)
+  const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
+  expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("reservas activas") }))
+  expect(sample.link.dismiss).not.toHaveBeenCalled()
+})
+
+test("a used-copy SKU can never replace another copy inventory identity", async () => {
+  const sample = fixture({ bookstore_id: "segundazo-libros", book_condition: "used", isbn,
+    sale_price_cop: 32000, condition_description: "Good", inventory_images: [{ url: "https://images.test/a.jpg" }] })
+  sample.item.sku = "segundazo-copy"
+  sample.existing.inventory_items = [{ inventory: { id: "other-copy" } }] as never
+  const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
+  expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("otro ejemplar") }))
+})
+
+test("converges when another worker creates the placeholder after a workflow collision", async () => {
+  const sample = fixture()
+  let variantReads = 0
+  sample.graph.mockImplementation((async ({ entity }: { entity: string }) => {
+    if (entity === "product_variant") {
+      variantReads += 1
+      return { data: variantReads === 1 ? [] : [sample.existing] }
+    }
+    if (entity === "region") return { data: [{ id: "region", currency_code: "cop", countries: [{ iso_2: "co" }] }] }
+    if (entity === "store") return { data: [{ id: "store", default_sales_channel_id: "channel", default_region_id: "region", default_location_id: "location" }] }
+    if (entity === "shipping_profile") return { data: [{ id: "profile", name: "Libros" }] }
+    if (entity === "stock_location") return { data: [{ id: "location", name: "warehouse-co", address: { country_code: "co" } }] }
+    throw new Error(`Unexpected entity ${entity}`)
+  }) as never)
+  jest.mocked(createProductsWorkflow).mockReturnValue({ run: jest.fn().mockRejectedValue({ code: "conflict" }) } as never)
+  await expect(reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })).resolves.toEqual(
+    expect.objectContaining({ productId: "product", status: "ready" }))
+  expect(variantReads).toBeGreaterThan(1)
+})
+
+test("reports incomplete sources and each non-ERP price prerequisite", async () => {
+  const incomplete = fixture()
+  jest.mocked(determineCatalogStatus).mockReturnValueOnce("awaiting_sources")
+  await expect(reconcileInventoryBook(incomplete.container, { inventoryItemId: incomplete.item.id })).resolves.toEqual(
+    expect.objectContaining({ status: "awaiting_sources", reason: expect.stringContaining("aún no están completos") }))
+
+  const missingRate = fixture()
+  jest.mocked(findCurrencyEquivalence).mockResolvedValueOnce(null)
+  await expect(reconcileInventoryBook(missingRate.container, { inventoryItemId: missingRate.item.id })).resolves.toEqual(
+    expect.objectContaining({ status: "awaiting_price", reason: expect.stringContaining("equivalencia") }))
+
+  const used = fixture({ bookstore_id: "segundazo-libros", book_condition: "used", isbn,
+    condition_description: "Good", inventory_images: [{ file_id: "photo", url: "https://images.test/a.jpg" }] })
+  used.item.sku = "segundazo-copy"; used.inventory.listInventoryLevels.mockResolvedValue([{ stocked_quantity: 1 }])
+  await expect(reconcileInventoryBook(used.container, { inventoryItemId: used.item.id })).resolves.toEqual(
+    expect.objectContaining({ status: "awaiting_price" }))
+})
+
+test("uses the sole shipping profile and safe metadata fallbacks for a new placeholder", async () => {
+  const sample = fixture()
+  sample.graph.mockImplementation((async ({ entity }: { entity: string }) => {
+    if (entity === "product_variant") return { data: [] }
+    if (entity === "region") return { data: [{ id: "region", currency_code: "cop", countries: [{ iso_2: "co" }] }] }
+    if (entity === "store") return { data: [{ default_sales_channel_id: "channel", default_region_id: "region", default_location_id: "location" }] }
+    if (entity === "shipping_profile") return { data: [{ id: "only", type: "custom" }] }
+    if (entity === "stock_location") return { data: [{ id: "location", name: "warehouse-co", address: { country_code: "co" } }] }
+    throw new Error(`Unexpected entity ${entity}`)
+  }) as never)
+  const create = workflow([{ id: "new-product", metadata: null, variants: [{ id: "new-variant" }] }])
+  jest.mocked(createProductsWorkflow).mockReturnValue(create as never)
+  jest.mocked(fetchAkeneoBook).mockResolvedValue({ ...akeneo, enabled: false, subtitle: undefined, description: undefined })
+  await expect(reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })).resolves.toEqual(
+    expect.objectContaining({ status: "ready", productId: "new-product" }))
+  const product = (jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>).run.mock.calls[0][0]
+  expect(product.input.products[0]).toEqual(expect.objectContaining({ subtitle: null, description: isbn, status: ProductStatus.DRAFT }))
+})
+
+test("fails closed when Filosófica has no configured exclusive channel", async () => {
+  delete process.env.FILOSOFICA_SALES_CHANNEL_ID
+  const sample = fixture({ bookstore_id: "filosofica", book_condition: "new", isbn })
+  sample.item.sku = `filosofica-${isbn}`
+  const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
+  expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("canal exclusivo") }))
 })

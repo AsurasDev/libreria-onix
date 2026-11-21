@@ -408,4 +408,64 @@ describe("source transports fail closed and map authoritative responses", () => 
     process.env.DIRECTUS_PUBLIC_URL = "not a url"
     expect(isDirectusAssetUrl("https://directus.test/assets/file")).toBe(false)
   })
+
+  it("maps malformed and fallback Akeneo values without inventing metadata", () => {
+    process.env.DIRECTUS_PUBLIC_URL = "https://assets.example.test/base/"
+    const mapped = mapAkeneoProduct({
+      identifier: undefined, enabled: false, categories: "not-an-array",
+      values: {
+        label: [{ data: "  Fallback title  " }],
+        page_count: [{ data: { amount: "not-a-number" } }],
+        product_form: [{ data: "ZZ" }],
+        publication_date: [{ data: "unknown" }],
+        language: [{ data: "zzz" }],
+        subjects: [{ data: [1, "DNC", null] }],
+        genre: [{ data: "Árbol / Niño" }],
+        onix_price: [{ data: [null, "bad", { amount: -1, currency: "EUR" }, { amount: 4, currency: "USD" }] }],
+        cover_url: [{ data: "https://assets.example.test/base/assets/cover" }],
+      },
+    })
+    expect(mapped).toEqual(expect.objectContaining({ isbn: "", enabled: false, title: "Fallback title",
+      categories: [], pageCount: undefined, format: "ZZ", publicationDate: "unknown",
+      year: undefined, language: "zzz", subjects: ["DNC"], genre: "Árbol / Niño",
+      collectionSlug: "arbol-nino", pvpEur: undefined }))
+    expect(mapped.cover?.source).toBe("akeneo")
+
+    const derived = mapAkeneoProduct({ identifier: "x", values: {
+      subjects: [{ data: ["PN"] }], onix_year: [{ data: "2020" }], onix_price: [{ data: "bad" }],
+    } })
+    expect(derived.genre).toBe("Ensayo"); expect(derived.year).toBe(2020); expect(derived.pvpEur).toBeUndefined()
+    const empty = mapAkeneoProduct({ identifier: "x", values: { genre: [{ data: "---" }] } })
+    expect(empty.collectionSlug).toBeUndefined()
+  })
+
+  it("maps Directus fallback rows, rejects incomplete parties and tolerates absent asset origin", () => {
+    delete process.env.DIRECTUS_PUBLIC_URL; delete process.env.DIRECTUS_URL
+    const fallback = mapDirectusBook({ id: 7, contributors: [
+      { role_code: "B01", display_name: "Displayed", contributor_id: "author-id", biography: "Row bio" },
+    ], organizations: [{ name: "Publisher row", organization_id: "publisher-id" }],
+      supporting_resources: [null, { content_type: "01", resource_mode: "03", file_id: "cover" }] })
+    expect(fallback).toEqual(expect.objectContaining({ bookId: "7", assets: [],
+      author: expect.objectContaining({ id: "author-id", name: "Displayed", biography: "Row bio", image: undefined }),
+      publisher: expect.objectContaining({ id: "publisher-id", name: "Publisher row", logo: undefined }) }))
+    expect(mapDirectusBook({ id: "bad", contributors: [], organizations: [] })).toBeNull()
+  })
+
+  it("uses pending status when the enrichment row belongs to another Directus book", async () => {
+    const resource = { id: "book", contributors: [{ display_name: "Author", contributor_id: "a" }],
+      organizations: [{ name: "Publisher", organization_id: "p" }], supporting_resources: [] }
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(response(200, { data: [resource] }))
+      .mockResolvedValueOnce(response(200, { data: [{ book_id: "other", extraction_status: "completed" }] }))
+    await expect(fetchDirectusBookParties("isbn", fetchImpl as never, true)).resolves.toEqual(
+      expect.objectContaining({ enrichmentStatus: "pending" }))
+  })
+
+  it("covers inventory-image publication states", () => {
+    const complete = { isbn: "i", enabled: true, title: "Title", description: "Description" } as AkeneoBook
+    const parties = { bookId: "b", author: { id: "a", name: "A" }, publisher: { id: "p", name: "P" }, assets: [] } as DirectusBookParties
+    expect(determineCatalogStatus({ akeneo: complete, directus: parties, hasCopPrice: false, inventoryCover: true })).toBe("awaiting_price")
+    expect(determineCatalogStatus({ akeneo: complete, directus: parties, hasCopPrice: true, inventoryCover: true })).toBe("ready")
+    expect(determineCatalogStatus({ akeneo: { ...complete, title: "i" }, directus: parties, hasCopPrice: true, inventoryCover: true })).toBe("awaiting_sources")
+  })
 })

@@ -1,5 +1,38 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas del backend al 90 %
+
+21 nov 2026. Rama apilada `codex/backend-branch-coverage-90`, basada en el
+incremento de inventario. El baseline de `apps/libreria/backend` era 1297/1569
+ramas (82.66 %). Solo se ampliaron pruebas para acreditar contratos reales de
+conciliación y fuentes de inventario, política de segunda mano, contenido y
+videos, autenticación por librería, wishlist, snapshots locales, limpieza de
+catálogo y comercio colombiano, seed inicial y etapas de importación. Los casos
+cubren entradas nulas o malformadas, canales y ubicaciones ambiguos, precios y
+reservas, carreras e idempotencia, estados terminales, fallos de guardas y
+recuperación de escrituras parciales. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación focal: los bloques de conciliación/fuentes aprobaron 29/29; contenido
+y videos 15/15; wishlist, autenticación, rutas, origen y cleanup 39/39;
+comercio colombiano 7/7; seed y etapa de importación 6/6; política y segunda
+mano 18/18; y snapshot local 4/4. La suite unitaria completa del backend aprobó
+48/48 suites y 320/320 pruebas. El comando oficial
+`make coverage-unit COVERAGE_APPS=backend` terminó con código 0 y dejó
+2256/2302 líneas (98.00 %), 1430/1569 ramas (91.14 %) y 442/461 funciones
+(95.88 %), una mejora de 133 ramas cubiertas sin cambiar el denominador.
+`make verify-quick` detectó primero dos errores de tipos/lint en pruebas nuevas,
+que se corrigieron; la repetición dentro del sandbox aprobó backend y las tres
+tiendas, pero el proxy bloqueó las dos integraciones HTTP del catálogo. La
+repetición exacta autorizada fuera del aislamiento terminó con código 0 en todos
+los componentes y aprobó 434/434 pruebas del gate. Los avisos ya conocidos de
+npm, React y módulos experimentales no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre el incremento
+de inventario. No se ejecutaron gate completo, commit, PR, despliegue ni
+producción en este bloque.
+
 ## Trabajo activo — cobertura de ramas de inventario al 90 %
 
 21 nov 2026. Rama apilada `codex/inventory-branch-coverage-90`, basada en el

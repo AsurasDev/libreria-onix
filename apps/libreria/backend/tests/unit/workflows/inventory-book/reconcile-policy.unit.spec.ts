@@ -96,6 +96,43 @@ describe("políticas de conciliación de inventario", () => {
     ).toBe(false)
   })
 
+  it("rechaza fechas, monedas y reglas regionales incompletas", () => {
+    const input = {
+      catalogInitializedAt: "2026-08-29T10:00:00.000Z",
+      colombiaRegionIds: ["reg-co"],
+    }
+    expect(
+      hasPostInitializationColombiaCopPrice({
+        ...input,
+        prices: [{ amount: 1, currencyCode: null, createdAt: "2026-08-29T11:00:00.000Z" }],
+      })
+    ).toBe(false)
+    expect(
+      hasPostInitializationColombiaCopPrice({
+        ...input,
+        prices: [{ amount: 1, currencyCode: "cop", createdAt: "fecha-inválida" }],
+      })
+    ).toBe(false)
+    expect(
+      hasPostInitializationColombiaCopPrice({
+        ...input,
+        prices: [{
+          amount: 1,
+          currencyCode: "cop",
+          updatedAt: "fecha-inválida",
+          createdAt: "2026-08-29T11:00:00.000Z",
+          rules: [{ attribute: "region_id", value: null }],
+        }],
+      })
+    ).toBe(false)
+    expect(
+      hasPostInitializationColombiaCopPrice({
+        ...input,
+        prices: [{ amount: 1, currencyCode: "cop", createdAt: "2026-08-29T11:00:00.000Z", rules: undefined }],
+      })
+    ).toBe(true)
+  })
+
   it("recupera inventory items ISBN huérfanos y estados reintentables", () => {
     expect(
       shouldReconcileCatalogInventoryItem({
@@ -124,6 +161,18 @@ describe("políticas de conciliación de inventario", () => {
       })
     ).toBe(false)
   })
+
+  it("maneja SKU nulo, producto sin estado y estados terminales desconocidos", () => {
+    expect(shouldReconcileCatalogInventoryItem({ sku: null, productExists: false })).toBe(false)
+    expect(shouldReconcileCatalogInventoryItem({ sku: "9797553066508", productExists: true })).toBe(true)
+    expect(
+      shouldReconcileCatalogInventoryItem({
+        sku: "9797553066508",
+        productExists: true,
+        productStatus: "disabled" as never,
+      })
+    ).toBe(false)
+  })
 })
 
 describe("ERP availability publication gate", () => {
@@ -133,6 +182,8 @@ describe("ERP availability publication gate", () => {
     expect(hasErpAvailability({ erpnext_mode: "on_demand", erpnext_supplier_available: true })).toBe(false)
     expect(hasErpAvailability({ erpnext_mode: "on_demand", erpnext_supplier_available: true, erpnext_lead_days: 20 })).toBe(true)
     expect(hasErpAvailability({ erpnext_mode: "hybrid", erpnext_stocked_quantity: 1 })).toBe(true)
+    expect(hasErpAvailability({ erpnext_mode: "hybrid", erpnext_stocked_quantity: 0, erpnext_supplier_available: true, erpnext_lead_days: 5 })).toBe(true)
     expect(hasErpAvailability({ erpnext_mode: "hybrid", erpnext_stocked_quantity: 0, erpnext_supplier_available: false })).toBe(false)
+    expect(hasErpAvailability({ erpnext_mode: "unknown", erpnext_stocked_quantity: 10 })).toBe(false)
   })
 })

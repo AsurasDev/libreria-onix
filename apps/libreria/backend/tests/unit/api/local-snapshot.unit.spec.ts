@@ -38,6 +38,11 @@ test("local snapshots require an explicit ERP fulfillment acknowledgement and in
   const state = fixture(); state.db.raw.mockResolvedValue({ rows: [{ count: 1, version_ok: false }] })
   await POST(state.req, state.res)
   expect(state.response.status).toHaveBeenCalledWith(503)
+
+  const missingBody = fixture()
+  missingBody.req.body = undefined
+  await POST(missingBody.req, missingBody.res)
+  expect(missingBody.response.status).toHaveBeenCalledWith(422)
 })
 
 test("warehouse, canonical identity and all sales-channel links must be present before writes", async () => {
@@ -51,6 +56,11 @@ test("warehouse, canonical identity and all sales-channel links must be present 
   await POST(unlinked.req, unlinked.res)
   expect(unlinked.response.status).toHaveBeenCalledWith(422)
   expect(unlinked.inventory.createInventoryItems).not.toHaveBeenCalled()
+
+  const noChannels = fixture()
+  noChannels.graph.mockResolvedValueOnce({ data: [{ inventory_items: [{ inventory: { id: "canonical" } }] }] })
+  await POST(noChannels.req, noChannels.res)
+  expect(noChannels.response.status).toHaveBeenCalledWith(422)
 })
 
 test("new local identity is written under the SKU and native inventory locks with absolute stock", async () => {
@@ -79,6 +89,9 @@ test("conflicts never update metadata and a failed new level removes its provisi
   const foreign = fixture(); foreign.inventory.listInventoryItems.mockResolvedValue([{ id: "foreign", metadata: { supply_type: "import" } }])
   await POST(foreign.req, foreign.res)
   expect(foreign.response.status).toHaveBeenCalledWith(409)
+  const missingMetadata = fixture(); missingMetadata.inventory.listInventoryItems.mockResolvedValue([{ id: "foreign" }])
+  await POST(missingMetadata.req, missingMetadata.res)
+  expect(missingMetadata.response.status).toHaveBeenCalledWith(409)
   for (const message of ["ERP has not acknowledged current local fulfillment balance", "Local stock cannot be less than reservations"]) {
     const state = fixture(); state.inventory.createInventoryLevels.mockRejectedValue(new Error(message))
     await POST(state.req, state.res)
@@ -86,4 +99,8 @@ test("conflicts never update metadata and a failed new level removes its provisi
   }
   const unexpected = fixture(); unexpected.inventory.createInventoryLevels.mockRejectedValue(new Error("storage unavailable"))
   await expect(POST(unexpected.req, unexpected.res)).rejects.toThrow("storage unavailable")
+  const stringFailure = fixture(); stringFailure.inventory.createInventoryLevels.mockRejectedValue("storage unavailable")
+  await expect(POST(stringFailure.req, stringFailure.res)).rejects.toBe("storage unavailable")
+  const nullFailure = fixture(); nullFailure.inventory.createInventoryLevels.mockRejectedValue(null)
+  await expect(POST(nullFailure.req, nullFailure.res)).rejects.toBeNull()
 })

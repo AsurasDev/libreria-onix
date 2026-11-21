@@ -80,6 +80,10 @@ test("wishlist list is empty without a customer list and rejects invalid paginat
   expect(res.json).toHaveBeenCalledWith({ items: [], count: 0, offset: 0, limit: 100 })
   const invalid = request(service, { query: { offset: "-1" } })
   await expect(listWishlist(invalid.req, response())).rejects.toThrow("Página inválida")
+  for (const offset of ["NaN", "1.5"]) {
+    await expect(listWishlist(request(service,{query:{offset}}).req,response())).rejects.toThrow("Página inválida")
+  }
+  await expect(listWishlist(request(service,{query:{type:"other"}}).req,response())).rejects.toThrow("Lista inválida")
 })
 
 test("wishlist add, delete and notice update forward customer, channel and validated product identity", async () => {
@@ -107,6 +111,12 @@ test("wishlist add, delete and notice update forward customer, channel and valid
   expect(setInterestNotify).toHaveBeenCalledWith(patch.req.scope, { customerId: "customer", channelId: "channel",
     productId: "product", notify: false })
   expect(patchRes.json).toHaveBeenCalledWith({ item: { id: "item", notify: false } })
+
+  const saved=request(service,{body:{product_id:"product",type:"saved"}});const savedRes=response()
+  await addWishlist(saved.req,savedRes)
+  expect(savedRes.json).toHaveBeenCalledWith({item:{id:"added"},interest_count:null})
+  await expect(addWishlist(request(service,{body:{product_id:"product",type:"other"}}).req,response())).rejects.toThrow("Lista inválida")
+  await expect(addWishlist(request(service,{body:{product_id:"product",type:"saved",notify:"yes"}}).req,response())).rejects.toThrow("Aviso inválido")
 })
 
 test("wishlist id hydration separates saved books and import interests", async () => {

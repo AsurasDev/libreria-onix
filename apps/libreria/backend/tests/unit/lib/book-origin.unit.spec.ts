@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { bookOrigin, resolveBookOrigins } from "../../../src/lib/book-origin"
+import { bookOrigin, localOfferFromRecords, resolveBookOrigins } from "../../../src/lib/book-origin"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../../../src/modules/wishlist"
 
@@ -8,6 +8,16 @@ afterEach(() => { process.env = { ...saved } })
 const base = { segundazo: false, stage: null, localOffer: false, supplyOrigin: "import" }
 
 describe("book origin precedence", () => {
+  it("rejects malformed or ambiguous local offer records", () => {
+    const variant={sku:'literaria-local-111',product_id:'p',manage_inventory:true,allow_backorder:false,
+      prices:[{currency_code:'cop',amount:1}],inventory_items:[{inventory:{id:'ii'}}]}
+    const item={id:'ii',sku:'literaria-local-111',metadata:{supply_type:'local',isbn:'111',erpnext_local_approval:'ok'}}
+    expect(localOfferFromRecords('111','p',[],[],[])).toBe(false)
+    expect(localOfferFromRecords('111','p',[variant],[item,{...item,id:'ii2'}],[])).toBe(false)
+    expect(localOfferFromRecords('111','p',[{...variant,inventory_items:[]}],[item],[])).toBe(false)
+    expect(localOfferFromRecords('111','p',[{...variant,inventory_items:[{inventory:{id:'other'}}]}],[item],[])).toBe(false)
+    expect(localOfferFromRecords('111','p',[{...variant,prices:[]}],[item],[])).toBe(false)
+  })
   it("Segundazo never offers interest, even for imported books with a stage", () => {
     expect(bookOrigin({ ...base, segundazo: true, stage: "camino", localOffer: true })).toEqual({ origin: null, stage: "camino", interest: false })
   })

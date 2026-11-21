@@ -10,6 +10,7 @@ describe("internal full book content", () => {
   it("bounds pagination", () => {
     expect(contentInteger(undefined, 10, 20, 1)).toBe(10)
     expect(contentInteger("20", 10, 20, 1)).toBe(20)
+    expect(contentInteger("0", 10, 20)).toBe(0)
     for (const value of ["0", "21", "1.2", "-1", ["10"]]) expect(() => contentInteger(value, 10, 20, 1)).toThrow()
   })
   it("returns the match after repeated punctuation and emojis", () => {
@@ -42,6 +43,27 @@ describe("internal full book content", () => {
   it("surfaces upstream errors", async () => {
     const fetchImpl = jest.fn().mockResolvedValue({ok:false,status:503})
     await expect(searchBookContent("tinta", {}, fetchImpl)).rejects.toThrow("HTTP 503")
+  })
+  it("fails closed without Directus and maps missing resources to not found", async () => {
+    const url = process.env.DIRECTUS_URL, token = process.env.DIRECTUS_TOKEN
+    delete process.env.DIRECTUS_URL; delete process.env.DIRECTUS_TOKEN
+    await expect(searchBookContent("tinta", {}, jest.fn())).rejects.toThrow("conexión editorial")
+    process.env.DIRECTUS_URL = url; process.env.DIRECTUS_TOKEN = token
+    const fetchImpl = jest.fn().mockResolvedValue({ok:false,status:404})
+    await expect(readBookContent("missing",0,1,fetchImpl)).rejects.toThrow("Libro no encontrado")
+  })
+  it("covers absent matches, optional chunk metadata and every default argument", async () => {
+    expect(contentExcerpt("Texto breve", "ausente")).toBe("Texto breve")
+    const spy = jest.spyOn(global,"fetch").mockResolvedValue({ok:true,json:async()=>({data:[{
+      id:"chunk",position:0,character_offset:0,content:"Tinta visible",book_id:{id:"book"},
+    }]})} as Response)
+    try {
+      const search = await searchBookContent("tinta")
+      expect(search).toMatchObject({limit:10,offset:0,has_more:false})
+      expect(search.results[0]).toMatchObject({title:"",isbn:null})
+      spy.mockResolvedValue({ok:true,json:async()=>({data:{id:"book",title:"Corto",content:"abc"}})} as Response)
+      expect(await readBookContent("book")).toMatchObject({content:"abc",offset:0,limit:10000,has_more:false})
+    } finally { spy.mockRestore() }
   })
   it("resolves the Directus book from Medusa product metadata", async () => {
     const graph=jest.fn().mockResolvedValue({data:[{metadata:{directus_book_id:"eea87bf3-d0af-4b3e-ac46-7f9ea2edd847"}}]})

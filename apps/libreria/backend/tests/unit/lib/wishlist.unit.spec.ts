@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { addWishlistItem, countInterest, interestCountKey, interestCountVersionKey, isWishlistItemType, publicBookOrigins, publicInterestCounts, removeWishlistItem, setInterestNotify } from "../../../src/lib/wishlist"
+import { addWishlistItem, countInterest, getOrCreateWishlist, interestCountKey, interestCountVersionKey, isWishlistItemType, productIdParam, publicBookOrigins, publicInterestCounts, removeWishlistItem, requestChannel, setInterestNotify } from "../../../src/lib/wishlist"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { WISHLIST_MODULE } from "../../../src/modules/wishlist"
 
@@ -33,6 +33,21 @@ function setup(product: unknown = imported, local = false) {
 const input = (type: "saved" | "interest", notify?: boolean) => ({ customerId: "customer", channelId: "channel", productId: "p", type, notify })
 
 describe("wishlist catalogue and interest rules", () => {
+  it("validates channel and product boundaries", () => {
+    expect(requestChannel({ publishable_key_context: { sales_channel_ids: ["channel"] } })).toBe("channel")
+    expect(() => requestChannel({})).toThrow("canal")
+    expect(productIdParam(" product ")).toBe(" product ")
+    for (const value of [null, "", "x".repeat(256)]) expect(() => productIdParam(value)).toThrow("libro")
+  })
+  it("creates a missing list and fails closed when a creation race is not recoverable", async () => {
+    const { service } = setup()
+    service.listWishlists.mockResolvedValueOnce([])
+    service.createWishlists.mockResolvedValue({ id: "new" })
+    expect(await getOrCreateWishlist(service as never, "customer", "channel")).toEqual({ id: "new" })
+    service.listWishlists.mockReset().mockResolvedValue([])
+    service.createWishlists.mockRejectedValue(new Error("database"))
+    await expect(getOrCreateWishlist(service as never, "customer", "channel")).rejects.toThrow("database")
+  })
   it("accepts only the two persisted wishlist item types", () => {
     expect(["saved", "interest"].every(isWishlistItemType)).toBe(true)
     expect(["", "Saved", "import", null, 1].some(isWishlistItemType)).toBe(false)
@@ -85,6 +100,7 @@ describe("wishlist catalogue and interest rules", () => {
     service.listWishlistItems.mockResolvedValue([{ id: "existing", notify: true }])
     await setInterestNotify(scope, { customerId: "customer", channelId: "channel", productId: "p", notify: false })
     expect(service.updateWishlistItems).toHaveBeenLastCalledWith({ id: "existing", notify: false })
+    expect(await setInterestNotify(scope, { customerId: "customer", channelId: "channel", productId: "p", notify: true })).toEqual({ id: "existing", notify: true })
   })
   it("refuses a notice change for a book without interest", async () => {
     const { scope } = setup()
@@ -99,6 +115,11 @@ describe("wishlist catalogue and interest rules", () => {
     expect(service.softDeleteWishlistItems).toHaveBeenCalledTimes(1)
     expect(service.softDeleteWishlistItems).toHaveBeenCalledWith(["a"])
     expect(cache.invalidate).toHaveBeenCalledTimes(1)
+    service.listWishlistItems.mockResolvedValue([{ id: "saved" }])
+    await removeWishlistItem(scope, { ...removal, type: "saved" })
+    expect(cache.invalidate).toHaveBeenCalledTimes(1)
+    service.listWishlists.mockResolvedValue([])
+    await removeWishlistItem(scope, removal)
   })
   it("recovers from concurrent list and item creation", async () => {
     const { scope, service } = setup()
@@ -116,6 +137,18 @@ describe("wishlist catalogue and interest rules", () => {
 })
 
 describe("interest counts", () => {
+  it("returns immediately when every requested count is cached", async () => {
+    const { scope, cache } = setup()
+    cache.get.mockResolvedValue(4)
+    expect(await countInterest(scope, "channel", ["a", "a"])).toEqual({ a: 4 })
+  })
+  it("counts imported public books and ignores draft or foreign products", async () => {
+    const { scope, services } = setup()
+    const builder: object = new Proxy({}, { get: (_t, name) => name === "then"
+      ? (resolve: (rows: unknown[]) => void) => resolve([{ product_id: "p", count: 2 }]) : () => builder })
+    services[ContainerRegistrationKeys.PG_CONNECTION] = () => builder
+    expect(await publicInterestCounts(scope, "channel", ["p"])).toEqual({ p: 2 })
+  })
   it("publishes counts and origins only for books visible in this channel", async () => {
     const national = { ...imported, metadata: { isbn: "978", erpnext_supply_origin: "national" } }
     const { scope } = setup(national)
