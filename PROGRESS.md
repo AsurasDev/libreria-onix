@@ -1,5 +1,31 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas del gate al 90 %
+
+21 nov 2026. Rama apilada `codex/gate-branch-coverage-90`, basada en el
+incremento de enriquecimiento editorial. El baseline de `test/quality`,
+`.agent-workflow` y `test/unit-coverage` era 882/1032 ramas (85.47 %). Solo se
+ampliaron pruebas: inventario y profiling de callables Python, errores y rutas
+CLI del recolector de cobertura, fingerprint/recibos/hooks/planes del gate, y
+outcomes de build, servicios, suites y dispatch del runner. No se modificó
+producción, instrumentación, exclusiones ni umbrales.
+
+Validación: las dos suites focales aprobaron 52/52. La primera medición completa
+dentro del sandbox quedó bloqueada porque ocho fixtures smoke no pudieron abrir
+sockets loopback (`EPERM`); la repetición exacta autorizada fuera del aislamiento
+aprobó las 434 pruebas. `make coverage-unit COVERAGE_APPS=gate` terminó con
+código 0 y dejó 2415/2575 líneas (93.79 %), 933/1032 ramas (90.41 %) y 169/176
+funciones (96.02 %), una mejora de 51 ramas cubiertas sin cambiar el
+denominador. `make verify-quick` necesitó la misma repetición autorizada después
+de que el sandbox bloqueara `registry.npmjs.org`; terminó con código 0 en todos
+los componentes y volvió a aprobar 434/434 pruebas del gate. Los avisos de npm,
+React, módulos experimentales y LibreSSL no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre el incremento
+de enriquecimiento. No se ejecutaron gate completo, commit, PR, despliegue ni
+producción en este bloque.
+
 ## Trabajo activo — cobertura de ramas del enriquecimiento editorial al 90 %
 
 21 nov 2026. Rama apilada `codex/enrichment-branch-coverage-90`, basada en el

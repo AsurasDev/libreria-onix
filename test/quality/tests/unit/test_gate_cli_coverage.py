@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -230,6 +231,94 @@ def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     with pytest.raises(RuntimeError,match='cambiaron'):gate.validate_or_run('core',force=True)
 
 
+def test_pr_gate_fingerprint_clean_and_git_fallbacks(tmp_path, monkeypatch):
+    from quality import pr_gate as gate
+    (tmp_path / '.git').mkdir()
+    (tmp_path / 'file.txt').write_text('owned')
+    (tmp_path / 'link.txt').symlink_to('file.txt')
+    monkeypatch.setattr(gate, 'git', lambda repo, *args: 'head')
+
+    def files(command, **kwargs):
+        return b'' if '--stage' in command else b'file.txt\0link.txt\0missing.txt\0'
+    monkeypatch.setattr(gate.subprocess, 'check_output', files)
+    assert len(gate.fingerprint(tmp_path)) == 64
+    monkeypatch.setattr(gate.subprocess, 'check_output', lambda command, **kwargs: b'160000 commit 0\tsubmodule\0' if '--stage' in command else b'')
+    with pytest.raises(RuntimeError, match='submódulos'): gate.fingerprint(tmp_path)
+    (tmp_path / 'directory').mkdir()
+    monkeypatch.setattr(gate.subprocess, 'check_output', lambda command, **kwargs: b'' if '--stage' in command else b'directory\0')
+    with pytest.raises(RuntimeError, match='sin importar'): gate.fingerprint(tmp_path)
+
+    monkeypatch.setattr(gate, 'git', lambda repo, *args: '')
+    gate.clean(tmp_path)
+    monkeypatch.setattr(gate, 'git', lambda repo, *args: 'dirty')
+    with pytest.raises(RuntimeError, match='guarda los cambios'): gate.clean(tmp_path)
+    monkeypatch.setattr(gate, 'git', lambda *args: (_ for _ in ()).throw(subprocess.CalledProcessError(1, 'git')))
+    assert gate.changed_paths('missing', tmp_path) == ['test/quality/run.py']
+
+
+def test_pr_gate_install_hooks_and_main_dispatch(tmp_path, monkeypatch, capsys):
+    from quality import pr_gate as gate
+    hooks = tmp_path / 'hooks'; hooks.mkdir()
+    active = hooks / 'custom'; active.write_text('#!/bin/sh\n'); active.chmod(0o755)
+    monkeypatch.setattr(gate, 'ROOT', tmp_path)
+    monkeypatch.setattr(gate, 'git', lambda repo, *args: str(hooks) if args[0] == 'rev-parse' else 'worktree ' + str(tmp_path))
+    monkeypatch.setattr(gate.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout='', returncode=0))
+    with pytest.raises(RuntimeError, match='hooks Git propios'): gate.install_hooks()
+    active.unlink()
+    gate.install_hooks()
+    assert 'Hook pre-push' in capsys.readouterr().out
+    monkeypatch.setattr(gate.subprocess, 'run', lambda *a, **k: SimpleNamespace(stdout='other-hooks', returncode=0))
+    with pytest.raises(RuntimeError, match='hooks propios'): gate.install_hooks()
+
+    events = []
+    monkeypatch.setattr(gate, 'install_hooks', lambda: events.append('install'))
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'install']); gate.main(); assert events == ['install']
+    monkeypatch.setattr(gate, 'fingerprint', lambda: 'digest')
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'source-hash']); gate.main(); assert 'digest' in capsys.readouterr().out
+    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'mode': 'component', 'components': ['gate']})
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'plan']); gate.main(); assert capsys.readouterr().out.strip() == 'component'
+    other = tmp_path / 'other'; other.mkdir()
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check', '--repo', str(other)])
+    with pytest.raises(RuntimeError, match='raíz del monorepo'): gate.main()
+
+    monkeypatch.setattr(gate, 'clean', lambda repo: events.append('clean'))
+    monkeypatch.setattr(gate, 'validate_or_run', lambda *args: events.append(('validate', args[0])))
+    calls = []
+    monkeypatch.setattr(gate.subprocess, 'run', lambda args, **kwargs: calls.append(args) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'create-pr', '--', '--draft'])
+    gate.main()
+    assert events[-2:] == ['clean', ('validate', 'component')]
+    assert calls[-1][-1] == '--draft'
+
+
+def test_pr_gate_cached_component_and_regular_check_outcomes(tmp_path, monkeypatch, capsys):
+    from quality import pr_gate as gate
+    missing = tmp_path / 'missing'
+    with pytest.raises(RuntimeError, match='checkout'): gate.fingerprint(missing)
+    receipt = tmp_path / 'receipt.json'; receipt.write_text('{}')
+    monkeypatch.setattr(gate, 'STATE', tmp_path); monkeypatch.setattr(gate, 'RECEIPT', receipt)
+    monkeypatch.setattr(gate, 'fingerprint', lambda: 'same')
+    monkeypatch.setattr(gate, 'valid_receipt', lambda *a, **k: True)
+    gate.validate_or_run('core')
+    assert 'recibo vigente' in capsys.readouterr().out
+
+    monkeypatch.setattr(gate, 'valid_receipt', lambda *a, **k: False)
+    monkeypatch.setattr(gate, 'require_coverage', lambda: 'coverage')
+    with pytest.raises(RuntimeError, match='plan changed'):
+        gate.validate_or_run('component', force=True, plan={'mode': 'integration'})
+    hashes = iter(['before', 'after'])
+    monkeypatch.setattr(gate, 'fingerprint', lambda: next(hashes))
+    monkeypatch.setattr(gate.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0))
+    with pytest.raises(RuntimeError, match='Sources changed'):
+        gate.validate_or_run('component', force=True, plan={'mode': 'component', 'components': ['gate']})
+
+    monkeypatch.setattr(gate, 'ROOT', tmp_path)
+    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'mode': 'component', 'components': ['gate']})
+    monkeypatch.setattr(gate, 'validate_or_run', lambda *a, **k: None)
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check'])
+    gate.main()
+
+
 def test_unit_coverage_measure_all_tool_paths(tmp_path,monkeypatch):
     coverage=load('coverage_extra','test/unit-coverage/run.py');monkeypatch.setattr(coverage,'ROOT',tmp_path)
     app=tmp_path/'app';(app/'tests/unit').mkdir(parents=True);(app/'tests/unit/a.test.mjs').write_text('')
@@ -246,6 +335,72 @@ def test_unit_coverage_measure_all_tool_paths(tmp_path,monkeypatch):
     node=coverage.measure('node',tmp_path/'reports');assert node['line_percent']==90;assert node['branch_percent']==50;assert node['function_percent']==75
     py=coverage.measure('py',tmp_path/'reports');assert py['lines']['covered']==9;assert py['branch_percent']==50;assert py['function_percent']==80
     php=coverage.measure('php',tmp_path/'reports');assert php['line_percent']==90;assert php['branch_percent']==50;assert php['function_percent']==80
+
+
+def test_unit_coverage_error_and_named_c8_outcomes(tmp_path, monkeypatch):
+    coverage = load('coverage_branch_outcomes', 'test/unit-coverage/run.py')
+    monkeypatch.setattr(coverage, 'ROOT', tmp_path)
+    with (tmp_path / 'log').open('w') as log, pytest.raises(RuntimeError, match='command exited 3'):
+        monkeypatch.setattr(coverage.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=3))
+        coverage.execute(['false'], tmp_path, {}, log)
+    for counts in ({'total': -1, 'covered': 0}, {'total': 1, 'covered': 2}):
+        with pytest.raises(RuntimeError, match='invalid branch'):
+            coverage.coverage_dimension(counts, 'branch')
+    assert coverage.coverage_dimension({'total': 0, 'covered': 0}, 'branch', 'not measured')[2]['reason'] == 'not measured'
+    coverage.validate_source_map_report('catalogo', {'dist/file.js': {}})
+    with pytest.raises(RuntimeError, match='retained dist'):
+        coverage.validate_source_map_report('mercadopago', {'dist/file.js': {}, 'total': {}})
+
+    apps = {'mercadopago': ('mp', 'c8', ['src/**/*.ts']),
+            'monitoring': ('monitor', 'c8', ['agent/**/*.cjs']),
+            'missing': ('missing', 'c8', ['src/**/*.js'])}
+    coverage.APPS = apps
+    for name, pattern in [('mp', 'a.test.cjs'), ('monitor', 'a.test.cjs')]:
+        (tmp_path / name / 'tests/unit').mkdir(parents=True)
+        (tmp_path / name / 'tests/unit' / pattern).write_text('')
+    (tmp_path / 'monitor/agent').mkdir()
+    stale = tmp_path / 'reports/monitoring/function-calls-stale.json'
+    stale.parent.mkdir(parents=True); stale.write_text('{}')
+
+    def execute(command, cwd, env, log):
+        if '--config' not in command:
+            return
+        name = 'mercadopago' if cwd.name == 'mp' else 'monitoring'
+        directory = tmp_path / 'reports' / name
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'coverage-summary.json').write_text(json.dumps({'total': {
+            'lines': {'total': 10, 'covered': 10}, 'branches': {'total': 4, 'covered': 4},
+            'functions': {'total': 2, 'covered': 2}}}))
+    monkeypatch.setattr(coverage, 'execute', execute)
+    assert coverage.measure('mercadopago', tmp_path / 'reports')['branch_percent'] == 100
+    assert coverage.measure('monitoring', tmp_path / 'reports')['function_percent'] == 100
+    assert not stale.exists()
+    with pytest.raises(RuntimeError, match='no unit test files'):
+        coverage.measure('missing', tmp_path / 'reports')
+
+
+def test_unit_coverage_main_validates_arguments_and_records_errors(tmp_path, monkeypatch):
+    coverage = load('coverage_main_outcomes', 'test/unit-coverage/run.py')
+    coverage.APPS = {'ok': ('.', 'python', ['owned']), 'bad': ('.', 'python', ['owned'])}
+    monkeypatch.setattr(coverage, 'ROOT', tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['coverage', 'unknown', '--output', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit): coverage.main()
+    monkeypatch.setattr(sys, 'argv', ['coverage', 'ok', '--minimum', '101', '--output', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit): coverage.main()
+
+    row = {'app': 'ok', 'lines': {'total': 10, 'covered': 9},
+           'branches': {'total': 2, 'covered': 1}, 'functions': {'total': 10, 'covered': 9},
+           'line_percent': 90, 'branch_percent': 50, 'function_percent': 90,
+           'branch_observation': {'status': 'measured'}, 'function_observation': {'status': 'measured'}}
+    monkeypatch.setattr(coverage, 'measure', lambda app, output: row.copy() if app == 'ok' else (_ for _ in ()).throw(RuntimeError('broken')))
+    monkeypatch.setattr(coverage.subprocess, 'check_output', lambda command, **kwargs: '' if kwargs.get('text') and 'status' in command else 'head' if kwargs.get('text') else b'patch')
+    summary = tmp_path / 'step-summary.md'; monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    monkeypatch.setattr(sys, 'argv', ['coverage', 'ok', 'bad', '--output', str(tmp_path / 'out')])
+    assert coverage.main() == 1
+    assert 'broken' in (tmp_path / 'out/summary.json').read_text()
+    assert '| ok | 90%' in summary.read_text()
+    monkeypatch.setattr(sys, 'argv', ['coverage', 'ok', '--output', str(tmp_path / 'out')])
+    assert coverage.main() == 0
 
 
 def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
@@ -509,3 +664,56 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     events.clear(); monkeypatch.setattr(sys, 'argv', ['run.py', 'baseline', '--path', 'core'])
     runner.main()
     assert events[-1][3]['update'] is True
+
+
+def test_quality_runner_additional_branch_outcomes(tmp_path, monkeypatch):
+    from quality import run as runner
+    calls = []
+    monkeypatch.setattr(runner.subprocess, 'check_output', lambda *a, **k: 'desktop\n')
+    monkeypatch.setattr(runner.subprocess, 'run', lambda args, **kwargs: calls.append(('subprocess', args)) or SimpleNamespace(returncode=0))
+    runner.run(['docker', 'build', '.'])
+    runner.run(['python', '--version'])
+    assert runner.ENV['DOCKER_CONTEXT'] == 'desktop'
+
+    state = tmp_path / '.local-quality'; state.mkdir()
+    monkeypatch.setattr(runner, 'ROOT', tmp_path); monkeypatch.setattr(runner, 'STATE', state)
+    monkeypatch.setattr(runner, 'ENV', {})
+    monkeypatch.setattr(runner, 'PATHS', {'core': {'markers': 'core'},
+                                         'directus-akeneo': {'markers': 'catalog'}})
+    import quality.pr_gate as gate
+    monkeypatch.setattr(gate, 'fingerprint', lambda: 'hash')
+    monkeypatch.setattr(gate, 'git', lambda *args: 'head')
+    monkeypatch.setitem(sys.modules, 'pr_gate', gate)
+    monkeypatch.delenv('QUALITY_PREBUILT', raising=False)
+    monkeypatch.setattr(runner, 'run', lambda args, **kwargs: calls.append(('run', args)) or SimpleNamespace(returncode=0, stdout=''))
+    monkeypatch.setattr(runner, 'compose', lambda *args, **kwargs: calls.append(('compose', args)) or SimpleNamespace(returncode=0))
+    runner.build_images('core')
+    assert any(kind == 'run' and args[:2] == ['docker', 'build'] for kind, args in calls)
+
+    monkeypatch.setenv('QUALITY_PREBUILT', '1')
+    monkeypatch.setattr(runner, 'run', lambda *a, **k: SimpleNamespace(stdout=json.dumps([{'Config': {'Labels': {'org.literaria.source-hash': 'other'}}}])))
+    with pytest.raises(RuntimeError, match='otras fuentes'): runner.build_images('core')
+
+    monkeypatch.delenv('QUALITY_PREBUILT', raising=False)
+    monkeypatch.setattr(runner, 'run', lambda args, **kwargs: calls.append(('run', args)) or SimpleNamespace(returncode=0, stdout=''))
+    monkeypatch.setattr(runner.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0))
+    runner.start_services('core')
+    assert (state / 'ready.json').exists()
+    monkeypatch.setattr(runner.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=1))
+    with pytest.raises(RuntimeError, match='usuario local'): runner.start_services('core')
+
+    runner.unit_suites()
+    assert any(kind == 'run' and '--target' in args for kind, args in calls)
+
+    events = []
+    monkeypatch.setattr(runner, 'prepare', lambda path, parallel=None: events.append(('prepare', bool(parallel))))
+    monkeypatch.setattr(runner, 'tests', lambda suite, path, **kwargs: events.append(('tests', suite, kwargs)))
+    monkeypatch.setattr(runner, 'clear_runtime', lambda: None)
+    (state / 'fixture.json').write_text('{}')
+    monkeypatch.setattr(sys, 'argv', ['run.py', 'all', '--path', 'core'])
+    runner.main()
+    assert ('prepare', True) in events
+    assert [event[1] for event in events if event[0] == 'tests'] == ['unit', 'visual', 'all']
+    (state / 'fixture.json').unlink()
+    monkeypatch.setattr(sys, 'argv', ['run.py', 'test', '--path', 'core'])
+    with pytest.raises(RuntimeError, match='qa-up'): runner.main()

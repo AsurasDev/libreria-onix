@@ -208,3 +208,44 @@ def test_empty_inventory_emits_honest_zero_denominator(tmp_path):
     assert combined['total'] == 0
     assert combined['covered'] == 0
     assert combined['callables'] == []
+
+
+def test_constant_fingerprints_cover_structured_and_opaque_values():
+    assert functions.normalized_constant((1, None))['tuple']
+    assert functions.normalized_constant(frozenset({1, 2}))['frozenset']
+    assert functions.normalized_constant(Ellipsis) == {'special': 'Ellipsis'}
+    assert functions.normalized_constant(object()) == {'type': 'object'}
+
+
+def test_inventory_rejects_duplicate_static_identities(tmp_path, monkeypatch):
+    source = tmp_path / 'owned.py'
+    source.write_text('value = 1\n')
+    record = {'id': 'same', 'path': 'owned.py', 'line': 1,
+              'name': 'callable', 'fingerprint': 'fingerprint'}
+    monkeypatch.setattr(functions, 'source_files', lambda root, sources: [source])
+    monkeypatch.setattr(functions, 'walk_code', lambda code, path, root: [record, record.copy()])
+    with pytest.raises(RuntimeError, match='duplicate Python callable'):
+        functions.build_inventory(tmp_path, ['owned.py'])
+
+
+def test_profiler_returns_non_integer_system_exit_and_cli_dispatches(tmp_path, monkeypatch):
+    write(tmp_path / 'owned/__init__.py', '')
+    write(tmp_path / 'owned/product.py', 'def value():\n    return 1\n')
+    write(tmp_path / 'exit_bad.py', 'raise SystemExit("bad")\n')
+    _, inventory_path = inventory(tmp_path)
+    calls = tmp_path / 'calls.json'
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert functions.profile_module(inventory_path, calls, 'exit_bad', []) == 1
+
+    output = tmp_path / 'output.json'
+    monkeypatch.setattr(functions, 'build_inventory', lambda root, sources: {'inventory': list(sources)})
+    assert functions.main(['inventory', '--root', str(tmp_path), '--output', str(output), 'owned']) == 0
+    assert json.loads(output.read_text()) == {'inventory': ['owned']}
+    monkeypatch.setattr(functions, 'profile_module', lambda *args: 7)
+    assert functions.main(['profile', '--inventory', str(inventory_path), '--output', str(output),
+                           '--module', 'sample', '--', 'one']) == 7
+    monkeypatch.setattr(functions, 'combine', lambda *args: {'combined': True})
+    assert functions.main(['combine', '--inventory', str(inventory_path), '--output', str(output),
+                           str(calls)]) == 0
+    assert json.loads(output.read_text()) == {'combined': True}
