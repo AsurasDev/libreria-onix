@@ -1,6 +1,6 @@
 # PROGRESS
 
-## Trabajo activo — gate de ramas al 90 % en cada PR
+## Completado localmente — gate de ramas al 90 % en cada PR
 
 21 nov 2026. Rama `codex/branch-coverage-gate-90`, apilada sobre el incremento
 final de storefronts. El runner ahora compara conteos crudos y exige 90 % de
@@ -18,10 +18,18 @@ siendo el comando que usa CI, por lo que el nuevo valor por defecto activa la
 protección en `unit-coverage-90`; `make qa-pr-check` consume el mismo reporte al
 crear el recibo local.
 
-Siguiente paso exacto: guardar el cambio, ejecutar la medición global de las
-doce aplicaciones sobre el HEAD limpio y confirmar que todas las ramas medidas
-superan 90 % y PIM conserva N/D estricto. Después ejecutar `make verify-quick` y
-el gate completo antes del PR draft. No se desplegó, fusionó ni tocó producción.
+La primera medición global con el umbral activo terminó con código 0. Las ramas
+medidas fueron backend 1430/1569 (91.14 %), Literaria 3958/4257 (92.98 %),
+Filosófica 3853/4148 (92.89 %), Segundazo 3622/3911 (92.61 %), catálogo 627/693
+(90.48 %), Mercado Pago 185/188 (98.40 %), n8n 34/35 (97.14 %), monitoring
+147/149 (98.66 %), inventario 501/550 (91.09 %), enriquecimiento 453/496
+(91.33 %) y gate 941/1040 (90.48 %). PIM conservó el N/D exacto de ramas y
+aprobó 13/13 líneas y 3/3 funciones. Todas las filas superaron también 90 % de
+líneas y funciones.
+
+Siguiente paso exacto: guardar esta bitácora, regenerar la cobertura global
+vinculada al HEAD limpio definitivo, repetir `make verify-quick` y ejecutar el
+gate completo antes del PR draft. No se desplegó, fusionó ni tocó producción.
 
 ## Completado localmente — cobertura de ramas de las tres tiendas al 90 %
 
