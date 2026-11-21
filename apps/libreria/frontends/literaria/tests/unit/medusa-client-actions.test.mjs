@@ -51,3 +51,28 @@ test('author categories normalize metadata, encode slugs and reject unrelated ca
   assert.deepEqual(await x.api.getAuthorCategories(), [])
   assert.equal(await x.api.getAuthorCategoryBySlug('x'), null)
 })
+
+test('missing arrays, absent counts and invalid optional party metadata stay bounded', async () => {
+  process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY = 'pk_test'
+  const odd = { id: null, handle: 2, name: false, parent_category: { handle: 'autores' },
+    metadata: { country: 1, born: '1980', died: null, bio: [], image: {} } }
+  let x = setup([
+    {},
+    { product_categories: [odd] },
+    { product_categories: [{ id: 'p', handle: 'numeric', name: 'Numeric', parent_category: { handle: 'editoriales' },
+      metadata: { city: 4, since: 2001, type: null, blurb: 9, logo: false } }] },
+    {}, {},
+  ])
+  assert.deepEqual(await x.api.getAuthors(), [])
+  const authors = await x.api.getAuthorCategories()
+  assert.deepEqual(authors[0], { id: 'null', handle: '2', name: 'false', metadata: {
+    country: undefined, born: undefined, died: undefined, bio: undefined, image: undefined } })
+  const publishers = await x.api.getPublishers()
+  assert.equal(publishers[0].since, 2001)
+  assert.equal(publishers[0].city, undefined)
+  assert.equal(await x.api.getPublisherBySlug('missing'), null)
+  assert.equal(await x.api.getAuthorCategoryBySlug('missing'), null)
+  assert.equal(x.calls[0][1].method, 'GET')
+  assert.equal(x.calls[0][1].headers['x-publishable-api-key'], 'pk_test')
+  delete process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
+})

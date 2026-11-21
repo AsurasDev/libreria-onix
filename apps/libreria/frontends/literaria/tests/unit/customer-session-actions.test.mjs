@@ -4,9 +4,9 @@ const { createLoader } = await import(`file://${process.cwd()}/tests/support/loa
 
 const token = payload => `head.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.tail`
 
-const setup = ({ authorized = true, separate = false, destination = 'account', callback = token({ actor_id: 'cus_1' }), cartId = 'cart_1', cart = { id: 'cart_1', customer_id: null, completed_at: null, items: [{ id: 'line_1' }] }, activeCart = null, cartError = null, pending = null, failCreate = false, failWishlist = false } = {}) => {
+const setup = ({ authorized = true, separate = false, destination = 'account', callback = token({ actor_id: 'cus_1' }), cartId = 'cart_1', cart = { id: 'cart_1', customer_id: null, completed_at: null, items: [{ id: 'line_1' }] }, activeCart = null, cartError = null, pending = null, failCreate = false, failWishlist = false, wishlistError = null } = {}) => {
   const calls = []
-  const values = new Map([['_login_destination', destination]])
+  const values = new Map(destination === null ? [] : [['_login_destination', destination]])
   if (pending !== null) values.set('wishlist_pending', pending)
   const cookieStore = { get: key => values.has(key) ? { value: values.get(key) } : undefined, set: (key, value, options) => { values.set(key, value); calls.push(['cookie:set', key, value, options]) }, delete: key => { values.delete(key); calls.push(['cookie:delete', key]) } }
   const fetch = async (path, options = {}) => {
@@ -18,7 +18,7 @@ const setup = ({ authorized = true, separate = false, destination = 'account', c
     if (path === '/store/customers/me/addresses') return { addresses: setup.addresses || [] }
     if (path === '/store/customers') { if (failCreate) throw Object.assign(new Error('create failed'), { status: 409, body: { code: 'duplicate' } }); return {} }
     if (path === '/auth/token/refresh') return { token: token({ actor_id: 'cus_new' }) }
-    if (path === '/store/wishlist') { if (failWishlist) throw Object.assign(new Error('gone'), { status: 404 }); return {} }
+    if (path === '/store/wishlist') { if (wishlistError) throw wishlistError; if (failWishlist) throw Object.assign(new Error('gone'), { status: 404 }); return {} }
     throw new Error(`unexpected ${path}`)
   }
   const sdk = {
@@ -152,4 +152,30 @@ test('checkout address save requires authentication and avoids normalized duplic
   assert.ok(x.calls.some(call => call[0] === 'createAddress'))
   assert.ok(x.calls.some(call => call[0] === 'revalidate' && call[1] === 'customers'))
   setup.addresses = undefined
+})
+
+test('session edge outcomes keep secure cookies, redirect sentinels and sparse claims bounded', async () => {
+  const previousNodeEnv = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    let x = setup({ cartId: null })
+    await assert.rejects(x.customer.signInWithGoogle(), /redirect:https:\/\/google\.example\/login/)
+    assert.equal(x.calls.find(call => call[0] === 'cookie:set')[3].secure, true)
+
+    const notFound = Object.assign(new Error('not found'), { digest: 'NEXT_NOT_FOUND;test' })
+    x = setup({ callback: notFound })
+    await assert.rejects(x.customer.completeGoogleSignIn('code', 'state', 'co'), error => error === notFound)
+
+    x = setup({ destination: null, callback: token({ user_metadata: { email: '', given_name: '' },
+      app_metadata: { email: 'fallback@example.com', first_name: 'Fallback', last_name: '' } }), cartId: null })
+    await assert.rejects(x.customer.completeGoogleSignIn('code', 'state', 'co'), /redirect:\/account/)
+    const body = x.calls.find(call => call[0] === 'fetch' && call[1] === '/store/customers')[2].body
+    assert.deepEqual(body, { email: 'fallback@example.com', first_name: 'Fallback' })
+
+    const pending = { productId: 'prod_1', type: 'interest', notify: false, returnTo: '/producto/libro' }
+    x = setup({ destination: 'wishlist', pending, wishlistError: new Error('offline') })
+    await assert.rejects(x.customer.completeGoogleSignIn('code', 'state', 'co'), /result=error/)
+  } finally {
+    process.env.NODE_ENV = previousNodeEnv
+  }
 })

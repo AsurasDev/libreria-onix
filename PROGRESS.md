@@ -36,11 +36,60 @@ terminó con código 0 en todos los componentes y aprobó 435/435 pruebas del ga
 Los avisos ya conocidos de React, módulos experimentales y LibreSSL no fueron
 fatales.
 
-Siguiente paso exacto: localizar el archivo que cambia ±1 comparando reportes
-por archivo y convertir su temporizador/outcome asíncrono en una prueba
-determinista; después repetir dos mediciones y continuar con pruebas de ramas
-reales hasta 90 %. No se ejecutaron gate completo, commit, PR, despliegue ni
+Siguiente paso exacto: medir el checkpoint funcional ya preparado encima de
+esta corrección y continuar con outcomes reales hasta 90 % por tienda. La
+variación residual de un único outcome no puede alterar ese umbral, pero debe
+seguir documentada. No se ejecutaron gate completo, PR, despliegue ni
 producción en este bloque.
+
+## Checkpoint previo — cobertura de ramas de las tres tiendas
+
+21 nov 2026. Rama apilada `codex/storefront-branch-coverage-90`, basada en el
+incremento del backend. Los baselines eran Literaria 3737/4723 (79.12 %),
+Filosófica 3641/4564 (79.78 %) y Segundazo 3477/4367 (79.62 %). Solo se
+ampliaron pruebas y soporte de pruebas para contratos reales de catálogo,
+sesión, wishlist, búsqueda, producto, checkout, pagos, cuenta, adaptadores y
+componentes interactivos. El loader compartido ahora resuelve
+`process.cwd()/src`, de modo que los wrappers ejecutan la fuente de la tienda
+llamadora; se retiraron los wrappers que revelaron diferencias legítimas. No se
+modificó producción, exclusiones ni umbrales. También se retiró el barrido
+genérico de todos los módulos; no cuenta como acreditación funcional.
+
+La suite completa aprobó 445/445 pruebas en Literaria, 457/457 en Filosófica y
+405/405 en Segundazo. La medición oficial conjunta
+`make coverage-unit COVERAGE_APPS="literaria filosofica segundazo"` terminó con
+código 0 por conservar el gate vigente de líneas y dejó: Literaria 21167/22093
+líneas (95.81 %), 4326/5044 ramas (85.77 %) y 860/951 funciones (90.43 %);
+Filosófica 21055/21981 líneas (95.79 %), 4155/4838 ramas (85.88 %) y 846/934
+funciones (90.58 %); Segundazo 20493/21454 líneas (95.52 %), 3924/4598 ramas
+(85.34 %) y 815/903 funciones (90.25 %). Por tanto faltan, sin expansión del
+denominador, 214, 200 y 215 ramas respectivamente para llegar a 90 %; el
+objetivo de este bloque no está aprobado.
+
+`git diff --check` aprobó. El primer `make verify-quick` no ejecutó lint porque
+pnpm pidió confirmar la recreación de `node_modules` sin TTY; la repetición
+`CI=true` dentro del sandbox quedó bloqueada descargando paquetes desde
+`registry.npmjs.org`. Se detuvo ese reintento y la misma orden, autorizada fuera
+del sandbox, terminó con código 0: backend 320 pruebas; tiendas 445/457/405;
+Mercado Pago 29; catálogo 77 unitarias y 2 integraciones; n8n 5 unitarias y 8
+workflows; inventario 60; enriquecimiento 105; monitoring 10 más su integración
+HTTP; y gate 434/434. Los avisos de npm, React, módulos experimentales y
+LibreSSL ya conocidos no fueron fatales.
+
+Diagnóstico reproducible: el reporte consolidado conserva entre 9 y 27 ramas
+unitarias por módulo mapeadas a helpers de transpile TS/CommonJS, imports,
+firmas y JSX estático aun cuando los outcomes funcionales focales de esos
+módulos superan 90 %. Añadir otro archivo de pruebas puede expandir el
+denominador: una repetición de Segundazo pasó de 3877/4561 a 3898/4582
+(+21/+21), y los últimos outcomes compartidos de Filosófica produjeron delta
++0/+0 porque ya estaban acreditados. No se ocultó esta brecha con cargas
+genéricas ni cambios de instrumentación.
+
+Este checkpoint se guardó localmente y ahora se reaplica sobre la corrección de
+source maps descrita arriba. Sus métricas anteriores no son comparables con el
+denominador corregido; deben sustituirse por una nueva medición oficial antes de
+crear el PR de pruebas. No ejecutar el gate de PR, crear el PR, desplegar ni
+tocar producción mientras este bloque siga bajo 90 %.
 
 ## Trabajo activo — cobertura de ramas del backend al 90 %
 

@@ -23,7 +23,8 @@ const authors = [{ slug: 'ana', name: 'Ana País', country: 'Colombia', born: 19
 const publishers = [{ slug: 'casa-sur', name: 'Casa Sur', city: 'Bogotá', since: 1999, blurb: 'Editorial pequeña del planeta' }]
 const collections = [{ slug: 'planeta', short: 'Planeta azul', count: 30, bg: '#fff', fg: '#000' }]
 
-const searchSetup = ({ query = 'planeta', filter = 'todos', sort = 'relevance', limit = 24 } = {}) => {
+const searchSetup = ({ query = 'planeta', filter = 'todos', sort = 'relevance', limit = 24,
+  searchBooks = books, searchAuthors = authors, searchPublishers = publishers, searchCollections = collections } = {}) => {
   const writes = [], effects = [], replacements = [], intervals = [], cleared = []
   const values = [query, filter, sort, limit, 0]
   let stateIndex = 0
@@ -48,7 +49,7 @@ const searchSetup = ({ query = 'planeta', filter = 'todos', sort = 'relevance', 
   globalThis.window = { location: { href: `https://example.test/busqueda${query ? `?q=${query}` : ''}` } }
   globalThis.setInterval = (fn, ms) => { intervals.push([fn, ms]); return 9 }
   globalThis.clearInterval = id => cleared.push(id)
-  const tree = SearchView({ books, authors, publishers, collections })
+  const tree = SearchView({ books: searchBooks, authors: searchAuthors, publishers: searchPublishers, collections: searchCollections })
   return { tree, writes, effects, replacements, intervals, cleared, restore: () => Object.assign(globalThis, old) }
 }
 
@@ -86,7 +87,42 @@ test('search view executes every sort, filter, query action, suggestion and rota
   } finally { empty.restore() }
 })
 
-const collectionSetup = ({ sort = 'curated', view = 'grid', filters = { genre: 'Todos', publisher: 'Todos', format: 'Todos' }, restored = false, pendingScroll = null, storageThrows = false } = {}) => {
+test('search view renders singular, sparse parties, empty examples and both load-more sources', () => {
+  let x = searchSetup({ query: 'único', searchBooks: [{ ...books[0], id: 'only', title: 'Único' }],
+    searchAuthors: [], searchPublishers: [], searchCollections: [] })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    assert.ok(nodes.some(node => node.props.className === 'bus-summary__label' && String(node.props.children).includes('resultado')))
+  } finally { x.restore() }
+
+  const manyAuthors = Array.from({ length: 25 }, (_, index) => ({ slug: `ana-${index}`, name: `Ana ${index}`, country: '', bio: '' }))
+  x = searchSetup({ query: 'ana', filter: 'autores', searchBooks: [], searchAuthors: manyAuthors,
+    searchPublishers: [], searchCollections: [] })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    const more = nodes.find(node => node.props.className?.includes('bus-empty__btn--primary'))
+    assert.ok(more)
+    more.props.onClick()
+    assert.ok(x.writes.some(([index, value]) => index === 3 && value === 48))
+  } finally { x.restore() }
+
+  x = searchSetup({ query: 'casa', filter: 'editoriales', searchBooks: [], searchAuthors: [], searchCollections: [],
+    searchPublishers: [{ slug: 'casa', name: 'Casa', city: '', since: 2001, blurb: '' }] })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    assert.ok(nodes.some(node => node.props.className === 'res-card__meta'))
+    assert.equal(nodes.some(node => node.props.className === 'res-card__blurb'), false)
+  } finally { x.restore() }
+
+  x = searchSetup({ query: '', searchBooks: [], searchAuthors: [], searchPublishers: [], searchCollections: [] })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    assert.equal(nodes.some(node => node.props.className === 'bus-blank__examples'), false)
+  } finally { x.restore() }
+})
+
+const collectionSetup = ({ sort = 'curated', view = 'grid', filters = { genre: 'Todos', publisher: 'Todos', format: 'Todos' }, restored = false, pendingScroll = null, storageThrows = false,
+  collectionBooks = books, catalog = true, intersects = true, collection = { slug: 'todos', short: 'Todos los libros' } } = {}) => {
   const writes = [], effects = [], layouts = [], calls = [], refs = [{ current: {} }, { current: 8 }]
   const values = [sort, view, filters, 8, restored, pendingScroll]
   let stateIndex = 0, refIndex = 0
@@ -114,8 +150,8 @@ const collectionSetup = ({ sort = 'curated', view = 'grid', filters = { genre: '
     requestAnimationFrame: fn => { calls.push(['raf']); fn(); return 4 }, cancelAnimationFrame: id => calls.push(['cancel', id]),
     scrollTo: value => calls.push(['scroll', value]), addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name),
   }
-  globalThis.IntersectionObserver = class { constructor(fn, options) { this.fn = fn; calls.push(['io', options]); } observe(el) { calls.push(['observe', el]); this.fn([{ isIntersecting: true }]) } disconnect() { calls.push(['disconnect']) } }
-  const tree = CollectionView({ collection: { slug: 'todos', short: 'Todos los libros' }, collectionIndex: -1, books, authorCount: 2, publisherCount: 2, blurb: 'Todo', isCatalog: true })
+  globalThis.IntersectionObserver = class { constructor(fn, options) { this.fn = fn; calls.push(['io', options]); } observe(el) { calls.push(['observe', el]); this.fn([{ isIntersecting: intersects }]) } disconnect() { calls.push(['disconnect']) } }
+  const tree = CollectionView({ collection, collectionIndex: -1, books: collectionBooks, authorCount: 2, publisherCount: 2, blurb: 'Todo', isCatalog: catalog })
   return { tree, writes, effects, layouts, calls, listeners, restore: () => Object.assign(globalThis, old) }
 }
 
@@ -139,4 +175,34 @@ test('collection view executes sorting, filtering, persistence, scroll and infin
   }
   const blocked = collectionSetup({ storageThrows: true })
   try { [...blocked.layouts, ...blocked.effects].forEach(effect => effect()); assert.ok(blocked.writes.some(([index]) => index === 4)) } finally { blocked.restore() }
+})
+
+test('collection view covers empty collections, unmatched filters, sparse cards and non-link captures', () => {
+  let x = collectionSetup({ collectionBooks: [], catalog: false, collection: { slug: 'vacia', short: 'Vacía' } })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    assert.ok(nodes.some(node => node.props.className === 'col-empty'))
+    assert.equal(nodes.some(node => node.props.className === 'col-toolbar'), false)
+    assert.equal(nodes.some(node => node.props.className === 'col-pager col-pager--infinite'), false)
+  } finally { x.restore() }
+
+  const sparse = [{ ...books[0], author: '', publisher: '', year: 0, genre: '', format: '' }]
+  x = collectionSetup({ collectionBooks: sparse, filters: { genre: 'missing', publisher: 'Todos', format: 'Todos' }, intersects: false })
+  try {
+    const effects = [...x.layouts, ...x.effects]
+    effects.forEach(effect => effect())
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    assert.ok(nodes.some(node => node.props.className === 'col-empty'))
+    const root = nodes.find(node => node.props.className === 'page-coleccion')
+    root.props.onClickCapture({ target: { closest: () => null } })
+    assert.equal(x.calls.some(call => call[0] === 'store'), false)
+    assert.equal(x.writes.some(([index]) => index === 3), false)
+  } finally { x.restore() }
+
+  x = collectionSetup({ collectionBooks: sparse, catalog: false })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    assert.ok(nodes.some(node => node.props.className === 'card'))
+    assert.ok(nodes.some(node => node.props.className === 'col-pager__end'))
+  } finally { x.restore() }
 })

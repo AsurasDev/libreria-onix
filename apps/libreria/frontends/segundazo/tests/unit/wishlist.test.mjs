@@ -62,6 +62,7 @@ test('wishlist reducer: a second toggle while one is in flight is ignored', () =
 test('wishlist reducer: unreadable ids keep the list and let the account page seed it', () => {
   const unknown = wishlistReducer(hydrated(), { type: 'hydrate', ids: null, signedIn: true })
   assert.equal(unknown.known, false)
+  assert.equal(wishlistReducer(unknown, { type: 'hydrate', ids: null, signedIn: true }), unknown)
   assert.deepEqual([...unknown.saved], ['p1'])
   const seeded = wishlistReducer(unknown, { type: 'seed', saved: ['p7'] })
   assert.ok(seeded.saved.has('p7'))
@@ -74,6 +75,50 @@ test('wishlist reducer: a snapshot never overrides a request still on the way', 
   const started = wishlistReducer(hydrated(), { type: 'start', list: 'saved', id: 'p3', on: true })
   const refreshed = wishlistReducer(started, { type: 'hydrate', ids: { saved: ['p1'], interest: [] } })
   assert.ok(refreshed.saved.has('p3'))
+})
+
+test('wishlist reducer: shared interest state covers notices, deltas, commits and counts', () => {
+  let state = wishlistReducer(emptyWishlistState(), { type: 'hydrate', ids: {
+    saved: [], interest: [{ product_id: 'p2', notify: false }],
+  } })
+  assert.equal(state.interest.get('p2'), false)
+  state = wishlistReducer(state, { type: 'counts', counts: { p2: 3, invalid: null } })
+  assert.equal(state.counts.get('p2'), 3)
+  assert.equal(state.counts.has('invalid'), false)
+
+  state = wishlistReducer(state, { type: 'start', list: 'interest', id: 'p2', on: false })
+  assert.equal(state.interest.has('p2'), false)
+  assert.equal(state.countDelta.get('p2'), -1)
+  state = wishlistReducer(state, { type: 'rollback', list: 'interest', id: 'p2', on: false, notify: false })
+  assert.equal(state.interest.get('p2'), false)
+  assert.equal(state.countDelta.has('p2'), false)
+
+  state = wishlistReducer(state, { type: 'start', list: 'interest', id: 'p3', on: true, notify: true })
+  state = wishlistReducer(state, { type: 'counts', counts: { p3: 8 } })
+  assert.equal(state.countDelta.get('p3'), 1)
+  state = wishlistReducer(state, { type: 'commit', list: 'interest', id: 'p3', count: 9 })
+  assert.equal(state.counts.get('p3'), 9)
+  assert.equal(state.countDelta.has('p3'), false)
+  assert.equal(state.inFlight.size, 0)
+
+  assert.equal(wishlistReducer(state, { type: 'counts', counts: { p3: 10 } }), state)
+  assert.equal(wishlistReducer(state, { type: 'counts', counts: {} }), state)
+  assert.equal(wishlistReducer(state, { type: 'notify', id: 'missing', notify: true }), state)
+  assert.equal(wishlistReducer(state, { type: 'notify', id: 'p3', notify: false }).interest.get('p3'), false)
+})
+
+test('wishlist reducer: seeding interest is conservative and snapshots preserve in-flight removals', () => {
+  const known = hydrated()
+  const unknown = wishlistReducer(known, { type: 'hydrate', ids: null, signedIn: true })
+  const seeded = wishlistReducer(unknown, { type: 'seed', saved: [], interest: [
+    { product_id: 'p4', notify: false }, { product_id: 'p4', notify: true },
+  ] })
+  assert.equal(seeded.interest.get('p4'), false)
+  assert.equal(wishlistReducer(seeded, { type: 'seed', saved: [], interest: [] }), seeded)
+
+  let removing = wishlistReducer(seeded, { type: 'start', list: 'interest', id: 'p4', on: false })
+  removing = wishlistReducer(removing, { type: 'hydrate', ids: { saved: [], interest: [{ product_id: 'p4', notify: true }] } })
+  assert.equal(removing.interest.has('p4'), false)
 })
 
 test('returnTo: only same-origin paths survive the Google round trip', () => {

@@ -8,7 +8,13 @@ import { createRequire } from 'node:module'
 import { Writable } from 'node:stream'
 import ts from 'typescript'
 
-const src = new URL('../../src/', import.meta.url).pathname
+// Several storefront suites reuse these behavioral contracts from their own
+// package. Resolve the application under test from that package's working
+// directory so an imported contract exercises the caller's source tree, not
+// Literaria's copy. Direct invocations outside a storefront keep the local
+// Literaria fallback.
+const callerSrc = path.join(process.cwd(), 'src')
+const src = fs.existsSync(callerSrc) ? callerSrc : new URL('../../src/', import.meta.url).pathname
 const nodeRequire = createRequire(import.meta.url)
 const EXTENSIONS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx']
 

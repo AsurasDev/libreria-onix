@@ -5,7 +5,7 @@ const { createLoader } = await import(`file://${process.cwd()}/tests/support/loa
 const h = React.createElement
 const book = { id: 'p1', title: 'Libro', author: 'Ana', origin: 'import', interestAllowed: true }
 
-const setup = ({ customer = { firstName: 'Ana' }, ids = { saved: [], interest: [] }, addResult = { ok: true, interestCount: 4 }, removeResult = { ok: true, interestCount: 2 }, notifyResult = { ok: true }, loginError = null, countResult = { p1: 3 }, search = '' } = {}) => {
+const setup = ({ customer = { firstName: 'Ana' }, ids = { saved: [], interest: [] }, addResult = { ok: true, interestCount: 4 }, addError = null, removeResult = { ok: true, interestCount: 2 }, notifyResult = { ok: true }, loginError = null, countResult = { p1: 3 }, search = '' } = {}) => {
   let stateIndex = 0
   const stateValues = [null, null, []], stateCurrent = [...stateValues]
   const stateWrites = [], dispatches = [], calls = [], replacements = [], captures = [], restores = [], effects = [], timers = []
@@ -24,7 +24,7 @@ const setup = ({ customer = { firstName: 'Ana' }, ids = { saved: [], interest: [
     react: { ...React, useState, useReducer, useRef, useCallback: fn => fn, useMemo: fn => fn(), useEffect: fn => { effects.push(fn); fn() } },
     'next/navigation': { useRouter: () => ({ replace: (...args) => replacements.push(args) }), usePathname: () => '/producto/libro' },
     '@lib/data/wishlist': {
-      addToWishlist: async (...args) => { calls.push(['add', ...args]); return addResult },
+      addToWishlist: async (...args) => { calls.push(['add', ...args]); if (addError) throw addError; return addResult },
       removeFromWishlist: async (...args) => { calls.push(['remove', ...args]); return removeResult },
       setInterestNotify: async (...args) => { calls.push(['notify', ...args]); return notifyResult },
       getInterestCounts: async idsToGet => { calls.push(['counts', idsToGet]); return countResult },
@@ -123,4 +123,69 @@ test('redirect-shaped login errors are rethrown and URL replay removes control p
     assert.equal(x.replacements[0][0], '/producto/libro?q=uno#detalle')
     assert.ok(x.stateWrites.some(([index, value]) => index === 2 && value.some(item => item.tone === 'error')))
   } finally { x.restoreGlobals() }
+})
+
+test('signed-in removals use the delete action and ignore repeated in-flight toggles', async () => {
+  let x = setup({ ids: { saved: ['p1'], interest: [] } })
+  try {
+    x.value.toggleSave(book)
+    x.value.toggleSave(book)
+    await settle()
+    assert.equal(x.calls.filter(call => call[0] === 'remove').length, 1)
+    assert.ok(x.stateWrites.some(([index, value]) => index === 2 && value.some(item => item.message.includes('Quitado'))))
+  } finally { x.restoreGlobals() }
+
+  x = setup({ ids: { saved: [], interest: [{ product_id: 'p1', notify: true }] } })
+  try {
+    x.value.toggleInterest(book)
+    await settle()
+    assert.ok(x.calls.some(call => call[0] === 'remove' && call[2] === 'interest'))
+    assert.ok(x.stateWrites.some(([index, value]) => index === 2 && value.some(item => item.message.includes('interés'))))
+  } finally { x.restoreGlobals() }
+})
+
+test('transport exceptions rollback and notice no-ops avoid server requests', async () => {
+  const x = setup({ addError: new Error('network'), ids: { saved: [], interest: [{ product_id: 'p1', notify: false }] } })
+  try {
+    x.value.toggleSave(book)
+    await settle()
+    assert.ok(x.dispatches.some(action => action.type === 'rollback'))
+    assert.ok(x.stateWrites.some(([index, value]) => index === 2 && value.some(item => item.tone === 'error')))
+    x.value.setNotify('missing', true)
+    x.value.setNotify('p1', false)
+    await settle()
+    assert.equal(x.calls.filter(call => call[0] === 'notify').length, 0)
+  } finally { x.restoreGlobals() }
+})
+
+test('count requests are split at one hundred and are not scheduled twice', async () => {
+  const countResult = Object.fromEntries(Array.from({ length: 105 }, (_, id) => [`p${id}`, id]))
+  const x = setup({ countResult })
+  try {
+    const ids = Array.from({ length: 105 }, (_, id) => `p${id}`)
+    x.value.requestCounts(ids)
+    x.value.requestCounts(ids)
+    assert.equal(x.timers.length, 1)
+    await x.timers[0].fn()
+    assert.deepEqual(x.calls.filter(call => call[0] === 'counts').map(call => call[1].length), [100, 5])
+  } finally { x.restoreGlobals() }
+})
+
+test('signed-in replay confirms saved and interest results while signed-out replay only cleans the URL', () => {
+  for (const [result, ids, step] of [
+    ['saved', { saved: ['p1'], interest: [] }, null],
+    ['interest', { saved: [], interest: [{ product_id: 'p1', notify: true }] }, 'confirm'],
+  ]) {
+    const x = setup({ ids, search: `?wl=${result}&wl_pid=p1` })
+    try {
+      if (step) assert.ok(x.stateWrites.some(([, value]) => value?.step === step))
+      else assert.ok(x.stateWrites.some(([index, value]) => index === 2 && value.some(item => item.message.includes('Guardado'))))
+      assert.equal(x.replacements[0][0], '/producto/libro#detalle')
+    } finally { x.restoreGlobals() }
+  }
+  const signedOut = setup({ customer: null, ids: null, search: '?wl=saved&wl_pid=p1' })
+  try {
+    assert.equal(signedOut.replacements.length, 1)
+    assert.equal(signedOut.stateWrites.some(([, value]) => value?.step), false)
+  } finally { signedOut.restoreGlobals() }
 })

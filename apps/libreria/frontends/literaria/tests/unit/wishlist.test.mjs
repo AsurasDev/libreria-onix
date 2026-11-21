@@ -12,7 +12,7 @@ const load = createLoader({
     getInterestCounts: notCalled, startWishlistLogin: notCalled,
   },
 })
-const { wishlistReducer, emptyWishlistState, interestCountOf, wishlistKey } = load('modules/literaria/lib/wishlist-store.tsx')
+const { wishlistReducer, emptyWishlistState, interestCountOf, wishlistKey, toWishBook } = load('modules/literaria/lib/wishlist-store.tsx')
 const { safeReturnTo, withWishlistResult, parseWishlistPending } = load('lib/wishlist-config.ts')
 
 const hydrated = (ids = { saved: ['p1'], interest: [{ product_id: 'p2', notify: false }] }) =>
@@ -108,6 +108,40 @@ test('wishlist reducer: the notice toggle only applies to books of interest', ()
   const state = hydrated()
   assert.equal(wishlistReducer(state, { type: 'notify', id: 'p2', notify: true }).interest.get('p2'), true)
   assert.equal(wishlistReducer(state, { type: 'notify', id: 'p1', notify: true }), state)
+})
+
+test('wishlist reducer: conversion and sparse snapshots use explicit public defaults', () => {
+  assert.deepEqual(toWishBook({ id: 'p', title: 'Libro', author: 'Ana' }), {
+    id: 'p', title: 'Libro', author: 'Ana', coverUrl: undefined, color: undefined, fg: undefined,
+    origin: null, importStage: null, interestAllowed: false,
+  })
+  assert.equal(wishlistReducer(emptyWishlistState(), { type: 'hydrate', ids: null, signedIn: false }).known, true)
+  const unknown = wishlistReducer(hydrated(), { type: 'hydrate', ids: null, signedIn: true })
+  assert.equal(wishlistReducer(unknown, { type: 'hydrate', ids: null, signedIn: true }), unknown)
+  assert.equal(wishlistReducer(unknown, { type: 'seed' }), unknown)
+})
+
+test('wishlist reducer: in-flight saved and interest choices win every snapshot race', () => {
+  let savedOff = wishlistReducer(hydrated(), { type: 'start', list: 'saved', id: 'p1', on: false })
+  savedOff = wishlistReducer(savedOff, { type: 'hydrate', ids: { saved: ['p1'], interest: [] } })
+  assert.equal(savedOff.saved.has('p1'), false)
+
+  let interestOn = wishlistReducer(hydrated(), { type: 'start', list: 'interest', id: 'p3', on: true, notify: false })
+  interestOn = wishlistReducer(interestOn, { type: 'hydrate', ids: { saved: [], interest: [] } })
+  assert.equal(interestOn.interest.get('p3'), false)
+
+  let interestOff = wishlistReducer(hydrated(), { type: 'start', list: 'interest', id: 'p2', on: false })
+  interestOff = wishlistReducer(interestOff, { type: 'hydrate', ids: { saved: [], interest: [{ product_id: 'p2', notify: true }] } })
+  assert.equal(interestOff.interest.has('p2'), false)
+})
+
+test('wishlist reducer: invalid counts are ignored and displayed totals never become negative', () => {
+  const initial = wishlistReducer(hydrated(), { type: 'counts', counts: { p2: 0, invalid: 'many' } })
+  assert.equal(initial.counts.has('invalid'), false)
+  const removing = wishlistReducer(initial, { type: 'start', list: 'interest', id: 'p2', on: false })
+  assert.equal(interestCountOf(removing, 'p2'), 0)
+  const restored = wishlistReducer(removing, { type: 'rollback', list: 'interest', id: 'p2', on: false, notify: false })
+  assert.equal(restored.countDelta.has('p2'), false)
 })
 
 test('returnTo: only same-origin paths survive the Google round trip', () => {
