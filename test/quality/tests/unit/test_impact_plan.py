@@ -154,6 +154,11 @@ def test_hook_installation_migrates_only_known_worktree_paths(monkeypatch):
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as folder:
         repo = Path(folder)
+        # Docker Desktop maps this disposable host directory to a different UID.
+        # Scope the exception to this repository and this test process only.
+        monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+        monkeypatch.setenv('GIT_CONFIG_KEY_0', 'safe.directory')
+        monkeypatch.setenv('GIT_CONFIG_VALUE_0', folder)
         subprocess.run(['git', 'init', '-q', folder], check=True)
         subprocess.run(['git', '-C', folder, 'config', 'core.hooksPath',
                         str(repo/'.githooks')], check=True)

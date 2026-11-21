@@ -39,11 +39,16 @@ def test_runtime_data_and_unknown_paths_require_tests(path):
 
 
 @pytest.fixture
-def repo():
+def repo(monkeypatch):
     state = ROOT / ".local-quality"
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as folder:
         root = Path(folder)
+        # Docker Desktop exposes this host-backed directory with a different UID.
+        # Trust only the disposable repository created by this fixture.
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", folder)
         git = lambda *args: subprocess.check_output(["git", "-C", folder, *args])
         git("init", "-q")
         git("config", "user.name", "Scope tests")

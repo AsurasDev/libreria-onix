@@ -24,9 +24,16 @@ componentes. La cobertura de las doce aplicaciones aprobó sobre `21b5f45`. El
 primer gate integral aprobó 79/80 y falló únicamente porque la navegación al PDP
 terminó justo después del timeout Playwright de 5 s; el snapshot ya mostraba el
 heading exacto. Se conserva la misma aserción y se le da una ventana acotada de
-15 s, coherente con la convergencia del recorrido. Siguiente paso exacto: guardar
-este ajuste, regenerar la cobertura del nuevo HEAD, repetir el gate integral y
-publicar el SHA aprobado en el PR #49. No se fusionó, desplegó ni tocó Railway.
+15 s, coherente con la convergencia del recorrido. La repetición detectó una
+imagen `tools` antigua que ejecutaba `node --test` sin glob y quedó esperando el
+`medusa-spy`; tras reconstruirla desde el HEAD, el runner llegó al gate unitario
+y expuso que Git rechaza por `dubious ownership` los repositorios temporales
+creados sobre el bind mount de Docker Desktop. Los fixtures ahora declaran como
+seguro únicamente su directorio desechable mediante configuración efímera; las
+70 pruebas focales pasan dentro del mismo runner Docker. Siguiente paso exacto:
+guardar este ajuste, regenerar la cobertura del nuevo HEAD, repetir
+`verify-quick` y el gate integral, y publicar el SHA aprobado en el PR #49. No se
+fusionó, desplegó ni tocó Railway.
 
 ## Trabajo activo — PR consolidado #49
 
