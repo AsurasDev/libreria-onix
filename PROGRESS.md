@@ -1,5 +1,29 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas del catálogo al 90 %
+
+21 nov 2026. Rama apilada `codex/catalog-branch-coverage-90`, basada en el PR
+#39. El baseline de `apps/catalogo-libros` era 613/686 ramas (89.36 %). Solo se
+ampliaron pruebas: la cola de sincronización acredita el estado pendiente y la
+fusión conservadora del delta más antiguo; la política pública cubre respuestas
+Directus sin `data`, reconciliación ya estable y rollback sin recursos; y el
+catálogo Akeneo verifica idiomas conocidos y el fallback de locale. No se
+modificó producción, instrumentación, exclusiones ni umbrales.
+
+Validación focal: 20/20 pruebas aprobaron. La medición oficial
+`make coverage-unit COVERAGE_APPS=catalogo` terminó con código 0 y dejó
+3306/3538 líneas (93.44 %), 627/693 ramas (90.48 %) y 115/125 funciones
+(92.00 %). El denominador de ramas creció al materializar outcomes adicionales
+de V8; estos conteos son el resultado autoritativo. El primer
+`make -C apps/catalogo-libros verify-quick` aprobó lint y 77/77 unitarias, pero
+el sandbox bloqueó las dos integraciones con `listen EPERM 127.0.0.1`; la
+repetición exacta autorizada fuera del aislamiento aprobó lint, 77/77 unitarias
+y 2/2 integraciones.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre #39. No se
+ejecutaron gate completo, commit, PR, despliegue ni producción en este bloque.
+
 ## Trabajo activo — cobertura de requisitos de rendimiento al 90 %
 
 20 nov 2026. Rama apilada `feat/performance-requirement-coverage-90`, basada

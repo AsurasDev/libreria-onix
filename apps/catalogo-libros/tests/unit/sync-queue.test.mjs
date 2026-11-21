@@ -68,3 +68,36 @@ test('los eventos que llegan durante una ejecución forman una única pasada sig
     { since: null, isbns: ['9794436873628', '9799514106193'] }
   ]);
 });
+
+test('el estado pendiente conserva el delta más antiguo y expone sus ISBN', async () => {
+  const calls = [];
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+  const queue = createCoalescingSyncQueue(async (options) => {
+    calls.push(options);
+    if (calls.length === 1) await firstGate;
+    return { books: options.isbns.length };
+  });
+
+  const first = queue.enqueue({ since: '2026-09-14T10:00:00.000Z', isbns: ['9790074582601'] });
+  await new Promise((resolve) => setImmediate(resolve));
+  const second = queue.enqueue({ since: '2026-09-14T11:00:00.000Z', isbns: ['9794436873628'] });
+  const third = queue.enqueue({ since: '2026-09-14T12:00:00.000Z', isbns: ['9797553066508'] });
+  const fourth = queue.enqueue({ isbns: ['9799514106193'] });
+
+  assert.deepEqual(queue.state(), {
+    running: true,
+    pending: 3,
+    pendingFullScan: false,
+    pendingIsbns: 3
+  });
+  releaseFirst();
+  await Promise.all([first, second, third, fourth]);
+  assert.deepEqual(calls, [
+    { since: '2026-09-14T10:00:00.000Z', isbns: ['9790074582601'] },
+    {
+      since: '2026-09-14T11:00:00.000Z',
+      isbns: ['9794436873628', '9797553066508', '9799514106193']
+    }
+  ]);
+});

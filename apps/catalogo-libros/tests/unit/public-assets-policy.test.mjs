@@ -114,6 +114,9 @@ test('el provisioning es idempotente y no añade permisos de escritura', async (
   assert.deepEqual(await provisionCatalogAssetPolicy(client), {
     policy: 'updated', access: 'updated', permission: 'reconciled'
   });
+  assert.deepEqual(await provisionCatalogAssetPolicy(client), {
+    policy: 'updated', access: 'updated', permission: 'updated'
+  });
 
   assert.equal(client.policies.size, 1);
   assert.equal(client.access.size, 1);
@@ -148,4 +151,32 @@ test('el rollback elimina únicamente los recursos deterministas de la política
   assert.equal(client.policies.has('unrelated'), true);
   assert.equal(client.access.has('unrelated'), true);
   assert.equal(client.permissions.some((permission) => permission.id === 999), true);
+});
+
+test('provisioning y rollback toleran respuestas sin arreglo de permisos', async () => {
+  class EmptyPermissionResponseClient extends MemoryClient {
+    async request(path, options = {}) {
+      if (path.startsWith('/permissions?')) {
+        this.calls.push({ path, method: options.method ?? 'GET', body: options.body });
+        return undefined;
+      }
+      return super.request(path, options);
+    }
+  }
+
+  const provisioning = new EmptyPermissionResponseClient();
+  assert.deepEqual(await provisionCatalogAssetPolicy(provisioning), {
+    policy: 'created', access: 'created', permission: 'created'
+  });
+
+  const rollback = {
+    async request(path) {
+      assert.match(path, /^\/permissions\?/);
+      return undefined;
+    },
+    async exists() { return null; }
+  };
+  assert.deepEqual(await rollbackCatalogAssetPolicy(rollback), {
+    permissions: 0, access: false, policy: false
+  });
 });

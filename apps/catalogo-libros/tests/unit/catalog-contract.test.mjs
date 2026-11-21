@@ -5,6 +5,7 @@ import {
   CURRENCY,
   attributes,
   family,
+  localeOf,
   mergeFamilyAttributes,
   retiredAttributeCodes
 } from '../../src/akeneo-catalog.mjs';
@@ -33,6 +34,12 @@ test('el catálogo canónico fija cinco ISBN y su único PVP España', () => {
       territoryCode: 'ES'
     });
   }
+});
+
+test('los locales Akeneo conservan idiomas conocidos y usan español como fallback', () => {
+  assert.equal(localeOf('eng'), 'en_US');
+  assert.equal(localeOf('spa'), 'es_ES');
+  assert.equal(localeOf('zzz'), 'es_ES');
 });
 
 test('los recursos de portada usan modo imagen y enlazan directus_files', () => {
