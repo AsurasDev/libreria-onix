@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHmac } = require('node:crypto')
 const Provider = require('../../dist/service').default
-const {verifyWebhookSignature} = require('../../dist/security')
+const {equalHex,verifyWebhookSignature} = require('../../dist/security')
 const options = {
   accessToken:'test-seller-token', webhookSecret:'webhook-secret', bindingSecret:'a'.repeat(64), mode:'test',
   notificationUrl:'https://api.example.com/hooks/mercadopago', returnUrl:'https://store.example.com/co/checkout/mercadopago',
@@ -144,6 +144,105 @@ test('cancel expires unused checkout; captured payment requires refund',async()=
 test('changed amounts cannot overwrite a pending or captured payment',async()=>{
   const h=harness(),data=await session(h)
   await assert.rejects(h.provider.updatePayment({data,amount:200000,currency_code:'cop'}),/Resolve/)
+})
+test('checkout rejects missing session IDs and untrusted redirect URLs',async()=>{
+  await assert.rejects(harness().provider.initiatePayment({amount:100,currency_code:'cop',data:{}}),/session ID/)
+  for(const init_point of [undefined,'http://www.mercadopago.com.co/checkout','https://evil.example/checkout']) {
+    const h=harness(),request=h.provider.client.request
+    h.provider.client.request=async(path,...args)=>path==='/checkout/preferences'
+      ? {id:'bad-pref',init_point}:request(path,...args)
+    await assert.rejects(h.provider.initiatePayment({
+      amount:100,currency_code:'cop',data:{session_id:'payses_redirect'}
+    }),/checkout URL|Unexpected Mercado Pago/)
+  }
+  const h=harness()
+  await h.provider.initiatePayment({amount:100,currency_code:'cop',data:{session_id:'payses_nokey'}})
+  assert.equal(h.calls.find(call=>call.path==='/checkout/preferences').key,'payses_nokey')
+})
+test('lookup validates payment IDs and represents an empty search as pending',async()=>{
+  const invalid=harness()
+  await assert.rejects(invalid.provider.getPaymentStatus({data:{payment_id:'not-a-number'}}),/Invalid Mercado Pago payment ID/)
+  await assert.rejects(invalid.provider.getPaymentStatus({data:{}}),/Missing Medusa session ID/)
+
+  const empty=harness(),request=empty.provider.client.request
+  empty.provider.client.request=async(path,...args)=>path.startsWith('/v1/payments/search')?{}:request(path,...args)
+  const result=await empty.provider.getPaymentStatus({data:{session_id:'payses_empty'}})
+  assert.deepEqual(result,{status:'pending',data:{session_id:'payses_empty'}})
+  await assert.rejects(empty.provider.capturePayment({}),/Missing Medusa session ID/)
+})
+test('authorized payments can be retrieved and captured exactly once',async()=>{
+  const h=harness(),data=await session(h)
+  h.payment.status='authorized'
+  assert.equal((await h.provider.authorizePayment({data})).status,'authorized')
+  assert.equal((await h.provider.retrievePayment({data})).data.provider_status,'authorized')
+  const captured=await h.provider.capturePayment({data,context:{idempotency_key:'capture_1'}})
+  assert.equal(captured.data.provider_status,'approved')
+  const call=h.calls.find(row=>row.path==='/v1/payments/987'&&row.method==='PUT')
+  assert.deepEqual(call.body,{capture:true});assert.equal(call.key,'capture_1')
+})
+test('missing metadata and binding never validate a payment',async()=>{
+  for(const mutate of [
+    payment=>{delete payment.metadata},
+    payment=>{delete payment.metadata.binding},
+  ]) {
+    const h=harness(),data=await session(h);mutate(h.payment)
+    await assert.rejects(h.provider.authorizePayment({data}))
+  }
+})
+test('refund rejects absent payments, invalid states and unconfirmed responses',async()=>{
+  const absent=harness()
+  await assert.rejects(absent.provider.refundPayment({amount:100,data:{session_id:'payses_absent'},context:{idempotency_key:'refund_absent'}}),/not refundable/)
+  await assert.rejects(absent.provider.refundPayment({amount:100,context:{idempotency_key:'refund_nodata'}}),/Missing Medusa session ID/)
+  for(const response of [{id:1,status:'rejected',amount:100},{id:1,status:'approved',amount:99}]) {
+    const h=harness(),data=await session(h),request=h.provider.client.request
+    h.provider.client.request=async(path,...args)=>path.includes('/refunds')?response:request(path,...args)
+    await assert.rejects(h.provider.refundPayment({data,amount:100,context:{idempotency_key:'refund_bad'}}),/did not confirm/)
+  }
+  const rejected=harness(),data=await session(rejected);rejected.payment.status='rejected'
+  await assert.rejects(rejected.provider.refundPayment({data,amount:100,context:{idempotency_key:'refund_rejected'}}),/not refundable/)
+})
+test('cancel, delete and preference expiry fail closed on provider mismatches',async()=>{
+  const unconfirmed=harness(),data=await session(unconfirmed),request=unconfirmed.provider.client.request
+  unconfirmed.payment.status='authorized'
+  unconfirmed.provider.client.request=async(path,method,...args)=>path==='/v1/payments/987'&&method==='PUT'
+    ? {...unconfirmed.payment,status:'pending'}:request(path,method,...args)
+  await assert.rejects(unconfirmed.provider.cancelPayment({data,context:{idempotency_key:'cancel_1'}}),/confirm cancellation/)
+
+  const invalid=harness(),invalidData=await session(invalid);invalid.payment.status='rejected'
+  await assert.rejects(invalid.provider.cancelPayment({data:{...invalidData,preference_id:'bad/id'}}),/preference ID/)
+
+  const deleted=harness(),deletedData=await session(deleted);deleted.payment=undefined
+  const result=await deleted.provider.deletePayment({data:deletedData})
+  assert.equal(result.data.provider_status,'cancelled')
+  assert(deleted.calls.some(call=>call.path==='/checkout/preferences/123-pref'))
+})
+test('updates preserve equal totals and replace only an unused checkout',async()=>{
+  const same=harness(),data=await session(same)
+  assert.deepEqual(await same.provider.updatePayment({data,amount:100000,currency_code:'cop'}),{data})
+  await assert.rejects(same.provider.updatePayment({data,amount:100000,currency_code:'usd'}),/Resolve/)
+
+  const replacement=harness(),old=await session(replacement);replacement.payment=undefined
+  const updated=await replacement.provider.updatePayment({data:old,amount:200000,currency_code:'cop'})
+  assert.equal(updated.status,'pending');assert.equal(updated.data.expected_amount,200000)
+  assert.equal(replacement.calls.filter(call=>call.path.startsWith('/checkout/preferences/')).length,1)
+  assert.equal(replacement.calls.filter(call=>call.path==='/checkout/preferences').length,2)
+  await assert.rejects(replacement.provider.updatePayment({amount:100,currency_code:'cop'}),/Missing Medusa session ID/)
+})
+test('webhooks reject missing IDs and map every supported or unknown state',async()=>{
+  const h=harness();await session(h)
+  await assert.rejects(h.provider.getWebhookActionAndData({data:{type:'payment',data:{}},headers:{}}),/signature/)
+  for(const [status,action] of [['authorized','authorized'],['in_process','pending'],['unknown','not_supported']]) {
+    h.payment.status=status
+    assert.equal((await h.provider.getWebhookActionAndData({
+      data:{type:'payment',data:{id:987}},headers:headers('987')
+    })).action,action)
+  }
+})
+test('hex and webhook signature parsing reject malformed secondary operands',()=>{
+  assert.equal(equalHex('a'.repeat(64),'not-hex'),false)
+  assert.equal(verifyWebhookSignature(options.webhookSecret,'987',{
+    'x-request-id':'req-1','x-signature':'ts=1700000000,v1='
+  }),false)
 })
 test('configuration fails closed without secrets, HTTPS or explicit mode',()=>{
   for(const change of [{bindingSecret:'short'},{mode:'mock'},{notificationUrl:'http://localhost:9000'},{accessToken:''},{preferenceTtlMinutes:0}]) assert.throws(()=>new Provider({}, {...options,...change}))

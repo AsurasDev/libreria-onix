@@ -1,5 +1,29 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas de Mercado Pago al 90 %
+
+21 nov 2026. Rama apilada `codex/mercadopago-branch-coverage-90`, basada en el
+PR #40. El baseline del plugin era 131/163 ramas (80.37 %). Solo se amplió
+`tests/unit/provider.test.cjs` con contratos de comportamiento para URL e IDs
+inválidos, búsquedas vacías, estados y captura autorizada, metadata/binding,
+refunds y cancelaciones no confirmadas, expiración, update/retrieve/delete y
+webhooks soportados, desconocidos o mal firmados. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación: la prueba focalizada aprobó 27/27. El comando oficial
+`make coverage-unit COVERAGE_APPS=mercadopago` terminó con código 0 y dejó
+298/303 líneas (98.35 %), 185/188 ramas (98.40 %) y 29/30 funciones
+(96.67 %). `service.ts` quedó en 252/252 líneas, 151/153 ramas y 21/21
+funciones; `security.ts`, en 23/23 líneas, 24/24 ramas y 3/3 funciones. El
+denominador de ramas creció al materializar outcomes adicionales de V8; estos
+conteos son el resultado autoritativo. El verify rápido del componente aprobó
+lint, typecheck, build y 29/29 unitarias. Los avisos de npm sobre `http-proxy`
+no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre #40. No se
+ejecutaron gate completo, commit, PR, despliegue ni producción en este bloque.
+
 ## Trabajo activo — cobertura de ramas del catálogo al 90 %
 
 21 nov 2026. Rama apilada `codex/catalog-branch-coverage-90`, basada en el PR
