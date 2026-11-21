@@ -56,7 +56,10 @@ def test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront
         wait_for(visit_search,visible,timeout=90)
         page.locator('.book-row').filter(has_text=title).locator('.book-row__link').click()
         from playwright.sync_api import expect
-        expect(page.get_by_role('heading',level=1)).to_have_text(title)
+        # The saturated full gate can complete the client navigation just after
+        # Playwright's 5 s default; keep the exact heading assertion and allow
+        # the same bounded window used by the surrounding service convergence.
+        expect(page.get_by_role('heading',level=1)).to_have_text(title,timeout=15000)
         expect(page.locator('.pdp__stock')).to_have_text('En stock · 3 disponibles')
     finally:
         directus.json('/items/books/'+book['id'],method='PATCH',json={'catalog_status':'draft','active':False})

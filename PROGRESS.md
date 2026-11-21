@@ -20,9 +20,13 @@ checks obligatorios `quality-gate`, `unit-coverage-90`, `verify-pr` y
 Las 162 pruebas focales y las 437 pruebas unitarias completas del gate
 aprobaron. `CI=true make verify-quick`, repetido con red y loopback autorizados
 tras los bloqueos esperados del sandbox, terminó con código 0 en todos los
-componentes. Siguiente paso exacto: guardar los cambios, regenerar la cobertura
-del HEAD, ejecutar el gate integral y publicar el nuevo SHA en el PR #49. No se
-fusionó, desplegó ni tocó Railway.
+componentes. La cobertura de las doce aplicaciones aprobó sobre `21b5f45`. El
+primer gate integral aprobó 79/80 y falló únicamente porque la navegación al PDP
+terminó justo después del timeout Playwright de 5 s; el snapshot ya mostraba el
+heading exacto. Se conserva la misma aserción y se le da una ventana acotada de
+15 s, coherente con la convergencia del recorrido. Siguiente paso exacto: guardar
+este ajuste, regenerar la cobertura del nuevo HEAD, repetir el gate integral y
+publicar el SHA aprobado en el PR #49. No se fusionó, desplegó ni tocó Railway.
 
 ## Trabajo activo — PR consolidado #49
 
