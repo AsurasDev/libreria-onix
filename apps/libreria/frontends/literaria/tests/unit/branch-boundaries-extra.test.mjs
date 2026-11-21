@@ -25,7 +25,6 @@ test('SDK configuration covers explicit backend, development debug and locale fa
     assert.deepEqual(calls[1][2].headers, {})
   } finally { process.env = previous }
 })
-
 function frequentSetup({ eligible = value => value, cookie, backendOk = true, products = [{ title: 'Libro' }] } = {}) {
   const writes = []
   const mod = createLoader({

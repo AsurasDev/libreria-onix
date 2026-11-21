@@ -50,7 +50,6 @@ test('product metadata covers sparse identity, absent cover and canonical redire
   await assert.rejects(x.module.generateMetadata({ params: Promise.resolve({ countryCode: 'co', slug: 'missing' }) }), /NEXT_NOT_FOUND/)
   assert.equal(x.missing.length, 1)
 })
-
 test('used sparse product renders backorder JSON-LD, photos and omits unknown specifications', async () => {
   const sparse = { ...base, title: 'Dos Palabras', subtitle: 'Sub', author: '', publisher: '', country: '', year: 0, pages: 0,
     format: '', isbn: '', genre: '', collection: '', stock: 0, allowBackorder: true, used: true,

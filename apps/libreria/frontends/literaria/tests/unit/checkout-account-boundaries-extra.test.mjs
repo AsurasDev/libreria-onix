@@ -59,7 +59,6 @@ test('shipping and billing forms normalize every absent optional address field',
   city[0].props.onChange({ target: { name: 'billing_address.city', value: 'Cali' } })
   assert.ok(state.writes.some(value => value['billing_address.city'] === 'Cali'))
 })
-
 const profileSetup = ({ state, fail = false } = {}) => {
   const actions = [], writes = [], infos = [], updates = []
   const loader = createLoader({

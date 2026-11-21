@@ -1,5 +1,34 @@
 # PROGRESS
 
+## Completado localmente — cobertura de ramas de las tres tiendas al 90 %
+
+21 nov 2026. Rama `codex/storefront-branch-coverage-90`, apilada sobre la
+corrección de observabilidad. Se añadieron casos funcionales para catálogo,
+sesión, wishlist, búsqueda, producto, checkout, pagos, cuenta y adaptadores; no
+se modificó código de producción, exclusiones ni umbrales. La revisión
+independiente detectó dos contratos genéricos que solo cargaban módulos y
+afirmaban que exportaban; se eliminaron antes de acreditar la cobertura.
+
+Dos mediciones finales consecutivas por tienda, ya sin esos barridos, dejaron:
+
+| Tienda | Líneas | Ramas | Funciones | Suite |
+|---|---:|---:|---:|---:|
+| Literaria | 21385/22093 (96.80 %) | 3959/4257 (93.00 %) | 668/721 (92.65 %) | 442/442 |
+| Filosófica | 21274/21981 (96.78 %) | 3854/4148 (92.91 %) | 666/718 (92.76 %) | 454/454 |
+| Segundazo | 20700/21454 (96.49 %) | 3622/3911 (92.61 %) | 639/691 (92.47 %) | 402/402 |
+
+Los reportes incluyen todos los archivos `src`, no contienen rutas de otra
+tienda y conservan margen sobre 90 % en las tres dimensiones. `CI=true make
+verify-quick`, ejecutado con acceso autorizado por sus dependencias de red y
+loopback, terminó con código 0 en todos los componentes y aprobó 437/437 pruebas
+del gate. `git diff --check` también terminó con código 0. Los avisos conocidos
+de npm, React, módulos experimentales y LibreSSL no fueron fatales.
+
+Siguiente paso exacto: guardar este cierre funcional, separar la activación del
+umbral de ramas en su propia rama apilada, regenerar la cobertura global sobre
+cada HEAD limpio y ejecutar `make qa-pr-check` antes de crear cada PR draft. No
+se desplegó, fusionó ni tocó producción.
+
 ## Trabajo activo — observabilidad de ramas de storefronts
 
 21 nov 2026. Rama `codex/storefront-coverage-observability`, basada en el PR

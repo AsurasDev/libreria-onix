@@ -9,7 +9,6 @@ const cart = (provider, data = {}, status = 'pending') => ({
   billing_address: { first_name: 'Ana', last_name: 'López' }, shipping_methods: [{}],
   payment_collection: { payment_sessions: [{ provider_id: provider, status, data }] },
 })
-
 function setup({ stripe, elements, confirmation, orderError } = {}) {
   const buttons = [], states = [], orders = []
   const Payment = createLoader({

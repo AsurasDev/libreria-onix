@@ -32,7 +32,6 @@ test('party catalogs exhaust pagination and normalize every sparse metadata shap
   assert.deepEqual(authors[0].metadata, { country: undefined, born: undefined, died: undefined, bio: undefined, image: undefined })
   assert.equal(state.calls.length, 2)
 })
-
 test('party lookups accept absent collection arrays and missing category parents', async () => {
   const state = medusa([
     {}, {},
