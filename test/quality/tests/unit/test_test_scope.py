@@ -97,9 +97,9 @@ def test_base_policy_and_unknown_history_fail_closed(repo):
     assert subprocess.check_output(command[:-2] + ["missing-ref", "--trusted-base"]).decode().strip() == "tests"
 
 
-def test_review_receipt_does_not_claim_tests_or_cover_application_changes():
+def test_document_receipt_does_not_claim_tests_or_cover_application_changes():
     receipt = {"source_hash": "abc", "path": "review-only", "passed": [],
-               "review_required": True, "finished_at": 100}
+               "review_required": False, "finished_at": 100}
     assert valid_receipt(receipt, "abc", "review-only", now=101)
     assert not valid_receipt(receipt, "abc", "core", now=101)
     assert not valid_receipt(receipt, "changed", "review-only", now=101)
@@ -111,7 +111,7 @@ def test_review_receipt_does_not_claim_tests_or_cover_application_changes():
     ("quality.yml", "quality-gate"), ("verify.yml", "verify-pr"),
     ("verify-full.yml", "verify-full"),
 ])
-def test_ci_uses_base_policy_before_test_steps_and_retains_review(filename, job):
+def test_ci_uses_base_policy_before_test_steps_and_retains_applicability(filename, job):
     workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
     steps = workflow["jobs"][job]["steps"]
     selector = next(i for i, step in enumerate(steps) if step.get("id") == "applicability")
@@ -133,10 +133,10 @@ def test_ci_uses_base_policy_before_test_steps_and_retains_review(filename, job)
         assert "run.mjs consumer" in consumer["run"]
         assert "run.mjs provider n8n" in consumer["run"]
     if filename == "verify-full.yml":
-        assert "HAS_READY_LABEL" in steps[0]["run"]
+        assert "ready-to-merge" not in (ROOT / ".github/workflows/verify-full.yml").read_text()
 
 
-def test_document_gate_records_review_without_running_suites(repo, monkeypatch):
+def test_document_gate_records_automatic_applicability_without_running_suites(repo, monkeypatch):
     import quality.pr_gate as gate
     root, _, _ = repo
     state = root / ".local-quality"
@@ -152,7 +152,7 @@ def test_document_gate_records_review_without_running_suites(repo, monkeypatch):
     gate.validate_or_run("review-only")
     import json
     evidence = json.loads(receipt.read_text())
-    assert evidence["passed"] == [] and evidence["review_required"] is True
+    assert evidence["passed"] == [] and evidence["review_required"] is False
     assert gate.valid_receipt(evidence, "exact-sources", "review-only")
     assert not gate.valid_receipt(evidence, "exact-sources", "full")
 
@@ -165,7 +165,7 @@ def test_local_entry_points_do_not_launch_tests_for_documents(repo, target):
         ["make", "-f", str(ROOT / "Makefile"), target, "BASE=" + base],
         cwd=root, text=True, capture_output=True, check=True,
     )
-    assert "pruebas no aplicables" in result.stdout
+    assert "pruebas de aplicación no aplicables" in result.stdout
     assert "==>" not in result.stdout
 
 

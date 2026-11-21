@@ -110,8 +110,8 @@ def test_project_api_helpers_and_main_branches(tmp_path, monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(project, 'graphql', lambda *a, **k: calls.append((a, k)) or ({'addProjectV2ItemById': {'item': {'id': 'item'}}} if 'addProject' in a[1] else {}))
     project.set_status('t', 'p', 'f', 'o', 'c'); assert len(calls) == 2
-    monkeypatch.setattr(project, '_request', lambda url, token, *a, **k: {'jobs': [{'name': 'verify-full', 'conclusion': 'failure'}]} if '/jobs' in url else {'labels': [{'name': 'ready'}]})
-    assert project.verify_full_failed('o/r', 1, 't'); assert project.pr_labels('o/r', 1, 't') == {'ready'}
+    monkeypatch.setattr(project, '_request', lambda url, token, *a, **k: {'jobs': [{'name': 'verify-full', 'conclusion': 'failure'}]})
+    assert project.verify_full_failed('o/r', 1, 't')
     payload = tmp_path / 'event.json'; payload.write_text(json.dumps({'action': 'opened', 'issue': {'number': 1}}))
     assert project.main(['--dry-run', '--event-name', 'issues', '--event-path', str(payload)]) == 0
     payload.write_text(json.dumps({'action': 'noop'})); assert project.main(['--event-name', 'unknown', '--event-path', str(payload)]) == 0
@@ -225,7 +225,7 @@ def test_diff_guard_parsing_findings_collection_and_outputs(monkeypatch,capsys):
 def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     from quality import pr_gate as gate
     monkeypatch.setattr(gate,'STATE',tmp_path);monkeypatch.setattr(gate,'RECEIPT',tmp_path/'receipt.json');monkeypatch.setattr(gate,'fingerprint',lambda:'hash')
-    gate.validate_or_run('review-only',plan={'mode':'review-only'});data=json.loads(gate.RECEIPT.read_text());assert data['review_required']
+    gate.validate_or_run('review-only',plan={'mode':'review-only'});data=json.loads(gate.RECEIPT.read_text());assert data['review_required'] is False
     monkeypatch.setattr(gate,'require_coverage',lambda:'coverage-digest')
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
     monkeypatch.setattr(gate,'impact_plan',lambda base:{'mode':'component','components':['x']})
@@ -459,9 +459,9 @@ def test_project_decisions_fields_and_main_mutations(tmp_path, monkeypatch, caps
     assert project.decide('issues', dict(issue, action='labeled', label={'name': 'blocked'})).check_blocked
     assert project.decide('issues', dict(issue, action='unlabeled', label={'name': 'agent-ready'})).status == 'Design'
     pr = {'number': 8, 'draft': False, 'merged': True}
-    assert project.decide('pull_request', {'action': 'opened', 'pull_request': pr}).status == 'In Review'
-    assert project.decide('pull_request', {'action': 'labeled', 'label': {'name': 'ready-to-merge'}, 'pull_request': pr}).status == 'Final Verification'
-    assert project.decide('pull_request', {'action': 'unlabeled', 'label': {'name': 'ready-to-merge'}, 'pull_request': pr}).status == 'In Review'
+    assert project.decide('pull_request', {'action': 'opened', 'pull_request': pr}).status == 'Final Verification'
+    assert project.decide('pull_request', {'action': 'synchronize', 'pull_request': pr}).status == 'Final Verification'
+    assert project.decide('pull_request', {'action': 'opened', 'pull_request': {**pr, 'draft': True}}).status == 'In Progress'
     assert project.decide('pull_request', {'action': 'labeled', 'label': {'name': 'blocked'}, 'pull_request': pr}).check_blocked
     assert project.decide('pull_request', {'action': 'closed', 'pull_request': pr}).status == 'In Production'
     run = {'workflow_run': {'conclusion': 'failure', 'pull_requests': [{'number': 8}]}}

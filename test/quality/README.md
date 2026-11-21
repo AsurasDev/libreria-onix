@@ -146,7 +146,7 @@ La política de la rama base distingue revisión documental, componentes aislado
 ## PR: comando, hook y CI
 
 
-### Cambios que requieren revisión humana
+### Cambios documentales sin pruebas de aplicación
 
 La política `.agent-workflow/test_scope.py` distingue los cambios exclusivamente escritos de los cambios que requieren pruebas. Se aplica a `verify-quick`, `verify-pr`, `verify-full`, `qa-pr-check`, el hook y los tres checks de CI. Los comandos explícitos `make qa` y `make qa-ci` siguen ejecutando las suites solicitadas.
 
@@ -158,13 +158,13 @@ La política `.agent-workflow/test_scope.py` distingue los cambios exclusivament
 | Especificaciones escritas | Markdown, RST y AsciiDoc bajo `apps/**/specs/` |
 | Instrucciones de agentes | Markdown bajo `.claude/agents/`, `.claude/skills/`, `.agents/agents/` y `.agents/skills/` |
 
-La revisión humana comprueba el significado y la coherencia de lo escrito. Un PR documental conserva los checks obligatorios y el requisito humano `ready-to-merge` en `verify-full`; los pasos de instalación, build y pruebas no se ejecutan. El resumen de CI explica la selección. No se cambia el nombre de ningún check obligatorio.
+Un PR documental conserva todos los checks obligatorios, pero los pasos de instalación, build y pruebas de aplicación no se ejecutan porque no aplican. El resumen de CI explica la selección. No se exige aprobación humana ni cambia el nombre de ningún check obligatorio.
 
 Una extensión de texto por sí sola no concede la excepción. Datos de ejecución, dependencias (`requirements.txt`, `modules.txt`), scripts, configuración, recursos publicados, fixtures, plantillas y formatos desconocidos requieren pruebas. Las rutas con `src`, `public`, `static`, `fixtures`, `__fixtures__` o `templates` tampoco entran en la excepción. Un cambio mixto, un renombrado de código a documento, un enlace simbólico o permisos ejecutables requiere pruebas.
 
 CI y la selección local leen la política desde la referencia base. Si falta esa política, la historia es desconocida o el diff está vacío, se ejecutan las pruebas habituales. Por eso el PR que introduce esta selección conserva su validación completa; la excepción estará disponible cuando la política esté en la rama base.
 
-El recibo documental conserva la huella y la caducidad habituales, con `path: review-only`, `passed: []` y `review_required: true`. No certifica aprobación humana ni cubre cambios ejecutables. El gate y el hook recalculan la selección ante cada cambio.
+El recibo documental conserva la huella y la caducidad habituales, con `path: review-only`, `passed: []` y `review_required: false`. No acredita pruebas de aplicación ni cubre cambios ejecutables. El gate y el hook recalculan la selección ante cada cambio.
 
 
 ```sh
@@ -184,10 +184,10 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
 2. `.github/workflows/quality.yml` ejecuta el único `quality-gate`, usando el token automático de GitHub Actions con `contents: read`. No se configura `SUBMODULES_READ_TOKEN` ni se heredan secretos desde repositorios de componentes. Las suites locales no necesitan credenciales productivas.
-3. En las reglas de la rama de destino exigir los checks **`quality-gate`**, **`unit-coverage-90`**, **`verify-pr`** y **`verify-full`**, la revisión de CODEOWNERS y una rama actualizada. La configuración de una workflow no activa por sí sola esta protección remota.
+3. En las reglas de la rama de destino exigir los checks **`quality-gate`**, **`unit-coverage-90`**, **`verify-pr`** y **`verify-full`**, y una rama actualizada. No se exige aprobación ni revisión de CODEOWNERS. La configuración de una workflow no activa por sí sola esta protección remota.
    - El gate Docker corre una sola vez por commit, en `quality-gate`. `verify-pr` (`verify.yml`) y `verify-full` (`verify-full.yml`) ejecutan `make verify-*` con `QUALITY_GATE_WAIT=1`: el adaptador de `test/quality` espera a que `quality-gate` termine en el mismo SHA (`.agent-workflow/wait_check.py`, permiso `checks: read`) en vez de reconstruir las imágenes.
    - `unit-coverage-90` mide en un runner limpio las doce aplicaciones y falla si una sola queda por debajo de 90 % de líneas, ramas o funciones propias. Publica los reportes como artefacto; no reutiliza resultados anteriores.
-   - `verify-full` vive en su propio workflow: las etiquetas (`ready-to-merge`) lo disparan sin cancelar `verify-pr`.
+   - `verify-full` vive en su propio workflow y se dispara automáticamente para cada SHA sin cancelar `verify-pr`.
 4. El workflow se ejecuta en cada PR, sin filtros de rutas que puedan dejar el check obligatorio pendiente. Usa caché de imágenes/dependencias, ejecuta el core rápido y añade recorridos afectados. Sube informes siempre y limpia únicamente su proyecto Compose.
 
 Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.

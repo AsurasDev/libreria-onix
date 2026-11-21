@@ -4,7 +4,7 @@ La selección se calcula sobre el diff y la política versionada de la rama base
 
 | Plan | Comprobaciones |
 |---|---|
-| `review-only` | Revisión humana de documentos e instrucciones escritas |
+| `review-only` | Documentos e instrucciones escritas; identificador histórico para pruebas de aplicación no aplicables |
 | `component` | Comprobaciones propias de los componentes seleccionados y sus consumidores Pact disponibles |
 | `integration` | Componentes y consumidores afectados, contratos Pact y recorrido real `core`, `catalog` o `full` |
 | `full` | Validación completa para cambios compartidos, migraciones, configuración del gate o alcance desconocido |
@@ -54,9 +54,9 @@ make pact-provider PACT_PARTICIPANTS=n8n
 
 También hay scripts `test:pact` en los paquetes de las tiendas, Medusa, n8n y catálogo. Los consumidores y proveedores fallan si falta una dependencia, un contrato o el servicio requerido. Los contratos anteriores del participante se retiran antes de generarlos de nuevo.
 
-`make qa-pr-check` ejecuta el alcance seleccionado y emite un recibo ligado a las fuentes y al plan confiable. Un recibo `component` enumera los componentes comprobados y no cubre un recorrido de integración. Un recibo documental tiene `passed: []` y requiere revisión humana. Un cambio de política base invalida la reutilización del recibo.
+`make qa-pr-check` ejecuta el alcance seleccionado y emite un recibo ligado a las fuentes y al plan confiable. Un recibo `component` enumera los componentes comprobados y no cubre un recorrido de integración. Un recibo documental tiene `passed: []` y `review_required: false`: no acredita pruebas de aplicación porque no aplican. Un cambio de política base invalida la reutilización del recibo.
 
-CI mantiene `quality-gate`, `verify-pr` y `verify-full`. Para componentes aislados, `quality-gate` ejecuta las comprobaciones seleccionadas y los otros checks esperan ese resultado. Para integración o validación completa, el gate genera los contratos consumidores al inicio, verifica onix-sync y después prepara los servicios reales para verificar Medusa. Los logs del contenedor n8n se conservan en los informes si falla. `verify-full` conserva la condición humana `ready-to-merge`.
+CI mantiene `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full`. Para componentes aislados, `quality-gate` ejecuta las comprobaciones seleccionadas y los otros checks esperan ese resultado. Para integración o validación completa, el gate genera los contratos consumidores al inicio, verifica onix-sync y después prepara los servicios reales para verificar Medusa. Los logs del contenedor n8n se conservan en los informes si falla. `verify-full` se ejecuta automáticamente para cada SHA sin etiqueta ni aprobación humana.
 
 ## Worktrees
 

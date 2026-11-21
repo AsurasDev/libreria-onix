@@ -1,5 +1,29 @@
 # PROGRESS
 
+## Trabajo activo — verificación final automática sin aprobación humana
+
+21 nov 2026. A solicitud del usuario se retiró la aprobación humana del flujo
+de PR y despliegue. `verify-full` se dispara automáticamente para cada SHA del
+PR y ya no consulta `ready-to-merge`; se eliminó `reset-ready-label`. El tablero
+envía los PR no draft directamente a `Final Verification`, mientras que un
+fallo técnico de `verify-full` vuelve a `In Review`. El identificador histórico
+`review-only` se conserva para compatibilidad, pero los recibos documentales
+registran `review_required: false` y los checks explican que las pruebas de
+aplicación no aplican.
+
+El ruleset remoto `main protegida` ya tenía cero aprobaciones requeridas y no
+exigía CODEOWNERS. También se cambió
+`require_extra_approval_for_unattributed_changes` a `false`, sin alterar los
+checks obligatorios `quality-gate`, `unit-coverage-90`, `verify-pr` y
+`verify-full`, la rama actualizada ni los bloqueos de borrado y force-push.
+
+Las 162 pruebas focales y las 437 pruebas unitarias completas del gate
+aprobaron. `CI=true make verify-quick`, repetido con red y loopback autorizados
+tras los bloqueos esperados del sandbox, terminó con código 0 en todos los
+componentes. Siguiente paso exacto: guardar los cambios, regenerar la cobertura
+del HEAD, ejecutar el gate integral y publicar el nuevo SHA en el PR #49. No se
+fusionó, desplegó ni tocó Railway.
+
 ## Trabajo activo — PR consolidado #49
 
 21 nov 2026. A solicitud del usuario, #49 se cambió de base a `main` y ahora

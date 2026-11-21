@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select application tests or human review using explicit documentation paths."""
+"""Select application tests or documentation-only verification from explicit paths."""
 import argparse
 import fnmatch
 import json
@@ -121,7 +121,7 @@ def plan_paths(paths):
     active = [path for path in paths if not review_document(path)]
     if not active:
         return {'mode': 'review-only', 'components': [], 'pacts': [],
-                'integration_path': None, 'reasons': ['Written material requires human review']}
+                'integration_path': None, 'reasons': ['Written material has no executable application tests']}
     affected, reasons, boundaries = set(), [], set()
     full_flow = False
     for path in active:

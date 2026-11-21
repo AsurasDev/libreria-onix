@@ -135,7 +135,7 @@ def valid_receipt(receipt,source_hash,required_path='core',now=None,plan=None):
     now=time.time() if now is None else now
     covers={'review-only':{'review-only'},'component':{'component'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
     if required_path == 'review-only':
-        evidence = receipt.get('review_required') is True and receipt.get('passed') == []
+        evidence = receipt.get('review_required') is False and receipt.get('passed') == []
     elif required_path == 'component':
         evidence = set(receipt.get('passed',[])) == {'component-checks','coverage'} and bool(receipt.get('components'))
     else:
@@ -157,8 +157,8 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
     if path == 'review-only':
         STATE.mkdir(exist_ok=True)
         RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':[],
-            'review_required':True,'plan':plan,'finished_at':time.time()},indent=2))
-        print('PR gate: cambio documental; requiere revisión humana. Pruebas no aplicables.')
+            'review_required':False,'plan':plan,'finished_at':time.time()},indent=2))
+        print('PR gate: cambio documental; pruebas de aplicación no aplicables. Checks automáticos vigentes.')
         return
     coverage_digest=require_coverage()
     if path == 'component':

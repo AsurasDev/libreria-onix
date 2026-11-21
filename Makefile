@@ -210,7 +210,7 @@ verify-quick verify-normal verify-full deps:
 	@plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
 	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
 	if [ "$@" != deps ] && [ "$$mode" = review-only ]; then \
-		echo "$@: revisión humana requerida; pruebas no aplicables"; exit 0; \
+		echo "$@: cambio documental; pruebas de aplicación no aplicables"; exit 0; \
 	fi; \
 	if [ "$@" != deps ] && { [ "$$mode" = component ] || [ "$$mode" = integration ]; }; then \
 		$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"; exit $$?; \
@@ -222,7 +222,7 @@ verify-quick verify-normal verify-full deps:
 
 verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
 	@if [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
-		echo "verify-pr: revisión humana requerida; pruebas no aplicables"; exit 0; \
+		echo "verify-pr: cambio documental; pruebas de aplicación no aplicables"; exit 0; \
 	fi; \
 	plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
 	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \

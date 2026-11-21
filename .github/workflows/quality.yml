@@ -80,7 +80,7 @@ jobs:
           case "$scope" in tests|component|review-only) ;; *) scope=tests ;; esac
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           if [ "$scope" = review-only ]; then
-            echo "Documentation/instructions only: human review required; application tests do not apply." >> "$GITHUB_STEP_SUMMARY"
+            echo "Documentation/instructions only: application tests do not apply; required checks remain automatic." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Set up Node for contract and component checks
         if: steps.applicability.outputs.scope != 'review-only'
