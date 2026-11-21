@@ -1,5 +1,33 @@
 # PROGRESS
 
+## Trabajo activo — cobertura de ramas de inventario al 90 %
+
+21 nov 2026. Rama apilada `codex/inventory-branch-coverage-90`, basada en el
+incremento del gate. El baseline de `apps/inventario/bookstore_imports` y sus
+scripts era 411/550 ramas (74.73 %). Solo se ampliaron pruebas para acreditar
+contratos reales de API/parser/bookstores, puente comercial y pedidos, catálogo
+Celesa, outbox de pendientes, conciliación de inventario local y política de
+transiciones. Los casos cubren entradas vacías o malformadas, límites, carreras,
+reintentos, idempotencia, estados terminales, drift, reservas, costos, moneda,
+calendario y fallos de transporte. No se modificó producción, instrumentación,
+exclusiones ni umbrales.
+
+Validación focal: API/parser/bookstores aprobaron 23/23; puente/pedidos 25/25;
+catálogo Celesa 5/5; pendientes 10/10; inventario local y policy 24/24. Las dos
+suites completas aprobaron 60/60 y 73/73 (133 pruebas). El comando oficial
+`make coverage-unit COVERAGE_APPS=inventario` terminó con código 0 y dejó
+1530/1581 líneas (96.77 %), 501/550 ramas (91.09 %) y 91/93 funciones
+(97.85 %), una mejora de 90 ramas cubiertas sin cambiar el denominador.
+`make verify-quick`, ejecutado autorizado fuera del sandbox por sus dependencias
+npm e integraciones loopback, terminó con código 0 en todos los componentes y
+aprobó 434/434 pruebas del gate. Los avisos ya conocidos de npm, React,
+módulos experimentales y LibreSSL no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre el incremento
+del gate. No se ejecutaron gate completo, commit, PR, despliegue ni producción
+en este bloque.
+
 ## Trabajo activo — cobertura de ramas del gate al 90 %
 
 21 nov 2026. Rama apilada `codex/gate-branch-coverage-90`, basada en el

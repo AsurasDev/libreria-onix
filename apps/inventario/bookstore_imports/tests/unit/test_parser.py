@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+from bookstore_imports import parser
 from bookstore_imports.parser import parse, money, HEADERS
 
 def sample(rows,encoding='cp1252'):
@@ -25,4 +27,21 @@ class ParserTests(unittest.TestCase):
         a=row();a[9]='00-00-0000';r=parse(sample([a]))['rows'][0]
         self.assertIsNone(r['publication_date']);self.assertEqual(r['source']['FECHA_EDICION'],'00-00-0000')
     def test_columns_mismatch(self):self.assertEqual(parse(sample([row()+['extra']]))['error_count'],1)
+    def test_file_bounds_binary_empty_and_blank_rows(self):
+        with patch.object(parser,'MAX_BYTES',1),self.assertRaisesRegex(ValueError,'10 MB'):parse(b'ab')
+        with self.assertRaisesRegex(ValueError,'CSV de texto'):parse(b'\0')
+        with self.assertRaisesRegex(ValueError,'Archivo vacío'):parse(b'')
+        with self.assertRaisesRegex(ValueError,'no contiene libros'):
+            parse((';'.join(HEADERS)+'\n'+';'.join(['']*len(HEADERS))+'\n').encode())
+        with patch.object(parser,'MAX_ROWS',0),self.assertRaisesRegex(ValueError,'20.000'):
+            parse(sample([row()]))
+    def test_row_validation_and_optional_metadata_outcomes(self):
+        missing=row(title='');long=row(title='x'*141)
+        result=parse(sample([missing,long]));self.assertEqual(result['error_count'],2)
+        optional=row();optional[9]='';optional[11]=''
+        parsed=parse(sample([optional]))['rows'][0]
+        self.assertIsNone(parsed['publication_date']);self.assertIsNone(parsed['pages'])
+        nonnumeric=row();nonnumeric[11]='many'
+        parsed=parse(sample([nonnumeric]))['rows'][0]
+        self.assertTrue(any('Páginas no numéricas' in warning for warning in parsed['warnings']))
 if __name__=='__main__':unittest.main()

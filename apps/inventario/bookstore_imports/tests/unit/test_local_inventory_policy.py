@@ -4,6 +4,15 @@ import unittest
 spec=importlib.util.spec_from_file_location('policy',Path(__file__).parents[2]/'bookstore_imports/local_inventory_policy.py')
 p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 class PolicyTests(unittest.TestCase):
+    def test_invalid_internal_action_and_valid_unchanged_transitions(self):
+        with self.assertRaises(ValueError):
+            with p.applying('other'):pass
+        p.validate_transition({'status':'Borrador'})
+        old={'status':'Borrador','review_hash':None};p.validate_transition(dict(old),old)
+        with p.applying('review'):
+            with self.assertRaises(ValueError):p.validate_transition({'status':'Borrador'},old)
+        with p.applying('apply'):
+            with self.assertRaises(ValueError):p.validate_transition({'status':'Importado','reconciliation':None},{'status':'Revisado'})
     def test_external_status_and_forged_review_rejected(self):
         for current, previous in [({'status':'Importado'},None),({'status':'Revisado'},{'status':'Borrador'}),({'status':'Borrador','review_hash':'fake'},None)]:
             with self.assertRaises(ValueError):p.validate_transition(current,previous)

@@ -192,6 +192,110 @@ class ApiServiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "catálogo"):
                 self.module.validate_catalog_review(doc, self.result())
 
+    def test_source_and_apply_import_reject_missing_or_changed_inputs_and_report_queue_states(self):
+        doc = self.doc()
+        self.frappe.get_all.return_value = []
+        with self.assertRaisesRegex(ValueError, "adjunto"):
+            self.module.read_source(doc)
+        self.frappe.get_all.return_value = ["FILE"]
+        file = Document(get_content=lambda: b"bad", check_permission=Mock())
+        self.frappe.get_doc.return_value = file
+        with patch.object(self.module, "parse", side_effect=ValueError("invalid source")), self.assertRaisesRegex(ValueError, "invalid source"):
+            self.module.read_source(doc)
+
+        for status in ("En cola", "Importando"):
+            doc.status = status
+            with patch.object(self.module, "get_import", return_value=doc):
+                self.assertEqual(self.module.apply_import(doc.name), {"status": status})
+        doc.status = "Borrador"
+        with patch.object(self.module, "get_import", return_value=doc), self.assertRaisesRegex(ValueError, "analiza"):
+            self.module.apply_import(doc.name)
+        doc.status = "Revisado"
+        with patch.object(self.module, "get_import", return_value=doc), patch.object(self.module, "read_source", return_value=self.result(sha256="changed")), self.assertRaisesRegex(ValueError, "cambió"):
+            self.module.apply_import(doc.name)
+        with patch.object(self.module, "get_import", return_value=doc), patch.object(self.module, "read_source", return_value=self.result(error_count=1)), self.assertRaisesRegex(ValueError, "Corrige"):
+            self.module.apply_import(doc.name)
+
+    def test_preview_active_or_new_rows_and_existing_catalog_records(self):
+        active = self.result(); new = self.result(); new["rows"][0] = dict(new["rows"][0], isbn="9788433950819")
+        with patch.object(self.module, "find_item", side_effect=["ITEM", None]):
+            self.frappe.db.get_value.return_value = 0
+            self.module.preview_rows(active); self.module.preview_rows(new)
+        self.assertEqual(active["rows"][0]["action"], "Actualizar oferta")
+        self.assertFalse(active["rows"][0]["warnings"])
+        self.assertEqual(new["rows"][0]["action"], "Crear libro y oferta")
+
+        doc = self.doc(complete_catalog=False)
+        supplier = Document(supplier="Celesa", supplier_part_no="old")
+        item = Document(name="ITEM", supplier_items=[supplier]); item.save = Mock()
+        offer = Document(availability="Disponible", availability_import="OLD"); offer.save = Mock()
+        price = Document(); price.save = Mock()
+        def exists(doctype, *_args):
+            return doctype in {"Supplier", "Price List", "Item Group", "Book Supplier Offer"}
+        self.frappe.db.exists.side_effect = exists
+        self.frappe.get_all.return_value = ["PRICE"]
+        def get_doc(doctype, name=None):
+            if doctype == "Price List": return Document(currency="EUR", buying=1, selling=0)
+            if doctype == "Item": return item
+            if doctype == "Book Supplier Offer": return offer
+            if doctype == "Item Price": return price
+            raise AssertionError((doctype, name))
+        self.frappe.get_doc.side_effect = get_doc
+        with patch.object(self.module, "preview_rows", side_effect=lambda value, _store: value), \
+             patch.object(self.module, "find_item", return_value="ITEM"), patch.object(self.module, "offer_key", return_value="OFFER"), \
+             patch.object(self.module, "import_bookstore", return_value="literaria"), \
+             patch.object(self.module.costs, "plan", side_effect=lambda _doc, value: value), \
+             patch.object(self.module.catalog, "plan", side_effect=lambda _doc, value: value), \
+             patch.object(self.module.costs, "apply_row"), patch.object(self.module.catalog, "configure_item"), \
+             patch.object(self.module.catalog, "publisher_key", return_value="ANAGRAMA"), \
+             patch.object(self.module.catalog, "withdraw", return_value=0):
+            counts = self.module.apply_rows(doc, self.result())
+        self.assertEqual(counts["created_items"], 0)
+        self.assertEqual(supplier.supplier_part_no, "REF")
+        offer.save.assert_called_once(); price.save.assert_called_once()
+
+    def test_imported_run_short_circuits_and_matching_reviews_pass(self):
+        doc = self.doc(status="Importado")
+        with patch.object(self.module, "get_import", return_value=doc):
+            self.module.run_import(doc.name, "manager")
+        self.frappe.db.commit.assert_not_called()
+        with patch.object(self.module, "preview_rows", side_effect=lambda value, _store: value), \
+             patch.object(self.module, "import_bookstore", return_value="literaria"), \
+             patch.object(self.module.costs, "plan", return_value={"cost_review_hash": "cost"}):
+            self.assertEqual(self.module.validate_cost_review(doc, self.result())["cost_review_hash"], "cost")
+        with patch.object(self.module.catalog, "plan", return_value={"catalog_review_hash": "catalog"}):
+            self.module.validate_catalog_review(doc, self.result())
+
+    def test_apply_import_costs_skips_unchanged_rejects_missing_and_saves_optional_item_costs(self):
+        doc = self.doc(status="Importado", apply_costs=True)
+        skipped = self.result(); skipped["rows"][0]["write_offer_costs"] = False
+        with patch.object(self.module, "get_import", return_value=doc), patch.object(self.module, "read_source", return_value=skipped), \
+             patch.object(self.module, "validate_cost_review", return_value=skipped):
+            counts = self.module.apply_import_costs(doc.name)
+        self.assertEqual(counts["offer_costs_updated"], 0)
+
+        missing = self.result(); missing["rows"][0]["item_code"] = None
+        with patch.object(self.module, "get_import", return_value=doc), patch.object(self.module, "read_source", return_value=missing), \
+             patch.object(self.module, "validate_cost_review", return_value=missing), self.assertRaisesRegex(ValueError, "Falta el libro"):
+            self.module.apply_import_costs(doc.name)
+
+        first = dict(self.result()["rows"][0], item_code="ITEM-1", write_item_costs=False)
+        second = dict(self.result()["rows"][0], isbn="9788433950819", item_code="ITEM-2", write_item_costs=True)
+        result = self.result(rows=[first, second])
+        items = {"ITEM-1": Document(name="ITEM-1"), "ITEM-2": Document(name="ITEM-2")}
+        offers = {"OFFER-"+first["isbn"]: Document(), "OFFER-"+second["isbn"]: Document()}
+        for value in [*items.values(), *offers.values()]: value.save = Mock()
+        self.frappe.db.exists.return_value = True
+        self.frappe.get_doc.side_effect = lambda doctype, name: items[name] if doctype == "Item" else offers[name]
+        with patch.object(self.module, "get_import", return_value=doc), patch.object(self.module, "read_source", return_value=result), \
+             patch.object(self.module, "validate_cost_review", return_value=result), \
+             patch.object(self.module, "offer_key", side_effect=lambda isbn, store: "OFFER-"+isbn), \
+             patch.object(self.module, "import_bookstore", return_value="literaria"), patch.object(self.module.costs, "apply_row"):
+            counts = self.module.apply_import_costs(doc.name)
+        self.assertEqual(counts["offer_costs_updated"], 2)
+        self.assertEqual(counts["item_costs_updated"], 1)
+        items["ITEM-1"].save.assert_not_called(); items["ITEM-2"].save.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

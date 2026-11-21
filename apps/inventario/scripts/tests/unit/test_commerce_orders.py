@@ -130,6 +130,74 @@ class CommerceOrderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "devolución"):
                 self.module.sync_order(order)
 
+    def test_missing_lines_currency_calendar_and_inactive_orders_fail_closed(self):
+        item = self.item()
+        self.frappe.db.get_value.side_effect = lambda doctype, *_args: None
+        context, _module = self.install_delivery(Document(items=[]))
+        with context:
+            self.assertIsNone(self.module.sync_order(self.order(items=[{**self.order()["items"][0], "variant_sku": None}])))
+        self.configure_db(item)
+        self.frappe.get_doc.return_value = item
+        with context, self.assertRaisesRegex(ValueError, "COP"):
+            self.module.sync_order(self.order(currency_code="eur"))
+
+        local = self.item(custom_local_inventory_import="LOCAL", custom_local_inventory_warehouse="Local")
+        order = self.order(items=[{**self.order()["items"][0], "variant_sku": "literaria-local-9788433980830"}])
+        self.configure_db(local, holiday_list=None)
+        self.frappe.get_doc.return_value = local
+        with context, self.assertRaisesRegex(ValueError, "calendario"):
+            self.module.sync_order(order)
+
+        so = self.sales_order(self.order(), item); so.docstatus = 0
+        self.configure_db(item, existing="SO-1")
+        self.frappe.get_doc.side_effect = lambda value, *_args: item if value == "Item" else so
+        with context, self.assertRaisesRegex(ValueError, "cancelado"):
+            self.module.sync_order(self.order())
+        with context:
+            self.assertIsNone(self.module.sync_order(self.order(status="canceled")))
+        self.configure_db(item, existing=None)
+        self.frappe.get_doc.return_value = item
+        with context:
+            self.assertIsNone(self.module.sync_order(self.order(status="canceled")))
+        with context, patch.object(self.module, "order_identity", return_value=("isbn", None, False)):
+            self.assertIsNone(self.module.sync_order(self.order()))
+
+    def test_existing_order_rejects_line_drift_and_fulfillment_bounds(self):
+        item = self.item(); order = self.order(); context, _module = self.install_delivery(Document(items=[]))
+        self.configure_db(item, existing="SO-1")
+        cases = [
+            (lambda so: so.items[0].update(custom_medusa_line_id="unknown"), "Cambio de líneas"),
+            (lambda so: so.items[0].update(warehouse="Other"), "Cambió identidad"),
+            (lambda so: so.items[0].update(delivered_qty=1), "Entrega revertida"),
+            (lambda so: None, "más unidades"),
+        ]
+        for index, (mutate, message) in enumerate(cases):
+            current = self.order()
+            if index == 2:
+                current["items"][0]["fulfilled_quantity"] = 0
+            if index == 3:
+                current["items"][0]["fulfilled_quantity"] = 3
+            so = self.sales_order(current, item)
+            mutate(so)
+            self.frappe.get_doc.side_effect = lambda value, *_args, so=so: item if value == "Item" else so
+            with context, self.assertRaisesRegex(ValueError, message):
+                self.module.sync_order(current)
+
+    def test_no_delivery_delta_and_existing_fulfillment_are_idempotent(self):
+        item = self.item(); order = self.order(); so = self.sales_order(order, item)
+        self.configure_db(item, existing="SO-1")
+        self.frappe.get_doc.side_effect = lambda value, *_args: item if value == "Item" else so
+        delivery = Document(items=[]); context, delivery_module = self.install_delivery(delivery)
+        with context:
+            self.module.sync_order(order)
+        delivery_module.make_delivery_note.assert_not_called()
+
+        order["items"][0]["detail"] = {"fulfilled_quantity": 1}
+        self.frappe.db.exists.return_value = True
+        with context:
+            self.module.sync_order(order)
+        delivery_module.make_delivery_note.assert_not_called()
+
     def test_fulfillment_creates_one_delivery_note_for_only_the_positive_delta(self):
         item = self.item(); order = self.order(items=[{**self.order()["items"][0], "fulfilled_quantity": 1}])
         so = self.sales_order(order, item); so.items[0].delivered_qty = 0

@@ -109,6 +109,45 @@ class LoadCelesaCatalogTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, r"HTTP 403 PermissionError"):
                     self.loader.main()
 
+    def test_rejects_invalid_catalog_activation_and_existing_conditions(self):
+        original=self.parsed
+        self.parsed={**original,'error_count':1}
+        with self.assertRaises(SystemExit):self.run_main(lambda *_:{})
+        self.parsed=original
+        with self.assertRaises(SystemExit):self.run_main(lambda *_:{},'--activate')
+
+        candidate={"name":"IMP-2","complete_catalog":0,"status":"Importado",
+                   "preview_json":json.dumps({"rows":original["rows"]})}
+        def incomplete(method,url,kwargs):
+            path=url.removeprefix('https://erp.test')
+            if path=='/api/resource/Celesa Publisher':return {'data':[{'name':'ARBOL'}]}
+            if path=='/api/resource/Celesa Import':return {'data':[{'name':'IMP-2'}]}
+            if path=='/api/resource/Celesa Import/IMP-2':return {'data':candidate}
+            raise AssertionError(path)
+        with self.assertRaisesRegex(ValueError,'catálogo completo'):self.run_main(incomplete)
+        candidate.update(complete_catalog=1,activate_commerce=0,use_catalog_pvp=0,apply_costs=0,
+                         default_import_eur=0,default_import_cop=0,lead_days=0)
+        with self.assertRaisesRegex(ValueError,'condiciones'):self.run_main(
+            incomplete,'--activate','--import-eur','2','--import-cop','8000','--lead-days','5')
+
+    def test_apply_reports_error_and_timeout(self):
+        base={"name":"IMP-3","complete_catalog":1,"status":"Importando",
+              "preview_json":json.dumps({"rows":self.parsed["rows"]})}
+        def handler(status):
+            applied=False
+            def respond(method,url,kwargs):
+                nonlocal applied
+                path=url.removeprefix('https://erp.test')
+                if path=='/api/resource/Celesa Publisher':return {'data':[{'name':'ARBOL'}]}
+                if path=='/api/resource/Celesa Import':return {'data':[{'name':'IMP-3'}]}
+                if path=='/api/method/bookstore_imports.api.apply_import':applied=True;return {'message':{'queued':True}}
+                if path=='/api/resource/Celesa Import/IMP-3':return {'data':{**base,'status':status if applied else 'Importando'}}
+                raise AssertionError(path)
+            return respond
+        with self.assertRaisesRegex(RuntimeError,'revirtió'):self.run_main(handler('Error'),'--apply')
+        with patch.object(self.loader.time,'monotonic',side_effect=[0,2000]):
+            with self.assertRaises(TimeoutError):self.run_main(handler('Importando'),'--apply')
+
 
 if __name__ == "__main__":
     unittest.main()

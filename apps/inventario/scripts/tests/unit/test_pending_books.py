@@ -1,6 +1,8 @@
-import json,unittest
+import json,sys,unittest
+from types import ModuleType,SimpleNamespace
+from unittest.mock import Mock,patch
 from urllib.parse import urlparse,parse_qs
-from pending_books import ensure_pending
+from pending_books import ensure_pending,sync_pending,lookup
 
 class API:
     def __init__(self,books=()):self.books={x:{'id':x,'isbn13':x,'title':'Curated title'} for x in books};self.pending={};self.writes=0;self.fail_after=False
@@ -46,4 +48,20 @@ class PendingTests(unittest.TestCase):
         self.assertEqual(a.writes,0)
     def test_does_not_overwrite_existing_editorial(self):
         a=API();ensure_pending(a,[offer()]);ensure_pending(a,[offer(publisher='OTHER')]);self.assertEqual(a.pending['9788433980830']['publisher'],'ANAGRAMA')
+    def test_empty_lookup_and_sync_schema_or_queue_outcomes(self):
+        api=API();self.assertEqual(lookup(api,'books',[]),{});self.assertEqual(ensure_pending(api,[]),{})
+        frappe=ModuleType('frappe');frappe.db=Mock();frappe.get_meta=Mock();frappe.get_all=Mock()
+        with patch.dict(sys.modules,{'frappe':frappe}):
+            frappe.db.exists.return_value=False
+            self.assertEqual(sync_pending(api),0);frappe.get_meta.assert_not_called()
+            frappe.db.exists.return_value=True;frappe.get_meta.return_value=SimpleNamespace(has_field=lambda name:False)
+            self.assertEqual(sync_pending(api),0)
+            frappe.get_meta.return_value=SimpleNamespace(has_field=lambda name:True);frappe.get_all.return_value=[]
+            self.assertEqual(sync_pending(api),0)
+            class Row(dict):
+                __getattr__=dict.__getitem__
+            row=Row(offer());row['name']='OFFER-1'
+            frappe.get_all.return_value=[row]
+            self.assertEqual(sync_pending(api),1)
+            frappe.db.set_value.assert_called_once();frappe.db.commit.assert_called_once()
 if __name__=='__main__':unittest.main()

@@ -201,6 +201,33 @@ class LocalInventoryServiceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "forged"):
                 self.module.validate(doc)
 
+    def test_plan_skips_bad_rows_and_rejects_quantity_below_reservations(self):
+        warehouse=Document(is_group=0,disabled=0,company='Books');warehouse.check_permission=Mock()
+        item=Document(name='ITEM',disabled=0,is_stock_item=1,custom_book_condition='new',valuation_rate=10);item.check_permission=Mock()
+        self.frappe.get_doc.side_effect=lambda doctype,*args: warehouse if doctype=='Warehouse' else item
+        with patch.object(self.module,'source',return_value=self.parsed(errors=['bad'])),patch.object(self.module,'find_item') as find:
+            result=self.module.plan(self.document());find.assert_not_called();self.assertEqual(result['error_count'],1)
+        self.frappe.get_all.return_value=[Document(actual_qty=5,valuation_rate=10,reserved_qty=3,reserved_stock=2)]
+        self.frappe.db.exists.return_value=False
+        with patch.object(self.module,'source',return_value=self.parsed(quantity=2)),patch.object(self.module,'find_item',return_value='ITEM'):
+            result=self.module.plan(self.document())
+        self.assertIn('menor que las reservas',' '.join(result['rows'][0]['errors']))
+
+    def test_apply_terminal_deadlock_and_precondition_failures(self):
+        modules,Deadlock=self.install_reconciliation_module()
+        with patch.dict(sys.modules,modules),patch.object(self.module,'_apply_import',side_effect=Deadlock()):
+            with self.assertRaises(Deadlock):self.module.apply_import('LOAD-1')
+        imported=self.document(status='Importado',reconciliation='REC-old')
+        with patch.object(self.module,'document',return_value=imported),patch.object(self.module,'authorize'):
+            self.assertEqual(self.module._apply_import(imported.name),{'status':'Importado','reconciliation':'REC-old'})
+        draft=self.document(status='Borrador')
+        with patch.object(self.module,'document',return_value=draft),patch.object(self.module,'authorize'):
+            with self.assertRaisesRegex(ValueError,'Primero revisa'):self.module._apply_import(draft.name)
+        reviewed=self.document(status='Revisado',review_hash='old')
+        result=self.parsed();result.update(review_hash='new',error_count=0)
+        with patch.object(self.module,'document',return_value=reviewed),patch.object(self.module,'authorize'),patch.object(self.module,'plan',return_value=result):
+            with self.assertRaisesRegex(ValueError,'cambiaron'):self.module._apply_import(reviewed.name)
+
 
 if __name__ == "__main__":
     unittest.main()
