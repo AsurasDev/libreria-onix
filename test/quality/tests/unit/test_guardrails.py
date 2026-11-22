@@ -98,10 +98,14 @@ def test_extended_paths_cover_every_core_smoke_case():
     import subprocess
     paths = json.loads((ROOT/'test/quality/paths.json').read_text())
     def collected(path, marker):
+        suites = ['contracts', 'integration', 'e2e', 'visual', 'performance']
+        folders = ['test/quality/tests/' + suite for suite in suites]
         result = subprocess.run([sys.executable, '-m', 'pytest', '-c', 'test/quality/pytest.ini',
-                                 'test/quality/tests', '--collect-only', '-q', '--integration-path',
-                                 path, '-m', marker], cwd=ROOT, check=True, capture_output=True, text=True)
+                                 *folders, '--collect-only', '-q', '--integration-path', path,
+                                 '-m', marker], cwd=ROOT, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
         return {line.strip() for line in result.stdout.splitlines() if '::' in line}
+
     core = collected('core', '(' + paths['core']['markers'] + ') and smoke')
     assert core
     for path in ('catalog', 'full'):

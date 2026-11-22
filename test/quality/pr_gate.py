@@ -33,9 +33,11 @@ def fingerprint(root=ROOT):
 
 
 
-def impact_plan(base):
+def impact_plan(base, head=None):
     command = [sys.executable, str(ROOT/'.agent-workflow/test_scope.py'),
                '--root', str(ROOT), '--base', base, '--trusted-base', '--plan']
+    if head:
+        command += ["--head", head]
     return json.loads(subprocess.check_output(command, cwd=ROOT, text=True))
 
 
@@ -80,17 +82,39 @@ def clean(repo):
 
 def valid_receipt(receipt,source_hash,required_path='core',now=None,plan=None):
     now=time.time() if now is None else now
-    covers={'review-only':{'review-only'},'component':{'component'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
+    covers={'harness':{'harness'},'review-only':{'review-only'},'component':{'component'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
     if required_path == 'review-only':
         evidence = receipt.get('review_required') is True and receipt.get('passed') == []
+    elif required_path == 'harness':
+        evidence = receipt.get('passed') == ['harness-unit']
     elif required_path == 'component':
         evidence = receipt.get('passed') == ['component-checks'] and bool(receipt.get('components'))
     else:
         evidence = set(REQUIRED)<=set(receipt.get('passed',[]))
+        if plan is not None:
+            evidence = evidence and receipt.get('pacts_verified') == pact_participants(plan, required_path)
     return (receipt.get('source_hash')==source_hash and evidence
             and (plan is None or receipt.get('plan')==plan)
             and required_path in covers.get(receipt.get('path'),set())
             and 0<=now-receipt.get('finished_at',0)<=24*3600)
+
+
+def pact_participants(plan, path):
+    everyone = ['literaria', 'filosofica', 'segundazo', 'n8n']
+    if not plan or plan.get('mode') != 'integration' or path != plan.get('integration_path'):
+        return everyone
+    selected = plan.get('pacts')
+    if not isinstance(selected, list) or not selected or any(p not in everyone for p in selected):
+        return everyone
+    return sorted(set(selected))
+
+
+def verify_pacts(plan, path):
+    participants = pact_participants(plan, path)
+    subprocess.run(['npm', 'ci', '--prefix', 'test/pact'], cwd=ROOT, check=True)
+    subprocess.run(['node', 'test/pact/run.mjs', 'all', *participants], cwd=ROOT, check=True,
+                   env={**os.environ, 'QUALITY_TEST_ENV': 'docker-local-only'})
+    return participants
 
 
 def validate_or_run(path='core',force=False,base='origin/main',plan=None):
@@ -107,6 +131,14 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
             'review_required':True,'plan':plan,'finished_at':time.time()},indent=2))
         print('PR gate: cambio documental; requiere revisión humana. Pruebas no aplicables.')
         return
+    if path == 'harness':
+        subprocess.run([sys.executable, str(ROOT/'test/quality/run.py'), 'unit'], cwd=ROOT, check=True)
+        if fingerprint() != start_hash:
+            raise RuntimeError('Sources changed during harness verification')
+        STATE.mkdir(exist_ok=True)
+        RECEIPT.write_text(json.dumps({'source_hash': start_hash, 'path': path,
+            'passed': ['harness-unit'], 'plan': plan, 'finished_at': time.time()}, indent=2))
+        return
     if path == 'component':
         plan = plan or impact_plan(base)
         if plan['mode'] != 'component':
@@ -122,12 +154,10 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
         return
     command=['ci'] if path=='core' else ['all','--path',path]
     subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),*command],cwd=ROOT,check=True)
-    subprocess.run(['npm','ci','--prefix','test/pact'],cwd=ROOT,check=True)
-    subprocess.run(['node','test/pact/run.mjs','all'],cwd=ROOT,check=True,
-                   env={**os.environ,'QUALITY_TEST_ENV':'docker-local-only'})
+    participants = verify_pacts(plan, path)
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
     STATE.mkdir(exist_ok=True)
-    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'plan':plan,'finished_at':time.time()},indent=2))
+    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,'pacts_verified':participants,'plan':plan,'finished_at':time.time()},indent=2))
 
 
 def install_hooks():
@@ -150,18 +180,23 @@ def install_hooks():
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash'])
+    parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash','pacts'])
     parser.add_argument('--repo',type=Path,default=ROOT)
     parser.add_argument('--base',default='origin/main')
     parser.add_argument('--path',choices=['core','catalog','full'])
+    parser.add_argument('--head')
     parser.add_argument('--force',action='store_true')
     args,forward=parser.parse_known_args()
     if args.command=='install':install_hooks();return
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
     if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
+    if args.command == 'pacts':
+        plan = impact_plan(args.base, args.head)
+        verify_pacts(plan, args.path or plan.get('integration_path'))
+        return
     plan = impact_plan(args.base)
-    selected = plan['mode'] if plan['mode'] in {'review-only','component'} else plan['integration_path']
+    selected = plan['mode'] if plan['mode'] in {'review-only','component','harness'} else plan['integration_path']
     path=args.path or selected
     if args.command=='plan':print(path);return
     if args.command in ('create-pr','pre-push'):clean(repo)

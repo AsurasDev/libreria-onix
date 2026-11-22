@@ -8,11 +8,6 @@ ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_
 STATE=ROOT/'.local-quality'
 PATHS=json.loads((ROOT/'test/quality/paths.json').read_text())
 ENV={**os.environ,'COMPOSE_BAKE':'false','COMPOSE_PROJECT_NAME':'literaria-quality','DOCKER_BUILDKIT':'1'}
-# Mount the common Git directory at its original absolute path so .git files
-# in linked worktrees keep resolving inside the QA runner.
-ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
-    ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
-    text=True).strip()
 COMPOSE=['docker','compose','--project-name','literaria-quality','-f',str(ROOT/'test/quality/compose.yaml')]
 
 def run(args, **kwargs):
@@ -76,6 +71,10 @@ def start_services(path='core'):
         if path=='directus-akeneo':
             (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
             return
+    if path in ('erp-medusa', 'full'):
+        # Only the independent stores start here. The worker still starts after
+        # Medusa and Directus have their fixtures and are ready to receive writes.
+        compose('--profile', 'erp', 'up', '-d', 'erp-db', 'erp-redis')
     medusa_start=time.monotonic()
     compose('up','-d','--wait','--wait-timeout','600','medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/bootstrap-medusa.cjs')
@@ -93,19 +92,23 @@ def start_services(path='core'):
         with phase('orchestration'):prepare_orchestration(compose)
     if path not in ('directus-medusa','directus-akeneo','erp-medusa'):
         with phase('storefront'):
-            if os.environ.get('QUALITY_PREBUILT')!='1':compose('build','storefront')
             compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
     (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
 
-def prepare(path='core',parallel=None):
-    """Builds images, then starts services; parallel() runs alongside the services."""
+def prepare(path='core',with_unit=False):
+    """Check the harness first, then run application units alongside service startup."""
     with phase('build'):build_images(path)
+    if with_unit:
+        tests('unit','core')
+    if path in ('core', 'medusa-storefront', 'catalog', 'full') and os.environ.get('QUALITY_PREBUILT') != '1':
+        with phase('storefront build'):
+            compose('build', 'storefront')
     with ThreadPoolExecutor(max_workers=1) as pool:
-        pending=pool.submit(parallel) if parallel else None
+        pending=pool.submit(unit) if with_unit else None
         start_services(path)
         if pending:pending.result()
 
-def tests(suite,path,smoke=False,update=False):
+def tests(suite,path,smoke=False,update=False,unit_already_run=False):
     if path in ('erp-medusa','full') and suite in ('all','integration'):
         compose('exec','-T','-u','frappe','-w','/home/frappe/frappe-bench','erpnext','bench','--site','frontend','execute','bookstore_imports.local_inventory_integration_tests.run')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')
@@ -116,7 +119,11 @@ def tests(suite,path,smoke=False,update=False):
     if suite=='all':marker=f'({marker}) and not visual'
     if smoke:marker=f'({marker}) and smoke'
     args=['run','--rm','-T','--no-deps','-e','QUALITY_REPORT_DIR='+str(report_dir),'runner']
-    args+=['test/quality/tests' if suite=='all' else f'test/quality/tests/{suite}','-m',marker,'--integration-path',path,'--junitxml',str(report_dir/f'{suite}.xml'),'--tracing','retain-on-failure','--screenshot','only-on-failure','--output',str(report_dir/f'{suite}-browser')]
+    args+=['test/quality/tests' if suite=='all' else f'test/quality/tests/{suite}','--integration-path',path,'--junitxml',str(report_dir/f'{suite}.xml'),'--tracing','retain-on-failure','--screenshot','only-on-failure','--output',str(report_dir/f'{suite}-browser')]
+    if suite != 'unit':
+        args += ['-m', marker]
+    if suite == 'all' and unit_already_run:
+        args += ['--ignore=test/quality/tests/unit']
     if update:args+=['--update-visuals']
     report=ROOT/report_dir/f'{suite}.xml'
     report.unlink(missing_ok=True)
@@ -146,6 +153,11 @@ def main():
     parser.add_argument('--path',choices=list(PATHS),default='core')
     parser.add_argument('--suite',choices=['all','contracts','integration','e2e','visual','performance'],default='all')
     args=parser.parse_args()
+    # Mount the common Git directory at its original absolute path so .git files
+    # in linked worktrees keep resolving inside the QA runner.
+    ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
+        ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
+        text=True).strip()
     start=time.monotonic()
     if args.command=='down':compose('--profile','tools','--profile','tests','--profile','catalog','--profile','erp','--profile','orchestration','down','--remove-orphans','-v');clear_runtime();return
     if args.command in ('ci','all'):
@@ -153,21 +165,18 @@ def main():
         clear_runtime()
     # Unit suites need only built images, so they run while services start.
     with_unit=args.command=='ci' or (args.command=='all' and args.path!='directus-akeneo')
-    if args.command in ('up','ci','all'):prepare(args.path,parallel=unit if with_unit else None)
+    if args.command in ('up','ci','all'):prepare(args.path,with_unit=with_unit)
     if args.command in ('test','ci','all','baseline'):
         if not (STATE/('source.json' if args.path=='directus-akeneo' else 'fixture.json')).exists():raise RuntimeError('Primero ejecuta make qa-up')
         if args.command=='ci':
-            tests('unit','core')
             for suite in ['contracts','integration','e2e','visual','performance']:tests(suite,args.path,smoke=True)
         else:
-            if with_unit:
-                tests('unit','core')
             if args.suite=='all' and args.command!='baseline' and args.path not in ('directus-medusa','directus-akeneo','erp-medusa'):
                 tests('visual',args.path)
-            tests('visual' if args.command=='baseline' else args.suite,args.path,update=args.command=='baseline')
+            tests('visual' if args.command=='baseline' else args.suite,args.path,update=args.command=='baseline',unit_already_run=with_unit)
     if args.command=='unit':
-        (STATE/'reports').mkdir(exist_ok=True,parents=True)
-        compose('build','runner');compose('run','--rm','-T','--no-deps','runner','test/quality/tests/unit','--junitxml','.local-quality/reports/unit.xml')
+        compose('build', 'runner')
+        tests('unit', 'core')
     print(f'Quality {args.command}: {time.monotonic()-start:.1f}s')
 
 if __name__=='__main__':

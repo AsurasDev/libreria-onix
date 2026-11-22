@@ -32,7 +32,8 @@ if (mode !== 'consumer') {
 }
 for (const file of files) {
   const result = spawnSync(process.execPath, ['--test', resolve(root, file)], {
-    cwd: root, env: process.env, stdio: 'inherit',
+    cwd: root, stdio: 'inherit',
+    env: { ...process.env, PACT_STOREFRONTS: participants.filter(name => stores.includes(name)).join(',') },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);

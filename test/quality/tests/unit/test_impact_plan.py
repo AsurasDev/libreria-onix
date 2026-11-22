@@ -116,7 +116,7 @@ def test_receipt_is_invalidated_when_the_trusted_plan_changes():
     from quality.pr_gate import valid_receipt, REQUIRED
     plan = {'mode': 'full', 'policy_revision': 'first-base'}
     receipt = {'source_hash': 'abc', 'path': 'full', 'finished_at': 100,
-               'passed': REQUIRED, 'plan': plan}
+               'passed': REQUIRED, 'plan': plan, 'pacts_verified': ['literaria', 'filosofica', 'segundazo', 'n8n']}
     assert valid_receipt(receipt, 'abc', 'full', now=101, plan=plan)
     assert not valid_receipt(receipt, 'abc', 'full', now=101,
                              plan={**plan, 'policy_revision': 'new-base'})
@@ -142,3 +142,71 @@ def test_hook_installation_migrates_only_known_worktree_paths(monkeypatch):
                         str(repo/'custom-hooks')], check=True)
         with pytest.raises(RuntimeError, match='hooks propios'):
             pr_gate.install_hooks()
+
+
+HARNESS_TEST = 'test/quality/tests/unit/test_dora.py'
+BUTTON = 'apps/libreria/frontends/literaria/src/modules/common/components/button/index.tsx'
+QUERY = 'apps/libreria/backend/src/api/store/products/route.ts'
+
+
+@pytest.mark.parametrize('paths, mode, integration, components', [
+    ([HARNESS_TEST, 'PROGRESS.md'], 'harness', None, []),
+    ([BUTTON], 'component', None, ['apps/libreria/frontends/literaria']),
+    ([QUERY], 'integration', 'core', ['apps/libreria/backend']),
+    ([HARNESS_TEST, BUTTON], 'component', None, ['apps/libreria/frontends/literaria', 'test/quality']),
+    ([HARNESS_TEST, QUERY], 'integration', 'core', ['apps/libreria/backend']),
+    ([HARNESS_TEST, 'test/quality/budgets.json'], 'full', 'full', []),
+    ([HARNESS_TEST, 'test/quality/run.py'], 'full', 'full', []),
+])
+def test_harness_functionality_performance_and_mixed_paths(paths, mode, integration, components):
+    plan = policy.plan_paths(paths)
+    assert (plan['mode'], plan['integration_path']) == (mode, integration)
+    if mode == 'integration':
+        assert set(components) <= set(plan['components'])
+    else:
+        assert components == plan['components']
+    if mode == 'harness':
+        assert plan['components'] == [] and plan['pacts'] == []
+
+
+def test_receipt_for_harness_unit_tests_only(monkeypatch, tmp_path):
+    from quality import pr_gate
+    import json
+    receipt = tmp_path / 'receipt.json'
+    monkeypatch.setattr(pr_gate, 'STATE', tmp_path)
+    monkeypatch.setattr(pr_gate, 'RECEIPT', receipt)
+    monkeypatch.setattr(pr_gate, 'fingerprint', lambda: 'exact')
+    calls = []
+    monkeypatch.setattr(pr_gate.subprocess, 'run', lambda command, **kwargs: calls.append(command))
+    plan = policy.plan_paths([HARNESS_TEST])
+    pr_gate.validate_or_run('harness', plan=plan)
+    assert len(calls) == 1 and calls[0][1:] == [str(ROOT / 'test/quality/run.py'), 'unit']
+    record = json.loads(receipt.read_text())
+    assert record['passed'] == ['harness-unit']
+    assert pr_gate.valid_receipt(record, 'exact', 'harness', plan=plan)
+    for path in ('component', 'core', 'catalog', 'full'):
+        assert not pr_gate.valid_receipt(record, 'exact', path)
+
+def test_pact_execution_uses_the_affected_consumers_or_conservatively_expands():
+    from quality.pr_gate import pact_participants
+    store = policy.plan_paths(['apps/libreria/frontends/literaria/src/lib/data/products.ts'])
+    assert pact_participants(store, 'core') == ['literaria']
+    assert set(pact_participants(policy.plan_paths([QUERY]), 'core')) == set(policy.STORES)
+    for plan, path in [(store, 'full'), (policy.full_plan('unknown'), 'full'), ({**store, 'pacts': []}, 'core')]:
+        assert set(pact_participants(plan, path)) == {*policy.STORES, 'n8n'}
+
+
+def test_harness_failure_stops_before_application_startup(monkeypatch):
+    from quality import run
+    calls = []
+    monkeypatch.setattr(run, 'build_images', lambda path: calls.append(('images', path)))
+
+    def fail_units(suite, path):
+        calls.append((suite, path))
+        raise RuntimeError('harness failure')
+
+    monkeypatch.setattr(run, 'tests', fail_units)
+    monkeypatch.setattr(run, 'start_services', lambda path: pytest.fail('Services started after harness failure'))
+    with pytest.raises(RuntimeError, match='harness failure'):
+        run.prepare('full', with_unit=True)
+    assert calls == [('images', 'full'), ('unit', 'core')]

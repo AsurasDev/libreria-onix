@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Select application tests or human review using explicit documentation paths."""
+"""Select review, harness, component or integration checks from the trusted base diff."""
 import argparse
+import ast
 import fnmatch
 import json
 import re
 import os
 import stat
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 
@@ -110,6 +111,38 @@ CHECK_CONFIGURATION = re.compile(
 )
 
 
+# Standalone reporting code and known tests of the harness itself. Runtime
+# fixtures, selectors, orchestration, budgets and new paths keep full coverage.
+HARNESS_TESTS = {
+    'test/quality/tests/unit/' + name for name in (
+        'test_dora.py', 'test_guardrails.py', 'test_harness_policy.py', 'test_impact_plan.py',
+        'test_n8n_private_import.py', 'test_smoke.py', 'test_test_scope.py',
+    )
+}
+HARNESS_PATHS = HARNESS_TESTS | {'.agent-workflow/dora.py'}
+
+
+def only_adds_test_cases(before, after):
+    """Keep every existing statement and allow additional uniquely named tests."""
+    try:
+        original = ast.parse(before).body
+        current = ast.parse(after).body
+    except (ValueError, SyntaxError):
+        return False
+    names = {node.name for node in original if hasattr(node, 'name')}
+    expected = iter(ast.dump(node) for node in original)
+    pending = next(expected, None)
+    for node in current:
+        if ast.dump(node) == pending:
+            pending = next(expected, None)
+        elif (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+              and node.name.startswith('test_') and node.name not in names):
+            names.add(node.name)
+        else:
+            return False
+    return pending is None
+
+
 def full_plan(reason):
     return {'mode': 'full', 'components': [], 'pacts': [],
             'integration_path': 'full', 'reasons': [reason]}
@@ -122,9 +155,16 @@ def plan_paths(paths):
     if not active:
         return {'mode': 'review-only', 'components': [], 'pacts': [],
                 'integration_path': None, 'reasons': ['Written material requires human review']}
+    harness = sorted(set(active) & HARNESS_PATHS)
+    if harness and all(path in HARNESS_PATHS for path in active):
+        return {'mode': 'harness', 'components': [], 'pacts': [], 'integration_path': None,
+                'reasons': ['Harness unit checks: ' + path for path in harness]}
     affected, reasons, boundaries = set(), [], set()
     full_flow = False
     for path in active:
+        if path in HARNESS_PATHS:
+            reasons.append('Harness unit checks: ' + path)
+            continue
         matches = [(name, folder) for name, folder in COMPONENTS.items()
                    if path.startswith(folder + '/')]
         if not matches or CHECK_CONFIGURATION.search(path) or re.search(r'(^|/)(migrations?|schema)/', path):
@@ -165,8 +205,11 @@ def plan_paths(paths):
         pacts = list(STORES)
     if boundaries & {'catalog', 'n8n'}:
         pacts.append('n8n')
+    components = sorted(COMPONENTS[name] for name in affected)
+    if harness and not boundaries:
+        components.append('test/quality')
     return {'mode': 'integration' if boundaries else 'component',
-            'components': sorted(COMPONENTS[name] for name in affected),
+            'components': components,
             'pacts': pacts, 'integration_path': path, 'reasons': reasons}
 
 
@@ -178,9 +221,14 @@ def impact_plan(root, base, head=None):
                 ancestor, head or 'HEAD').split(b'\0')
     if head is None:
         paths += git(root, 'diff', '--name-only', '--no-renames', '-z', 'HEAD').split(b'\0')
-        paths += git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')
-    result = plan_paths(sorted({os.fsdecode(path) for path in paths if path}))
-    if result['mode'] == 'component':
+        untracked = git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')
+        paths += untracked
+    changed = {os.fsdecode(path) for path in paths if path}
+    result = plan_paths(sorted(changed))
+    if result['mode'] == 'review-only':
+        return full_plan('File modes require validation beyond documentation review')
+    harness = changed & HARNESS_PATHS
+    if result['mode'] == 'component' or (harness and result['mode'] != 'full'):
         # Retain the existing content guard: deleted tests, skip markers, DDL
         # and check configuration changes cannot acquire a component exemption.
         source = git(root, 'show', base + ':.agent-workflow/diff_guard.py')
@@ -200,6 +248,21 @@ def impact_plan(root, base, head=None):
                 path = os.path.join(root, os.fsdecode(value))
                 if os.path.lexists(path) and (os.path.islink(path) or os.stat(path).st_mode & 0o111):
                     return full_plan('Links or executable modes require full validation')
+        # The content guard inspects tracked diffs. A local untracked file has
+        # no reviewed base version against which to prove this exemption.
+        if harness and head is None and any(not review_document(os.fsdecode(p)) for p in untracked if p):
+            return full_plan('Untracked files require full validation with harness changes')
+        for path in sorted(harness):
+            before = git(root, 'show', ancestor + ':' + path)
+            if head is None:
+                file = Path(root) / path
+                if not file.is_file():
+                    return full_plan('Removed harness file: ' + path)
+                after = file.read_bytes()
+            else:
+                after = git(root, 'show', head + ':' + path)
+            if path in HARNESS_TESTS and not only_adds_test_cases(before, after):
+                return full_plan('Existing harness checks changed: ' + path)
     return result
 
 def main():
@@ -222,7 +285,7 @@ def main():
             selected = result.stdout.decode().strip()
             if args.plan:
                 plan = json.loads(selected)
-                if plan.get('mode') not in {'review-only', 'component', 'integration', 'full'}:
+                if plan.get('mode') not in {'review-only', 'harness', 'component', 'integration', 'full'}:
                     raise ValueError('Invalid base plan')
                 plan['policy_revision'] = git(args.root, 'rev-parse', args.base).decode().strip()
                 print(json.dumps(plan))
