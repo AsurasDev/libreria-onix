@@ -157,9 +157,12 @@ def test_local_entry_points_do_not_launch_tests_for_documents(repo, target):
     subprocess.run(['git','-C',str(root),'commit','-qm','support'],check=True)
     base = subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()
     (root/'README.md').write_text("Documentation update")
+    # An outer make (verify-quick) exports REPO_ROOT; keep this repository's own.
+    import os
+    env = {k: v for k, v in os.environ.items() if k not in {'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'REPO_ROOT'}}
     result = subprocess.run(
         ["make", "-f", str(ROOT / "Makefile"), target, "BASE=" + base],
-        cwd=root, text=True, capture_output=True, check=True,
+        cwd=root, text=True, capture_output=True, check=True, env=env,
     )
     assert "pruebas de aplicación no aplicables" in result.stdout
     assert "==>" not in result.stdout

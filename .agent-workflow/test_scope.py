@@ -289,7 +289,11 @@ def main():
             selected = result.stdout.decode().strip()
             if args.plan:
                 plan = json.loads(selected)
-                if plan.get('version') != 2 or plan.get('mode') not in {'review-only', 'component', 'integration', 'blocked'}:
+                if 'version' not in plan and plan.get('mode') == 'full':
+                    # Bootstrap: a v1 base can only demand its strictest
+                    # path. The manual full suite certifies it, never impact.
+                    plan['base_policy'] = 1
+                elif plan.get('version') != 2 or plan.get('mode') not in {'review-only', 'component', 'integration', 'blocked'}:
                     raise ValueError('Invalid base plan')
                 plan['policy_revision'] = ancestor
                 print(json.dumps(plan))

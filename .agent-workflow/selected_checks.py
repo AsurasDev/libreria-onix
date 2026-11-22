@@ -23,10 +23,12 @@ def run_components(plan, install=False, target="verify-quick"):
     if plan['mode'] == 'review-only':
         print("Cambio documental; pruebas de aplicación no aplicables")
         return
-    if plan['mode'] not in {'component', 'integration'}:
-        raise RuntimeError('Unrecognized impact mode')
     from test_scope import COMPONENTS
     allowed = set(COMPONENTS.values())
+    if plan['mode'] == 'full' and plan.get('base_policy') == 1 and 'version' not in plan:
+        plan = {**plan, 'components': sorted(allowed)}  # v1 base: every component.
+    elif plan['mode'] not in {'component', 'integration'}:
+        raise RuntimeError('Unrecognized impact mode')
     if not plan['components'] or not set(plan['components']) <= allowed:
         raise RuntimeError('Unrecognized component in impact plan')
     directories = [c + '/bookstore_imports' if c == 'apps/inventario' else c for c in plan['components']]

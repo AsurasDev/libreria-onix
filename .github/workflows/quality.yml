@@ -34,7 +34,7 @@ jobs:
           git show "$policy_revision:.agent-workflow/test_scope.py" > .local-quality/base-selector.py
           python3 .local-quality/base-selector.py --base "$policy_revision" --head "$HEAD_SHA" --plan > .local-quality/base-plan.json
           jq -e --arg rev "$policy_revision" --slurpfile base .local-quality/base-plan.json \
-            '.policy_revision == $rev and del(.policy_revision) == $base[0] and .version == 2' .local-quality/impact.json
+            '.policy_revision == $rev and del(.policy_revision, .base_policy) == $base[0] and (.version == 2 or (.base_policy == 1 and .mode == "full" and (has("version") | not)))' .local-quality/impact.json
           echo "mode=$(jq -r .mode .local-quality/impact.json)" >> "$GITHUB_OUTPUT"
           cat .local-quality/impact.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -51,7 +51,7 @@ jobs:
           corepack enable
           python3 .agent-workflow/selected_checks.py --base "$BASE_SHA" --install
           make coverage-deps
-          make coverage-unit COVERAGE_APPS="$(jq -er '.coverage | select(length > 0) | join(" ")' .local-quality/impact.json)"
+          make coverage-unit COVERAGE_APPS="$(jq -er 'if .base_policy == 1 then "" else (.coverage | select(length > 0) | join(" ")) end' .local-quality/impact.json)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.plan.outputs.mode != 'review-only' && success()
         with:
@@ -89,7 +89,7 @@ jobs:
           corepack enable
           python3 .agent-workflow/selected_checks.py --base "$BASE_SHA" --install
       - name: Prepare disk for service integration
-        if: needs.unit-coverage.outputs.mode == 'integration'
+        if: needs.unit-coverage.outputs.mode == 'integration' || needs.unit-coverage.outputs.mode == 'full'
         env:
           QUALITY_HOSTED_RUNNER: ${{ runner.environment }}
         run: bash test/quality/scripts/prepare-ci.sh prepare

@@ -49,6 +49,11 @@ def impact_plan(base):
     return json.loads(subprocess.check_output(command, cwd=ROOT, text=True))
 
 
+def bootstrap_plan(plan):
+    """A v1 base demanding full validation, accepted only while main lacks v2."""
+    return 'version' not in plan and plan.get('mode') == 'full' and plan.get('base_policy') == 1
+
+
 def clean(repo):
     if git(repo,'status','--porcelain','--untracked-files=all'):
         raise RuntimeError(f'Antes de crear un PR o hacer push, guarda los cambios en commits: {repo.name}')
@@ -155,6 +160,11 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
     if path not in {'core','catalog','full'}:
         raise RuntimeError('Invalid manual path: '+path)
     coverage_digest=require_coverage()
+    if plan is not None and bootstrap_plan(plan):
+        if path != 'full':
+            raise RuntimeError('Invalid bootstrap plan')
+        # make verify-full runs the adapters first; the bootstrap PR gate must too.
+        subprocess.run([sys.executable,'.agent-workflow/selected_checks.py','--base',base],cwd=ROOT,check=True)
     command=['ci'] if path=='core' else ['all','--path',path]
     subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),*command],cwd=ROOT,check=True)
     subprocess.run(['npm','ci','--prefix','test/pact'],cwd=ROOT,check=True)
@@ -212,9 +222,12 @@ def main():
         validate_or_run(args.path, True, args.base)
         return
     plan = impact_plan(args.base)
-    if plan.get('mode') not in {'component', 'integration', 'review-only'} or plan.get('version') != 2:
+    if bootstrap_plan(plan):
+        path = 'full'
+    elif plan.get('mode') not in {'component', 'integration', 'review-only'} or plan.get('version') != 2:
         raise RuntimeError('Clasificación requerida: ' + '; '.join(plan.get('reasons', [])))
-    path = 'review-only' if plan['mode'] == 'review-only' else 'impact'
+    else:
+        path = 'review-only' if plan['mode'] == 'review-only' else 'impact'
     if args.command=='plan':print(json.dumps(plan));return
     if args.command in ('create-pr','pre-push'):clean(repo)
     if path == 'review-only':
