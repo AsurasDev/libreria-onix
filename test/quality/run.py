@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One deterministic Docker entry point. Never reads production .env files."""
-import argparse, json, os, subprocess, sys, time
+import argparse, hashlib, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -9,11 +9,22 @@ STATE=ROOT/'.local-quality'
 PATHS=json.loads((ROOT/'test/quality/paths.json').read_text())
 ENV={**os.environ,'COMPOSE_BAKE':'false','COMPOSE_PROJECT_NAME':'literaria-quality','DOCKER_BUILDKIT':'1'}
 # Mount the common Git directory at its original absolute path so .git files
-# in linked worktrees keep resolving inside the QA runner.
-ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
-    ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
-    text=True).strip()
+# in linked worktrees keep resolving inside the QA runner. Resolve it only when
+# orchestrating Compose: the runner imports this module in its own unit tests,
+# and the repository metadata is intentionally not required inside that image.
 COMPOSE=['docker','compose','--project-name','literaria-quality','-f',str(ROOT/'test/quality/compose.yaml')]
+
+def ensure_git_common_dir():
+    if not ENV.get('QUALITY_GIT_COMMON_DIR'):
+        ENV['QUALITY_GIT_COMMON_DIR']=subprocess.check_output(
+            ['git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'],
+            text=True).strip()
+
+def png_dimensions(path):
+    header=path.read_bytes()[:24]
+    if len(header)!=24 or header[:8]!=b'\x89PNG\r\n\x1a\n' or header[12:16]!=b'IHDR':
+        raise RuntimeError(f'Captura PNG inválida: {path}')
+    return int.from_bytes(header[16:20],'big'),int.from_bytes(header[20:24],'big')
 
 def run(args, **kwargs):
     if args[0]=='docker' and 'build' in args:
@@ -22,7 +33,9 @@ def run(args, **kwargs):
         ENV.pop('BUILDX_BUILDER',None)
     return subprocess.run(args,cwd=ROOT,env=ENV,check=True,**kwargs)
 
-def compose(*args, **kwargs):return run(COMPOSE+list(args),**kwargs)
+def compose(*args, **kwargs):
+    ensure_git_common_dir()
+    return run(COMPOSE+list(args),**kwargs)
 
 @contextmanager
 def phase(name):
@@ -62,7 +75,8 @@ def build_images(path='core'):
             run(['docker','build','--platform','linux/amd64','--label','org.literaria.source-hash='+ENV['QUALITY_SOURCE_HASH'],'-t','libreria-quality-backend-base:local','apps/libreria/backend'])
         compose('build',*(['tools','runner'] if path=='directus-akeneo' else ['tools','medusa','runner']))
 
-def start_services(path='core'):
+def start_services(path='core', services=None):
+    selected = set(PATHS[path]['services']) if services is None else set(services)
     (STATE/'tls').mkdir(exist_ok=True)
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
     with phase('directus'):
@@ -70,12 +84,19 @@ def start_services(path='core'):
         compose('run','--rm','-T','--no-deps','tools','npm','run','bootstrap')
         compose('run','--rm','-T','--no-deps','tools','node','/quality/install-content-index.mjs')
         compose('run','--rm','-T','--no-deps','tools','node','/quality/seed-directus.mjs')
-    if path in ('catalog','directus-akeneo','full'):
+    if 'akeneo' in selected:
         from extras import prepare_catalog
         with phase('catalog'):prepare_catalog(compose,ENV,STATE)
-        if path=='directus-akeneo':
+        if 'medusa' not in selected and 'storefront' not in selected and 'erpnext' not in selected:
+            if 'n8n' in selected:
+                from extras import prepare_orchestration
+                prepare_orchestration(compose, include_used=False)
             (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
             return
+    if 'erpnext' in selected:
+        # From PR #50: only the independent stores start here. The worker still
+        # starts after Medusa and Directus have their fixtures.
+        compose('--profile','erp','up','-d','erp-db','erp-redis')
     medusa_start=time.monotonic()
     compose('up','-d','--wait','--wait-timeout','600','medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/bootstrap-medusa.cjs')
@@ -85,15 +106,17 @@ def start_services(path='core'):
     elif probe.returncode:raise RuntimeError('No se pudo comprobar el usuario local de Medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/seed-medusa.cjs')
     print(f'Quality phase medusa: {time.monotonic()-medusa_start:.1f}s',flush=True)
-    if path in ('erp-medusa','full'):
+    if 'erpnext' in selected:
         from extras import prepare_erp
         with phase('erp'):prepare_erp(compose,ENV,STATE)
-    if path=='full':
+    if 'n8n' in selected:
         from extras import prepare_orchestration
         with phase('orchestration'):prepare_orchestration(compose)
-    if path not in ('directus-medusa','directus-akeneo','erp-medusa'):
+    if 'storefront' in selected:
         with phase('storefront'):
-            if os.environ.get('QUALITY_PREBUILT')!='1':compose('build','storefront')
+            if os.environ.get('QUALITY_PREBUILT') != '1':
+                build_args = ['--build-arg', 'STOREFRONT_CHECKS=literaria'] if path == 'impact' else []
+                compose('build', *build_args, 'storefront')
             compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
     (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
 
@@ -106,12 +129,26 @@ def prepare(path='core',parallel=None):
         if pending:pending.result()
 
 def tests(suite,path,smoke=False,update=False):
+    report_dir=Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))
+    (ROOT/report_dir).mkdir(parents=True,exist_ok=True)
+    if suite=='visual':
+        # Invalidate first: even a failed baseline attempt cannot leave prior
+        # approval evidence behind.
+        (ROOT/report_dir/'visual-evidence.json').unlink(missing_ok=True)
+        if update:
+            (STATE/'reports/visual-evidence.json').unlink(missing_ok=True)
+        visual_dir=ROOT/report_dir/'visual'
+        if visual_dir.exists():
+            for artifact in visual_dir.glob('*.png'):artifact.unlink()
+        # Search suggestions are visual fixture state, while their write path is
+        # exercised by separate contract tests. Repeated visual runs must start
+        # from the same empty local-only aggregate.
+        compose('exec','-T','medusa-db','psql','-U','quality','-d','quality',
+                '-v','ON_ERROR_STOP=1','-c','TRUNCATE TABLE search_vote')
     if path in ('erp-medusa','full') and suite in ('all','integration'):
         compose('exec','-T','-u','frappe','-w','/home/frappe/frappe-bench','erpnext','bench','--site','frontend','execute','bookstore_imports.local_inventory_integration_tests.run')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-supply.cjs')
-    report_dir=Path(os.environ.get('QUALITY_REPORT_DIR','.local-quality/reports'))
-    (ROOT/report_dir).mkdir(parents=True,exist_ok=True)
     marker=PATHS[path]['markers']
     if suite=='all':marker=f'({marker}) and not visual'
     if smoke:marker=f'({marker}) and smoke'
@@ -123,6 +160,39 @@ def tests(suite,path,smoke=False,update=False):
     with phase(f'tests {suite}'):compose(*args)
     from results import require_executed
     require_executed(report)
+    evidence_names=[]
+    if suite in ('contracts','all'):evidence_names.append('contracts-evidence.json')
+    if suite in ('integration','all'):evidence_names.append('integration-evidence.json')
+    if suite in ('e2e','all'):evidence_names.append('e2e-evidence.json')
+    if suite in ('performance','all'):evidence_names.append('performance-evidence.json')
+    if suite=='visual' and not update:evidence_names.append('visual-evidence.json')
+    if evidence_names:
+        from pr_gate import fingerprint, git
+        relative = report.relative_to(ROOT)
+        evidence = {
+            'version': 1,
+            'source_hash': fingerprint(),
+            'head': git(ROOT, 'rev-parse', 'HEAD'),
+            'path': path,
+            'artifact': relative.as_posix(),
+            'artifact_sha256': hashlib.sha256(report.read_bytes()).hexdigest(),
+        }
+        for evidence_name in evidence_names:
+            payload={**evidence}
+            if evidence_name=='visual-evidence.json':
+                payload['baseline_update']=False
+                payload['visual_artifacts']=[]
+                for actual in sorted((ROOT/report_dir/'visual').glob('*.png')):
+                    if actual.name.endswith('.diff.png'):continue
+                    baseline=ROOT/'test/quality/baselines'/actual.name
+                    width,height=png_dimensions(actual)
+                    payload['visual_artifacts'].append({
+                        'name':actual.name,
+                        'actual_sha256':hashlib.sha256(actual.read_bytes()).hexdigest(),
+                        'baseline_sha256':hashlib.sha256(baseline.read_bytes()).hexdigest(),
+                        'width':width,'height':height,
+                    })
+            (report.parent/evidence_name).write_text(json.dumps(payload,indent=2)+'\n')
 
 def unit():
     with phase('unit'):unit_suites()
@@ -131,14 +201,15 @@ def unit_suites():
     if os.environ.get('QUALITY_PREBUILT')!='1':
         run(['docker','build','--platform','linux/amd64','--target','builder','-t','libreria-quality-backend-unit:local','apps/libreria/backend'])
     run(['docker','run','--rm','--network','none','libreria-quality-backend-unit:local','pnpm','run','test:unit'])
-    compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','node --test test/*.test.mjs')
+    compose('run','--rm','-T','--no-deps','tools','env','DIRECTUS_STORAGE_LOCATION=s3','sh','-c','npm test')
     compose('run','--rm','-T','--no-deps','tools','sh','-c','cd /app/integraciones/n8n && npm test')
     run(['docker','run','--rm','--network','none',
          '--mount',f'type=bind,src={ROOT / "apps/libreria/mercadopago"},target=/quality-plugin,readonly',
          '--mount',f'type=bind,src={ROOT / "test/quality/scripts/test-payment-plugin.sh"},target=/quality-plugin-tests.sh,readonly',
          'libreria-quality-backend-unit:local','sh','/quality-plugin-tests.sh'])
-    compose('run','--rm','-T','--no-deps','--entrypoint','python','runner',
-            '-m','unittest','discover','-s','apps/inventario/scripts','-p','test_*py')
+    compose('run','--rm','-T','--no-deps','--entrypoint','python','-e',
+            'PYTHONPATH=/workspace/apps/inventario/bookstore_imports:/workspace/apps/inventario/scripts','runner',
+            '-m','unittest','discover','-s','apps/inventario/scripts/tests/unit','-p','test_*py')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -158,7 +229,8 @@ def main():
         if not (STATE/('source.json' if args.path=='directus-akeneo' else 'fixture.json')).exists():raise RuntimeError('Primero ejecuta make qa-up')
         if args.command=='ci':
             tests('unit','core')
-            for suite in ['contracts','integration','e2e','visual','performance']:tests(suite,args.path,smoke=True)
+            for suite in ['contracts','integration','e2e','visual','performance']:
+                tests(suite,args.path,smoke=suite not in ('contracts','integration','e2e','performance'))
         else:
             if with_unit:
                 tests('unit','core')

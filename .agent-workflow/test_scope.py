@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Select application tests or human review using explicit documentation paths."""
+"""Select application tests or documentation-only verification from explicit paths."""
 import argparse
 import fnmatch
 import json
-import re
 import os
 import stat
 from pathlib import PurePosixPath
@@ -87,120 +86,187 @@ COMPONENTS = {
 }
 INTERNAL = {
     **{name: ('src/modules/common/components/**', 'src/lib/hooks/use-toggle-state.tsx', 'src/styles/**',
-              'tests/*.test.mjs') for name in STORES},
-    'medusa': ('src/admin/**', 'src/**/__tests__/*.unit.spec.ts'),
-    'catalog': ('test/*.test.mjs',),
-    'n8n': ('test/*.test.mjs',),
-    'erp': ('bookstore_imports/tests/test_*.py',),
-    'enrichment': ('tests/test_*.py',),
-    'payments': ('tests/*.test.cjs',),
-    'monitoring': ('agent/test/*.test.mjs',),
+              'tests/unit/*.test.mjs') for name in STORES},
+    'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts'),
+    'catalog': ('tests/unit/*.test.mjs',),
+    'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs'),
+    'erp': ('bookstore_imports/tests/unit/test_*.py',),
+    'enrichment': ('tests/unit/test_*.py',),
+    'payments': ('tests/unit/*.test.cjs',),
+    'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs'),
+    'pim': ('tests/unit/**Test.php',),
 }
-# These behaviors can cross an application boundary even from a UI directory.
-STOREFRONT_BOUNDARIES = (
-    'src/lib/data/**', 'src/lib/config.ts', 'src/app/**',
-    'src/modules/checkout/**', 'src/modules/cart/**', 'src/modules/account/**',
-    'src/modules/products/components/product-actions/**',
-    'src/modules/*/lib/**', 'src/types/**',
-)
-CHECK_CONFIGURATION = re.compile(
-    r'(^|/)(Makefile|package[^/]*\.json|[^/]*lock[^/]*|'
-    r'eslint\.config\.[^/]*|tsconfig[^/]*\.json|jest\.config\.[^/]*|'
-    r'playwright\.config\.[^/]*|pytest\.ini|requirements[^/]*\.txt)$'
-)
+# This module is also executed from the base Git object via stdin. Keep the
+# inventory here so a PR cannot edit the policy used to classify itself.
+COMPONENTS.update(gate='test/quality', pim='apps/pim')
+COVERAGE = dict(medusa='backend', catalog='catalogo', erp='inventario',
+                enrichment='enriquecimiento', payments='mercadopago')
+INTEGRATION = 'test/quality/tests/integration/'
+EDITORIAL = INTEGRATION + 'test_editorial.py::'
+ERP_VISIBILITY = INTEGRATION + 'test_secondhand.py::test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos'
+CATALOG_TEST = INTEGRATION + 'test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing'
+WEBHOOK = INTEGRATION + 'test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync'
+CHECKOUT = 'test/quality/tests/e2e/test_storefront.py::test_checkout_address_survives_abandoned_payment_and_retry[chromium]'
+SERVICES = {
+    'checkout': ('directus', 'medusa', 'storefront'),
+    'store-api': ('directus', 'medusa'),
+    'erp-channel': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
+    'catalog': ('directus', 'akeneo', 'onix-sync'),
+    'onix-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
+    'used-event': ('directus', 'akeneo', 'onix-sync', 'medusa', 'n8n'),
+}
+CASES = {
+    'checkout': (
+        CHECKOUT, 'test/quality/tests/contracts/test_apis.py::test_cart_rejects_fractional_quantity_and_foreign_customer',
+        'test/quality/tests/visual/test_pages.py::test_visual_page[chromium-cart-/bolsa-desktop]',
+        'test/quality/tests/visual/test_pages.py::test_visual_page[chromium-cart-/bolsa-mobile]',
+        'test/quality/tests/performance/test_budgets.py::test_payload_and_warm_http_latency',
+    ),
+    'store-api': (EDITORIAL + 'test_real_price_and_stock_survive_a_native_cart_roundtrip',
+                  'test/quality/tests/contracts/test_apis.py::test_store_prices_availability_and_catalog_visibility'),
+    'erp-channel': (ERP_VISIBILITY,),
+    'catalog': (CATALOG_TEST,),
+    'onix-event': (WEBHOOK,),
+    'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
+}
+HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push',
+           '.github/workflows/quality.yml', '.github/workflows/verify.yml',
+           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml'}
 
 
-def full_plan(reason):
-    return {'mode': 'full', 'components': [], 'pacts': [],
-            'integration_path': 'full', 'reasons': [reason]}
+def blocked(reason):
+    return {'version': 2, 'mode': 'blocked', 'reasons': [reason]}
 
 
 def plan_paths(paths):
     if not paths:
-        return full_plan('No changes could be identified')
-    active = [path for path in paths if not review_document(path)]
-    if not active:
-        return {'mode': 'review-only', 'components': [], 'pacts': [],
-                'integration_path': None, 'reasons': ['Written material requires human review']}
-    affected, reasons, boundaries = set(), [], set()
-    full_flow = False
-    for path in active:
-        matches = [(name, folder) for name, folder in COMPONENTS.items()
-                   if path.startswith(folder + '/')]
-        if not matches or CHECK_CONFIGURATION.search(path) or re.search(r'(^|/)(migrations?|schema)/', path):
-            return full_plan('Shared, configuration or unclassified path: ' + path)
-        name, folder = matches[0]
-        relative = path[len(folder) + 1:]
-        affected.add(name)
-        if name == 'medusa' and (relative.startswith('src/api/admin/erpnext/')
-                or relative.startswith('src/workflows/inventory-book/')):
-            full_flow = True
-        if name in STORES and relative.startswith(('src/modules/checkout/', 'src/modules/cart/')):
-            full_flow = True
-        internal = any(fnmatch.fnmatchcase(relative, pattern) for pattern in INTERNAL[name])
-        if name in STORES and any(fnmatch.fnmatchcase(relative, pattern)
-                                 for pattern in STOREFRONT_BOUNDARIES):
-            internal = False
-        reasons.append(('Internal component: ' if internal else 'Integration boundary: ') + path)
-        if not internal:
-            boundaries.add(name)
-    # A shared workspace, payment, stock or workflow change retains the real
-    # end-to-end checks. Only explicitly classified internal paths get reduced tests.
-    path = None
-    if boundaries:
-        path = ('full' if full_flow or boundaries & {'erp', 'payments', 'n8n'} else
-                'catalog' if boundaries & {'catalog', 'enrichment'} else 'core')
-    if 'monitoring' in boundaries:
-        return full_plan('Monitoring runtime requires full validation')
-    consumers = {
-        'medusa': set(STORES), 'catalog': {'n8n', 'medusa', *STORES},
-        'erp': {'medusa', *STORES}, 'payments': {'medusa', *STORES},
-        'n8n': {'catalog', 'medusa', 'erp', *STORES},
-        'enrichment': {'catalog', 'medusa', *STORES},
-    }
-    for provider in boundaries:
-        affected.update(consumers.get(provider, set()))
-    pacts = sorted(affected.intersection(STORES))
-    if boundaries & {'medusa'}:
-        pacts = list(STORES)
-    if boundaries & {'catalog', 'n8n'}:
-        pacts.append('n8n')
-    return {'mode': 'integration' if boundaries else 'component',
-            'components': sorted(COMPONENTS[name] for name in affected),
-            'pacts': pacts, 'integration_path': path, 'reasons': reasons}
+        return blocked('No se pudo identificar ningún cambio')
+    apps, routes, pacts, unknown = set(), set(), set(), []
+    for path in sorted(set(paths)):
+        if review_document(path):
+            continue
+        if path in HARNESS or path.startswith(('.agent-workflow/', 'test/quality/tests/unit/', 'test/unit-coverage/')):
+            apps.add('gate')
+            continue
+        if path == 'test/quality/docker/storefront.Dockerfile':
+            apps.update(('gate', *STORES))
+            routes.add('checkout')
+            continue
+        if path.startswith('test/quality/docker/erpnext-'):
+            apps.add('gate')
+            routes.add('erp-channel')
+            continue
+        if path in {node.split('::')[0] for nodes in CASES.values() for node in nodes}:
+            apps.add('gate')
+            routes.update(route for route, nodes in CASES.items() if any(node.startswith(path+'::') for node in nodes))
+            continue
+        if path in {'test/pact/run.mjs', 'apps/libreria/backend/tests/pact/provider/catalog.test.mjs'}:
+            apps.update(('gate', 'medusa', *STORES))
+            routes.add('store-api')
+            pacts.update(STORES)
+            if path.startswith('test/pact/'):
+                apps.update(('n8n', 'catalog'))
+                pacts.add('n8n')
+            continue
+        if path == 'test/quality/extras.py':
+            apps.add('gate')
+            routes.update(('erp-channel', 'onix-event', 'used-event'))
+            continue
+        owner = next((k for k,v in COMPONENTS.items() if path.startswith(v+'/')), None)
+        if not owner:
+            unknown.append(path)
+            continue
+        rel = path[len(COMPONENTS[owner])+1:]
+        apps.add(owner)
+        if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py'}:
+            continue
+        if any(fnmatch.fnmatchcase(rel, pattern) for pattern in INTERNAL.get(owner, ())):
+            if owner in STORES:
+                pacts.add(owner)
+            continue
+        if owner in STORES and rel.startswith(('src/', 'tests/integration/')):
+            apps.add('medusa')
+            routes.add('checkout' if owner == 'literaria' and ('checkout' in rel or 'cart' in rel) else 'store-api')
+            pacts.add(owner)
+        elif owner == 'medusa' and rel.startswith(('src/api/admin/erpnext/', 'src/workflows/inventory-book/')):
+            apps.add('erp')
+            routes.add('erp-channel')
+        elif owner == 'medusa' and rel.startswith(('src/api/store/products/', 'src/api/store/featured-books/')):
+            apps.update(STORES)
+            pacts.update(STORES)
+            routes.add('store-api')
+        elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
+                                          'bookstore_imports/bookstore_imports/secondhand.py',
+                                          'bookstore_imports/bookstore_imports/bookstores.py'}:
+            apps.add('medusa')
+            routes.add('erp-channel')
+        elif owner == 'n8n' and rel == 'workflows/01-onix-a-akeneo.json':
+            apps.add('catalog')
+            pacts.add('n8n')
+            routes.add('onix-event')
+        elif owner == 'n8n' and rel == 'workflows/03-segundazo-inventory.json':
+            apps.add('medusa')
+            routes.add('used-event')
+        elif owner == 'catalog' and (rel == 'server.mjs' or rel.startswith(('src/', 'scripts/'))):
+            apps.add('n8n')
+            routes.add('onix-event')
+            pacts.add('n8n')
+        elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py'}:
+            continue
+        else:
+            unknown.append(path)
+    if unknown:
+        return blocked('Falta clasificar: ' + ', '.join(unknown))
+    services = {s for r in routes for s in SERVICES[r]}
+    scenarios = {n for r in routes for n in CASES[r]}
+    return {'version': 2, 'mode': 'integration' if routes else 'component' if apps else 'review-only',
+            'components': sorted(COMPONENTS[a] for a in apps), 'pacts': sorted(pacts),
+            'coverage': sorted(COVERAGE.get(a,a) for a in apps), 'services': sorted(services),
+            'scenarios': sorted(scenarios), 'routes': sorted(routes),
+            'reasons': sorted(set(paths))}
 
 
 def impact_plan(root, base, head=None):
-    if scope(root, base, head) == 'review-only':
-        return plan_paths(['README.md'])
+    document_only = scope(root, base, head) == 'review-only'
     ancestor = git(root, 'merge-base', base, head or 'HEAD').decode().strip()
     paths = git(root, 'diff', '--name-only', '--no-renames', '-z',
                 ancestor, head or 'HEAD').split(b'\0')
     if head is None:
         paths += git(root, 'diff', '--name-only', '--no-renames', '-z', 'HEAD').split(b'\0')
         paths += git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')
-    result = plan_paths(sorted({os.fsdecode(path) for path in paths if path}))
-    if result['mode'] == 'component':
-        # Retain the existing content guard: deleted tests, skip markers, DDL
-        # and check configuration changes cannot acquire a component exemption.
-        source = git(root, 'show', base + ':.agent-workflow/diff_guard.py')
-        command = [sys.executable, '-', '--root', str(root), '--base', base, '--output', 'level']
-        if head:
-            command += ['--head', head]
-        guard = subprocess.run(command, input=source, stdout=subprocess.PIPE, check=True)
-        if guard.stdout.decode().strip() != 'none':
-            return full_plan('The base content guard requires full validation')
-        raw = git(root, 'diff', '--raw', '--no-renames', ancestor, head or 'HEAD')
-        if b'120000' in raw or b'160000' in raw or b'100755' in raw:
-            return full_plan('Links or executable modes require full validation')
-        if head is None:
-            for value in paths:
-                if not value:
-                    continue
-                path = os.path.join(root, os.fsdecode(value))
-                if os.path.lexists(path) and (os.path.islink(path) or os.stat(path).st_mode & 0o111):
-                    return full_plan('Links or executable modes require full validation')
+    names = sorted({os.fsdecode(path) for path in paths if path})
+    result = plan_paths(names)
+    if document_only or result['mode'] == 'blocked':
+        return result
+    if result['mode'] == 'review-only':
+        return blocked('Modo de archivo documental no permitido: ' + ', '.join(names))
+
+    ranges = [(ancestor, head or 'HEAD')]
+    if head is None:
+        ranges.append(('HEAD',))
+    for revision in ranges:
+        raw = git(root, 'diff', '--raw', '--no-renames', '-z', *revision).split(b'\0')
+        for header, name in zip(raw[::2], raw[1::2]):
+            old_mode, new_mode = header.lstrip(b':').split()[:2]
+            if any(mode not in {b'000000', b'100644', b'100755'} for mode in (old_mode, new_mode)):
+                return blocked('Enlace o submódulo: ' + os.fsdecode(name))
+            if old_mode != new_mode and b'100755' in (old_mode, new_mode):
+                return blocked('Cambio de permiso ejecutable: ' + os.fsdecode(name))
+    if head is None:
+        for value in filter(None, git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')):
+            mode = os.lstat(os.path.join(root, os.fsdecode(value))).st_mode
+            if not stat.S_ISREG(mode) or mode & 0o111:
+                return blocked('Modo de archivo no clasificado: ' + os.fsdecode(value))
+    command = [sys.executable, '-', '--root', str(root), '--base', ancestor, '--output', 'json']
+    if head:
+        command += ['--head', head]
+    guard = git(root, 'show', ancestor + ':.agent-workflow/diff_guard.py')
+    findings = json.loads(subprocess.check_output(command, input=guard))
+    if findings:
+        return blocked('Protección de la base: ' + ', '.join(
+            finding['path'] + ' (' + finding['rule'] + ')' for finding in findings))
     return result
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -212,8 +278,9 @@ def main():
     args = parser.parse_args()
     try:
         if args.trusted_base:
-            source = git(args.root, "show", args.base + ":" + SCRIPT)
-            command = [sys.executable, "-", "--root", args.root, "--base", args.base]
+            ancestor = git(args.root, "merge-base", args.base, args.head or "HEAD").decode().strip()
+            source = git(args.root, "show", ancestor + ":" + SCRIPT)
+            command = [sys.executable, "-", "--root", args.root, "--base", ancestor]
             if args.head:
                 command += ["--head", args.head]
             if args.plan:
@@ -222,9 +289,13 @@ def main():
             selected = result.stdout.decode().strip()
             if args.plan:
                 plan = json.loads(selected)
-                if plan.get('mode') not in {'review-only', 'component', 'integration', 'full'}:
+                if 'version' not in plan and plan.get('mode') == 'full':
+                    # Bootstrap: a v1 base can only demand its strictest
+                    # path. The manual full suite certifies it, never impact.
+                    plan['base_policy'] = 1
+                elif plan.get('version') != 2 or plan.get('mode') not in {'review-only', 'component', 'integration', 'blocked'}:
                     raise ValueError('Invalid base plan')
-                plan['policy_revision'] = git(args.root, 'rev-parse', args.base).decode().strip()
+                plan['policy_revision'] = ancestor
                 print(json.dumps(plan))
             else:
                 print(selected if selected in {"tests", "review-only"} else "tests")
@@ -235,7 +306,7 @@ def main():
                 print(scope(args.root, args.base, args.head))
     except (OSError, subprocess.CalledProcessError, ValueError):
         # Missing base policy/history never grants the documentation exception.
-        print(json.dumps(full_plan("Base policy or history unavailable")) if args.plan else "tests")
+        print(json.dumps(blocked('Política de impacto v2 o historial de la base no disponible: ' + args.base)) if args.plan else 'tests')
 
 
 if __name__ == "__main__":

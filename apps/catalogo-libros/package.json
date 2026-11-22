@@ -16,11 +16,13 @@
     "sync:thema": "node scripts/sync-thema.mjs",
     "snapshot": "node scripts/render-snapshot.mjs",
     "verify": "node scripts/verify-directus.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test": "npm run test:unit && npm run test:integration",
     "start": "node server.mjs",
     "sync:akeneo:structure": "node scripts/sync-akeneo-structure.mjs",
     "sync:akeneo:products": "node scripts/sync-akeneo-products.mjs",
-    "test:pact": "node ../../test/pact/run.mjs provider n8n"
+    "test:pact": "node ../../test/pact/run.mjs provider n8n",
+    "test:unit": "node --experimental-vm-modules --test tests/unit/*.test.mjs",
+    "test:integration": "node --test tests/integration/*.test.mjs"
   },
   "engines": {
     "node": ">=22"

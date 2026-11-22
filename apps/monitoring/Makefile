@@ -12,10 +12,10 @@ REPO_ROOT ?= $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
 PROMETHEUS_IMAGE ?= prom/prometheus:v3.5.0
 ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.28.1
 
-.PHONY: verify-quick verify-normal verify-full deps sync-check build test rules check-node check-docker
+.PHONY: verify-quick verify-normal verify-full deps sync-check build test integration rules check-node check-docker
 
-verify-quick verify-normal: sync-check test
-verify-full: sync-check test rules
+verify-quick verify-normal: sync-check test integration
+verify-full: sync-check test integration rules
 
 deps: check-node
 	@cd agent && npm ci --silent || { echo "VERIFY_FAIL: $@"; exit 1; }
@@ -36,9 +36,12 @@ build: check-node
 	@cd agent && npm run --silent build >/dev/null || { echo "VERIFY_FAIL: $@"; exit 1; }
 
 test: build
-	@node --test tests/*.test.cjs || { echo "VERIFY_FAIL: $@"; exit 1; }
+	@node --experimental-vm-modules --test tests/unit/*.test.cjs tests/unit/*.test.mjs || { echo "VERIFY_FAIL: $@"; exit 1; }
 
 rules: check-docker
 	@docker run --rm --entrypoint promtool -v "$(CURDIR)/prometheus:/rules:ro" -w /rules $(PROMETHEUS_IMAGE) check rules alerts.yml || { echo "VERIFY_FAIL: $@ (promtool check rules)"; exit 1; }
 	@docker run --rm --entrypoint promtool -v "$(CURDIR)/prometheus:/rules:ro" -w /rules $(PROMETHEUS_IMAGE) test rules alerts.test.yml || { echo "VERIFY_FAIL: $@ (promtool test rules)"; exit 1; }
 	@docker run --rm --entrypoint amtool -v "$(CURDIR)/alertmanager:/am:ro" $(ALERTMANAGER_IMAGE) check-config /am/alertmanager.yml || { echo "VERIFY_FAIL: $@ (amtool check-config)"; exit 1; }
+
+integration: build
+	@node --test tests/integration/*.test.cjs

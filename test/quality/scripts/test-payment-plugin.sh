@@ -7,4 +7,4 @@ cp -R /quality-plugin/src /quality-plugin/tests "$work/"
 ln -s /server/node_modules "$work/node_modules"
 cd "$work"
 /server/node_modules/.bin/tsc -p tsconfig.json
-node --test tests/*.test.cjs
+node --test tests/unit/*.test.cjs

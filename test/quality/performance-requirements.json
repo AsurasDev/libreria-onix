@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "minimum": 90,
+  "requirements": [
+    {"id":"catalog-payload","surface":"catalog","metric":"decoded-response-bytes","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_payload_and_warm_http_latency","budget_keys":["payload.catalog_decoded_bytes"],"paths":["core","catalog","full"]},
+    {"id":"search-payload","surface":"search","metric":"decoded-response-bytes","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_payload_and_warm_http_latency","budget_keys":["payload.search_decoded_bytes"],"paths":["core","catalog","full"]},
+    {"id":"content-search-payload","surface":"content-search","metric":"response-bytes","critical":false,"nodeid":"test/quality/tests/performance/test_budgets.py::test_payload_and_warm_http_latency","budget_keys":["payload.content_search_bytes"],"paths":["core","catalog","full"]},
+    {"id":"warm-http-latency","surface":"catalog-and-search","metric":"warm-max-latency","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_payload_and_warm_http_latency","budget_keys":["http.samples","http.p95_ms"],"paths":["core","catalog","full"]},
+    {"id":"concurrent-navigation-errors","surface":"navigation","metric":"concurrent-error-count","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_concurrent_navigation_has_no_errors","budget_keys":["http.max_errors","http.concurrency"],"paths":["core","catalog","full"]},
+    {"id":"concurrent-navigation-latency","surface":"navigation","metric":"concurrent-max-latency","critical":false,"nodeid":"test/quality/tests/performance/test_budgets.py::test_concurrent_navigation_has_no_errors","budget_keys":["http.p95_ms","http.concurrency"],"paths":["core","catalog","full"]},
+    {"id":"desktop-lcp","surface":"catalog-desktop","metric":"largest-contentful-paint","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_browser_loading_and_search_interaction[chromium-desktop]","budget_keys":["browser.desktop_lcp_ms"],"paths":["core","catalog","full"]},
+    {"id":"desktop-cls","surface":"catalog-desktop","metric":"cumulative-layout-shift","critical":false,"nodeid":"test/quality/tests/performance/test_budgets.py::test_browser_loading_and_search_interaction[chromium-desktop]","budget_keys":["browser.cls"],"paths":["core","catalog","full"]},
+    {"id":"desktop-isbn-response","surface":"search-desktop","metric":"isbn-result-response","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_browser_loading_and_search_interaction[chromium-desktop]","budget_keys":["browser.search_response_ms"],"paths":["core","catalog","full"]},
+    {"id":"mobile-lcp","surface":"catalog-mobile","metric":"largest-contentful-paint","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_browser_loading_and_search_interaction[chromium-mobile]","budget_keys":["browser.mobile_lcp_ms"],"paths":["core","catalog","full"]},
+    {"id":"mobile-cls","surface":"catalog-mobile","metric":"cumulative-layout-shift","critical":false,"nodeid":"test/quality/tests/performance/test_budgets.py::test_browser_loading_and_search_interaction[chromium-mobile]","budget_keys":["browser.cls"],"paths":["core","catalog","full"]},
+    {"id":"mobile-isbn-response","surface":"search-mobile","metric":"isbn-result-response","critical":true,"nodeid":"test/quality/tests/performance/test_budgets.py::test_browser_loading_and_search_interaction[chromium-mobile]","budget_keys":["browser.search_response_ms"],"paths":["core","catalog","full"]}
+  ]
+}

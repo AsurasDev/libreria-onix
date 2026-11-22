@@ -2,8 +2,10 @@
 import pytest
 from conftest import API
 
-pytestmark=[pytest.mark.integration,pytest.mark.catalog,pytest.mark.orchestration,pytest.mark.services('directus','akeneo','onix-sync','medusa','storefront','n8n')]
+pytestmark=[pytest.mark.integration,pytest.mark.catalog]
 
+@pytest.mark.orchestration
+@pytest.mark.services('directus','akeneo','onix-sync','medusa','n8n')
 def test_two_used_copies_do_not_replace_literaria(medusa,store,onix_sync,source_books,fixture,wait_for):
     source=source_books[0]
     onix_sync.json('/sync/products',method='POST',json={'isbns':[source['isbn13']]})
@@ -47,10 +49,12 @@ def test_two_used_copies_do_not_replace_literaria(medusa,store,onix_sync,source_
     finally:
         for product in copies:medusa.json('/admin/products/'+product['id'],method='POST',json={'status':'draft'})
 
-@pytest.mark.services('erpnext')
-def test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos(erp,source_books,medusa,wait_for):
+@pytest.mark.erp
+@pytest.mark.services('directus','akeneo','onix-sync','medusa','erpnext')
+def test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos(erp,source_books,medusa,wait_for,store,fixture,onix_sync):
     import base64
     import time
+    onix_sync.json('/sync/products', method='POST', json={'isbns': [source_books[0]['isbn13']]})
     codes=[]
     try:
         for i in range(2):
@@ -69,6 +73,17 @@ def test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos(erp,so
                 'custom_copy_cover':uploaded['file_url'],'custom_condition_description':'Cubierta con marcas.',
                 'custom_copy_images':[{'image':uploaded['file_url']}],
             })['data']
+            price = erp.json('/api/resource/Book Commerce Price', method='POST', json={
+                'item_code': code, 'currency': 'COP', 'unit_cost': 25000, 'exchange_rate': 1,
+                'import_unit_cost': 0, 'margin_percent': 0, 'rounding': 1, 'landed_unit_cost': 25000,
+                'suggested_price': 25000, 'valid_from': '2020-01-01', 'valid_until': '2099-01-01'})['data']
+            stock = erp.json('/api/resource/Stock Entry', method='POST', json={
+                'stock_entry_type': 'Material Receipt', 'custom_bookstore_id': 'segundazo-libros',
+                'company': 'Pruebas Integracion Libreria',
+                'items': [{'item_code': code, 'qty': 1, 't_warehouse': 'Pruebas Contrato - PIL',
+                           'basic_rate': 1000}]})['data']
+            for doc in (price, stock):
+                erp.json('/api/method/frappe.client.submit', method='POST', json={'doc': doc})
             assert saved['custom_copy_cover']==uploaded['file_url']
             assert saved['custom_condition_description']=='Cubierta con marcas.'
             assert saved['custom_copy_isbn']==source_books[0]['isbn13']
@@ -88,6 +103,14 @@ def test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos(erp,so
             owned_file=erp.json('/api/resource/File/'+file_id)['data']
             assert owned_file['attached_to_doctype']=='Item' and owned_file['attached_to_name']==code
             assert owned_file['file_url']==uploaded['file_url'] and not owned_file['is_private']
+            sku = saved['custom_copy_sku']
+            def published(response):
+                assert len(response['products']) == 1 and response['products'][0]['status'] == 'published'
+            product = wait_for(lambda: medusa.json('/admin/products', params={'handle': sku}), published)['products'][0]
+            query = {'id': product['id']}
+            used_key = {'x-publishable-api-key': fixture['segundazo_publishable_key']}
+            assert [p['id'] for p in store.json('/store/products', params=query, headers=used_key)['products']] == [product['id']]
+            assert store.json('/store/products', params=query)['products'] == []
         first=erp.json('/api/resource/Item/'+codes[0])['data']
         second=erp.json('/api/resource/Item/'+codes[1])['data']
         assert first['custom_copy_sku']!=second['custom_copy_sku']

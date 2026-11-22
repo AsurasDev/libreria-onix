@@ -16,6 +16,15 @@ def test_visual_page(page,request,fixture,viewport,name,path):
         page.goto('https://storefront-tls:8443/busqueda?q='+fixture['books'][0]['isbn13'])
         page.locator('.book-row').filter(has_text=fixture['books'][0]['title']).locator('.book-row__link').click()
     elif name=='search':
+        # The visual state must not race the analytics write triggered by the
+        # initial query. The POST contract is covered separately; here the GET
+        # must keep returning the pristine catalog suggestions from the fixture.
+        def stable_search_insights(route):
+            if route.request.method=='POST':
+                route.fulfill(status=200,content_type='application/json',body='{"counted":false}')
+            else:
+                route.continue_()
+        page.route('**/api/frequent-searches',stable_search_insights)
         with page.expect_response(lambda r:'/api/frequent-searches' in r.url and r.request.method=='GET') as response:
             page.goto('https://storefront-tls:8443'+path)
         assert response.value.status==200

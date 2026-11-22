@@ -1,5 +1,28 @@
 FROM node:18-bullseye AS node-runtime
 
+FROM akeneo/pim-php-dev:8.3 AS unit-test
+
+USER root
+WORKDIR /srv/pim
+
+ENV APP_ENV=test \
+    APP_DEBUG=0 \
+    COMPOSER_ALLOW_SUPERUSER=1 \
+    COMPOSER_MEMORY_LIMIT=4G \
+    XDEBUG_MODE=coverage
+
+COPY composer.json composer.lock ./
+RUN composer install \
+    --no-interaction \
+    --no-progress \
+    --no-scripts \
+    --prefer-dist \
+    --optimize-autoloader
+
+COPY phpunit.xml.dist ./
+COPY src/Onix ./src/Onix
+COPY tests/unit ./tests/unit
+
 FROM akeneo/pim-php-dev:8.3 AS build
 
 USER root

@@ -8,9 +8,14 @@ Entrada única desde `libreria-onix`. Requisitos: Docker con Compose v2.24 o pos
 make qa-up                        # Construye y prepara Directus + Medusa + tienda
 make qa-test                      # Todas las suites sobre ese entorno, sin reconstruir
 make qa-contracts                 # Contratos Python de APIs reales
+make contract-coverage            # Cobertura contractual 90 %; críticos 100 %
 make qa-integration               # Flujo Directus → Medusa
+make integration-coverage         # Escenarios aplicables 90 %; críticos 100 %
 make qa-e2e                       # Tienda real: Playwright Python + Chromium
+make e2e-coverage                 # Journeys E2E 90 %; críticos 100 %
 make qa-visual                    # Comparación con las referencias guardadas
+make visual-coverage              # Estados visuales 90 %; críticos 100 %
+make performance-coverage         # Requisitos de rendimiento 90 %; críticos 100 %
 make qa-performance               # Presupuestos HTTP y navegador
 make qa-ci                        # Preparación limpia y conjunto rápido obligatorio
 make qa                           # Todas las pruebas del recorrido core
@@ -64,11 +69,45 @@ Se usa **Playwright Python**, con Chromium de la imagen oficial y `pytest-playwr
 
 Los contratos Python usan `requests` y JSON Schema: estructura, tipos, COP, precio calculado, vínculo Directus, permisos, errores 400/401/403/404/422, cantidades enteras y respuestas acotadas del contenido. No se aprueba una integración entre aplicaciones propias usando respuestas HTTP simuladas.
 
+### Cobertura de requisitos contractuales
+
+`contract-requirements.json` es el denominador versionado: diez contratos pytest y cuatro relaciones consumidor/proveedor Pact. No se interpreta el porcentaje de pruebas aprobadas como cobertura. Un requisito pytest está cubierto únicamente si su caso aparece aprobado (sin `failure`, `error` ni `skipped`) en el JUnit sellado; una relación Pact exige tanto el contrato generado por el consumidor como la verificación del proveedor sobre los mismos bytes.
+
+Los runners guardan el SHA-256 de cada artefacto junto con el `HEAD` y el hash de todas las fuentes versionadas o no ignoradas. `make contract-coverage` rechaza evidencia ausente, alterada o procedente de otras fuentes. La fórmula usa enteros: `cubiertos * 100 >= 90 * total`, con denominador no vacío, y además todos los requisitos marcados `critical` deben estar cubiertos. El resultado queda en `.local-quality/contract-coverage/summary.json`. Regenerar un Pact invalida su verificación previa hasta volver a ejecutar el proveedor.
+
+### Cobertura de escenarios de integración
+
+`integration-scenarios.json` versiona 36 escenarios concretos y sus variantes parametrizadas. Cada entrada declara el recorrido donde aplica y una dimensión (`success`, `auth`, `validation`, `idempotency`, `concurrency` o `rollback`). El denominador de un PR es el conjunto aplicable al `QA_PATH` seleccionado, no el número de pruebas que casualmente se ejecutó. `qa-ci` ejecuta todos los escenarios de integración de `core`; los recorridos ampliados generan su propia evidencia.
+
+Un escenario solo está cubierto si su caso JUnit aprobado aparece en un artefacto ligado al mismo recorrido, `HEAD`, hash de fuentes y SHA-256. Un caso nuevo ejecutado pero no inventariado, un caso omitido, un artefacto obsoleto o evidencia de otro recorrido falla cerrado. `make integration-coverage QA_PATH=<recorrido>` exige `cubiertos * 100 >= 90 * total` y el 100 % de los escenarios críticos. El resumen se guarda en `.local-quality/integration-coverage/summary.json`.
+
+### Cobertura de journeys E2E
+
+`e2e-journeys.json` versiona 23 journeys o estados observables y sus 30 variantes obligatorias de Chromium, viewport y preferencia de movimiento. El denominador son los journeys declarados, no el pass-rate: un journey solo queda cubierto cuando todas sus variantes aparecen aprobadas en el JUnit sellado. La unión de variantes debe coincidir exactamente con los casos ejecutados bajo `tests.e2e.*`; una prueba nueva no inventariada o una variante omitida falla cerrado. Por esta razón `qa-ci` ejecuta el universo E2E completo, no solo sus marcadores smoke.
+
+`make e2e-coverage` exige `cubiertos * 100 >= 90 * total` con aritmética entera y el 100 % de los journeys críticos. La evidencia se vincula a `HEAD`, hash de fuentes y SHA-256, y el resumen queda en `.local-quality/e2e-coverage/summary.json`. El alcance es Chromium y las variantes versionadas; no afirma cobertura de Firefox/Safari, login externo con Google, cobros reales ni equivalencia visual por píxeles.
+
 Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro externo ni un login real en CI**. Tanto el recorrido core como el completo verifican la creación y lectura de un pedido. La compra integrada utiliza un cliente ficticio registrado y `pp_system_default`, el proveedor de prueba local de Medusa. La autenticación del comprador de pruebas se limita al entorno aislado. No se afirma que esta prueba valide la autorización de Google ni el procesamiento real de Mercado Pago. El video se verifica como recurso y carga diferida; no se reproduce un proveedor remoto en el gate.
 
 ## Referencias visuales
 
 Se comparan píxeles en Linux/Chromium fijado, escritorio 1280×900 y móvil 390×844: principal, catálogo, búsqueda, ficha y bolsa. Se esperan fuentes e imágenes, se reduce movimiento, se fija el reloj de los SVG animados y se oculta el cursor decorativo. La tolerancia técnica está en `test/quality/visual.py`; se guarda imagen actual y diff cuando falla.
+
+`visual-requirements.json` versiona la matriz superficie × estado × viewport:
+los estados sembrados de principal y catálogo, búsqueda con resultados y
+sugerencias, bolsa anónima vacía y ficha disponible, cada uno en escritorio y
+móvil. El denominador son esas diez celdas, no el número de capturas encontradas.
+Cada celda exige su caso JUnit de comparación aprobado, una captura actual y
+una baseline PNG inventariadas exactamente, dimensiones declaradas y hashes
+iguales a la evidencia generada por esa ejecución. `make visual-coverage` aplica
+`cubiertos * 100 >= 90 * total` y exige el 100 % de los estados críticos.
+
+La evidencia y los SHA-256 de JUnit, captura y baseline quedan ligados a `HEAD`
+y al hash de fuentes. El checker rechaza capturas, pruebas o baselines nuevas no
+inventariadas y compara el manifiesto con la rama base para impedir reducir o
+redefinir el denominador. `make qa-baselines` elimina la evidencia visual y no
+puede acreditarla: después de inspeccionar y guardar referencias es obligatorio
+ejecutar `make qa-visual` antes de medir cobertura.
 
 ```sh
 make qa-baselines
@@ -82,6 +121,22 @@ Una referencia inexistente falla. CI **no puede generar ni aprobar referencias**
 
 `test/quality/budgets.json` fija límites explícitos de tamaño de catálogo/búsqueda, tiempos de respuesta tras warm-up, navegación concurrente con máximo de tres clientes, LCP/CLS observados en Chromium y respuesta al escribir un ISBN. Hay un libro con descripción extensa para detectar regresiones de serialización en los listados. La búsqueda del contenido debe seguir devolviendo fragmentos pequeños.
 
+`performance-requirements.json` versiona doce requisitos observables que cubren
+exactamente las claves numéricas de esos presupuestos y los cuatro casos JUnit
+que los comprueban en los recorridos `core`, `catalog` y `full`. Un caso puede
+acreditar varias métricas únicamente cuando sus aserciones viven en ese mismo
+caso; el resumen informa por separado requisitos y casos. Un caso nuevo no
+inventariado, omitido, duplicado, fallido o skipped falla cerrado. `qa-ci`
+ejecuta todo el universo de rendimiento, no una selección `smoke` parcial.
+
+`make performance-coverage QA_PATH=<recorrido>` exige
+`cubiertos * 100 >= 90 * total` con aritmética entera y el 100 % de los
+requisitos críticos. La evidencia queda ligada al recorrido, `HEAD`, hash de
+fuentes y SHA-256 del JUnit; la protección contra reducción impide bajar el
+mínimo, eliminar o redefinir requisitos, retirar claves de presupuesto o
+recorridos y degradar criticidad. El resumen queda en
+`.local-quality/performance-coverage/summary.json`.
+
 Se guardan muestras y métricas en `.local-quality/reports/performance`. Estas pruebas detectan regresiones en Docker/CI; no son estadísticas de usuarios reales ni sustituyen métricas de producción. La ventana móvil comprueba esa presentación y su tiempo de carga; no emula una red celular.
 
 ## Selección por impacto y Pact
@@ -91,9 +146,9 @@ La política de la rama base distingue revisión documental, componentes aislado
 ## PR: comando, hook y CI
 
 
-### Cambios que requieren revisión humana
+### Cambios documentales sin pruebas de aplicación
 
-La política `.agent-workflow/test_scope.py` distingue los cambios exclusivamente escritos de los cambios que requieren pruebas. Se aplica a `verify-quick`, `verify-pr`, `verify-full`, `qa-pr-check`, el hook y los tres checks de CI. Los comandos explícitos `make qa` y `make qa-ci` siguen ejecutando las suites solicitadas.
+La política `.agent-workflow/test_scope.py` distingue los cambios exclusivamente escritos de los cambios que requieren pruebas. Se aplica a `verify-quick`, `verify-pr`, `qa-pr-check`, el hook y los tres checks de CI. Los comandos explícitos `make qa` y `make qa-ci` siguen ejecutando las suites solicitadas.
 
 | Material escrito | Rutas admitidas |
 |---|---|
@@ -103,13 +158,13 @@ La política `.agent-workflow/test_scope.py` distingue los cambios exclusivament
 | Especificaciones escritas | Markdown, RST y AsciiDoc bajo `apps/**/specs/` |
 | Instrucciones de agentes | Markdown bajo `.claude/agents/`, `.claude/skills/`, `.agents/agents/` y `.agents/skills/` |
 
-La revisión humana comprueba el significado y la coherencia de lo escrito. Un PR documental conserva los checks obligatorios y el requisito humano `ready-to-merge` en `verify-full`; los pasos de instalación, build y pruebas no se ejecutan. El resumen de CI explica la selección. No se cambia el nombre de ningún check obligatorio.
+Un PR documental conserva todos los checks obligatorios, pero los pasos de instalación, build y pruebas de aplicación no se ejecutan porque no aplican. El resumen de CI explica la selección. No se exige aprobación humana ni cambia el nombre de ningún check obligatorio.
 
 Una extensión de texto por sí sola no concede la excepción. Datos de ejecución, dependencias (`requirements.txt`, `modules.txt`), scripts, configuración, recursos publicados, fixtures, plantillas y formatos desconocidos requieren pruebas. Las rutas con `src`, `public`, `static`, `fixtures`, `__fixtures__` o `templates` tampoco entran en la excepción. Un cambio mixto, un renombrado de código a documento, un enlace simbólico o permisos ejecutables requiere pruebas.
 
-CI y la selección local leen la política desde la referencia base. Si falta esa política, la historia es desconocida o el diff está vacío, se ejecutan las pruebas habituales. Por eso el PR que introduce esta selección conserva su validación completa; la excepción estará disponible cuando la política esté en la rama base.
+La selección usa la política del ancestro común con la base. Una política anterior a v2, una ruta desconocida o un diff vacío requieren clasificación antes de aprobar el gate.
 
-El recibo documental conserva la huella y la caducidad habituales, con `path: review-only`, `passed: []` y `review_required: true`. No certifica aprobación humana ni cubre cambios ejecutables. El gate y el hook recalculan la selección ante cada cambio.
+El recibo documental conserva la huella y la caducidad habituales, con `path: review-only`, `passed: []` y `review_required: false`. No acredita pruebas de aplicación ni cubre cambios ejecutables. El gate y el hook recalculan la selección ante cada cambio.
 
 
 ```sh
@@ -121,7 +176,7 @@ make pr PR_ARGS="--draft --fill"
 
 El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. `AGENTS.md` exige este flujo al pedir un PR al agente. Git no tiene un evento nativo `pre-pr`: un usuario puede crear un PR desde la web o saltarse hooks locales, por lo que el control remoto es necesario para impedir una fusión sin pruebas.
 
-Para cambios ejecutables, el recibo local registra todas las suites, alcance, hora y una huella de HEAD y de todos los archivos del monorepo, incluidos los cambios no ignorados. Caduca a las 24 horas y se invalida al cambiar las fuentes; un fallo no emite recibo. Las imágenes precargadas en CI deben llevar la misma huella de las fuentes. Un conjunto verde de otro commit o una imagen obsoleta no sirven para crear el PR mediante este comando. Los cambios de fronteras amplían la cobertura a `catalog` o `full`; no reducen el core obligatorio cuando las pruebas son aplicables. En esos alcances el gate ejecuta directamente `run.py all --path <alcance>`, que repite las unitarias y selecciona todas las pruebas `smoke` de core (sus marcadores y servicios son un superconjunto), en vez de preparar dos veces el stack con `ci` y `all`. Las unitarias corren en paralelo con el arranque de servicios y cada fase imprime su duración (`Quality phase <nombre>: Ns`).
+El recibo de impacto registra el plan de la base, la revisión, la huella de las fuentes y el resumen de cobertura. Caduca en 24 horas. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
 
 El hook no reemplaza otros hooks existentes: el instalador se detiene si encuentra un `core.hooksPath` diferente para poder integrarlos. La creación del PR exige un árbol de trabajo limpio en el monorepo.
 
@@ -129,10 +184,8 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
 2. `.github/workflows/quality.yml` ejecuta el único `quality-gate`, usando el token automático de GitHub Actions con `contents: read`. No se configura `SUBMODULES_READ_TOKEN` ni se heredan secretos desde repositorios de componentes. Las suites locales no necesitan credenciales productivas.
-3. En las reglas de la rama de destino exigir los checks **`quality-gate`**, **`verify-pr`** y **`verify-full`**, la revisión de CODEOWNERS y una rama actualizada. La configuración de una workflow no activa por sí sola esta protección remota.
-   - El gate Docker corre una sola vez por commit, en `quality-gate`. `verify-pr` (`verify.yml`) y `verify-full` (`verify-full.yml`) ejecutan `make verify-*` con `QUALITY_GATE_WAIT=1`: el adaptador de `test/quality` espera a que `quality-gate` termine en el mismo SHA (`.agent-workflow/wait_check.py`, permiso `checks: read`) en vez de reconstruir las imágenes.
-   - `verify-full` vive en su propio workflow: las etiquetas (`ready-to-merge`) lo disparan sin cancelar `verify-pr`.
-4. El workflow se ejecuta en cada PR, sin filtros de rutas que puedan dejar el check obligatorio pendiente. Usa caché de imágenes/dependencias, ejecuta el core rápido y añade recorridos afectados. Sube informes siempre y limpia únicamente su proyecto Compose.
+3. Exigir `quality-gate`, `unit-coverage-90` y `verify-pr` sobre la revisión propuesta. El primero ejecuta los adaptadores, los contratos y los casos del plan. El segundo verifica 90 % de líneas, ramas y funciones en cada componente seleccionado. El tercero exige que ambos terminen correctamente.
+4. Para una ejecución global manual, usar **Actions → verify-full → Run workflow** o `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. El comando recalcula la cobertura global y ejecuta la suite Docker completa.
 
 Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.
 

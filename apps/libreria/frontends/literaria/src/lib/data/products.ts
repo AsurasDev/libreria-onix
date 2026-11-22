@@ -101,6 +101,20 @@ export const listProducts = async ({
     }
   }
 
+  const requestedOrder = restQueryParams.order ?? "created_at"
+  if (requestedOrder === "created_at" || requestedOrder === "-created_at") {
+    // Medusa can create several products in the same millisecond. Reproduce
+    // the requested creation-time order and make those ties deterministic
+    // across processes and freshly seeded databases.
+    const direction = requestedOrder === "created_at" ? 1 : -1
+    publicProducts.sort((a, b) => {
+      const aCreatedAt = new Date(a.created_at ?? 0).getTime()
+      const bCreatedAt = new Date(b.created_at ?? 0).getTime()
+      if (aCreatedAt !== bCreatedAt) return direction * (aCreatedAt - bCreatedAt)
+      return (a.handle ?? "").localeCompare(b.handle ?? "")
+    })
+  }
+
   const products = fetchAll ? publicProducts : publicProducts.slice(offset, offset + limit)
   const count = publicProducts.length
   const nextPage = !fetchAll && count > offset + limit ? _pageParam + 1 : null

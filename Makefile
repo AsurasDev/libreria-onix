@@ -43,6 +43,27 @@ clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba l
 
 .PHONY: help clone test prod-guard prod-onix-verify prod-sync status test-local clean-local
 
+# Owned-source unit coverage. Missing reports or a per-app result below 90% fail.
+COVERAGE_APPS ?=
+.PHONY: coverage-app-deps coverage-deps coverage-unit
+coverage-app-deps: ## Instala una vez las dependencias que usan las doce mediciones
+	npm ci --prefix apps/libreria --cache .local-quality/npm-cache
+	$(MAKE) --no-print-directory -C apps/libreria/mercadopago deps
+	$(MAKE) --no-print-directory -C apps/catalogo-libros deps
+	$(MAKE) --no-print-directory -C apps/integraciones/n8n deps
+	$(MAKE) --no-print-directory -C apps/inventario/bookstore_imports deps
+	$(MAKE) --no-print-directory -C apps/enriquecimiento-editorial deps
+	$(MAKE) --no-print-directory -C apps/monitoring deps
+	# npm gestiona el workspace padre, pero backend usa pnpm; debe instalarse al final.
+	$(MAKE) --no-print-directory -C apps/libreria/backend deps
+
+coverage-deps:
+	npm ci --prefix test/unit-coverage --cache .local-quality/npm-cache
+	python3 -m pip install --target .local-quality/coverage-python --cache-dir .local-quality/pip-cache -r test/unit-coverage/requirements.txt
+
+coverage-unit:
+	PYTHONPATH="$(CURDIR)/.local-quality/coverage-python:$${PYTHONPATH}" python3 test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)
+
 # Contenedores locales de test/integracion: run-local-pool.py lee sus credenciales
 # y fija TEST_TARGET=local; run.mjs rechaza cualquier destino que no sea local.
 test-contracts: ## Contratos reales de las APIs de la librería (contenedores locales)
@@ -57,7 +78,7 @@ test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa (contenedores
 .PHONY: test-contracts test-integration-paths test-erp-path
 
 test-pricing: ## PVP más importación y cruce TRM × USD por EUR
-	python3 -m unittest discover -s apps/inventario/scripts -p 'test_*py'
+	PYTHONPATH="$(CURDIR)/apps/inventario/scripts:$${PYTHONPATH}" python3 -m unittest discover -s apps/inventario/scripts/tests/unit -p 'test_*py'
 
 .PHONY: test-pricing
 
@@ -94,6 +115,21 @@ qa-ci: ## Conjunto rápido obligatorio: contratos, integración, E2E, visual y r
 qa-contracts: ## Contratos Python contra los servicios locales preparados
 	python3 test/quality/run.py test --suite contracts --path $(QA_PATH)
 
+contract-coverage: ## Exige 90 % del inventario contractual y 100 % de los críticos
+	python3 test/quality/contract_coverage.py
+
+integration-coverage: ## Exige 90 % de escenarios aplicables y 100 % de los críticos
+	python3 test/quality/integration_coverage.py --path $(QA_PATH)
+
+e2e-coverage: ## Exige 90 % de journeys E2E y 100 % de los críticos
+	python3 test/quality/e2e_coverage.py --base "$(BASE)"
+
+visual-coverage: ## Exige 90 % de estados visuales y 100 % de los críticos
+	python3 test/quality/visual_coverage.py --base "$(BASE)"
+
+performance-coverage: ## Exige 90 % de requisitos de rendimiento y 100 % de los críticos
+	python3 test/quality/performance_coverage.py --path $(QA_PATH) --base "$(BASE)"
+
 qa-integration: ## Integración real del recorrido elegido con QA_PATH
 	python3 test/quality/run.py test --suite integration --path $(QA_PATH)
 
@@ -104,7 +140,7 @@ qa-visual: ## Compara la tienda con las capturas aprobadas
 	python3 test/quality/run.py test --suite visual
 
 qa-performance: ## Valida presupuestos HTTP, carga y uso del navegador
-	python3 test/quality/run.py test --suite performance
+	python3 test/quality/run.py test --suite performance --path $(QA_PATH)
 
 qa-baselines: ## Genera referencias visuales para revisión explícita, nunca en CI
 	python3 test/quality/run.py baseline
@@ -121,7 +157,7 @@ qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
 	python3 test/quality/pr_gate.py create-pr --base "$(BASE)" -- $(PR_ARGS)
 
-.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
+.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts contract-coverage integration-coverage e2e-coverage visual-coverage performance-coverage qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
 # Entorno de pruebas reproducible en macOS Apple Silicon.
 COLIMA_CPU ?= 4
@@ -143,10 +179,7 @@ qa-local-full: setup-local ## Configura Colima y ejecuta el gate completo
 
 .PHONY: setup-local qa-local-full
 
-# Contrato agent-workflow: recorre VERIFY_DIRS en orden y se detiene en el
-# primer fallo. Cada carpeta tiene su adaptador Makefile. verify-pr clasifica
-# el cambio con .agent-workflow/risk.py: low -> verify-low, normal ->
-# verify-normal, critical o desconocido -> verify-full. Solo el código 0 aprueba.
+# Adaptadores incluidos en la comprobación manual completa.
 VERIFY_DIRS := apps/libreria/backend apps/libreria/frontends/literaria apps/libreria/frontends/filosofica apps/libreria/frontends/segundazo apps/libreria/mercadopago apps/catalogo-libros apps/integraciones/n8n apps/inventario/bookstore_imports apps/enriquecimiento-editorial apps/monitoring test/quality
 
 BASE ?= origin/main
@@ -165,45 +198,20 @@ check-dirs:
 		exit 1; \
 	fi
 
-verify-quick: check-dirs ## Comprobaciones rápidas de cada componente antes de terminar una tarea
-verify-normal: check-dirs ## Lint, tipos y pruebas de cada componente (riesgo normal)
-verify-full: check-dirs ## Suite completa de cada componente, incluido el gate Docker
-deps: check-dirs ## Instala las dependencias de cada componente
+verify-quick verify-normal: check-dirs
+	$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"
 
-verify-quick verify-normal verify-full deps:
-	@plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
-	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
-	if [ "$@" != deps ] && [ "$$mode" = review-only ]; then \
-		echo "$@: revisión humana requerida; pruebas no aplicables"; exit 0; \
-	fi; \
-	if [ "$@" != deps ] && { [ "$$mode" = component ] || [ "$$mode" = integration ]; }; then \
-		$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"; exit $$?; \
-	fi; \
-	for dir in $(VERIFY_DIRS); do \
-		echo "==> $@ in $$dir"; \
-		$(MAKE) --no-print-directory -C "$$dir" $@ REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)" || { echo "VERIFY_FAIL: $@ ($$dir)"; exit 1; }; \
+verify-pr: qa-pr-check ## Ejecuta el plan de impacto autorizado por la base.
+
+verify-full: check-dirs ## Verificación manual completa sobre HEAD.
+	$(MAKE) coverage-unit COVERAGE_APPS=
+	@set -e; for dir in $(filter-out test/quality,$(VERIFY_DIRS)); do \
+		$(MAKE) -C "$$dir" verify-full REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)"; \
 	done
+	$(PYTHON) test/quality/pr_gate.py check --base "$(BASE)" --path full --force
 
-verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
-	@if [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
-		echo "verify-pr: revisión humana requerida; pruebas no aplicables"; exit 0; \
-	fi; \
-	plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
-	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
-	if [ "$$mode" = component ]; then $(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)"; exit $$?; fi; \
-	level="$(VERIFY_LEVEL)"; \
-	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
-	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
-	if [ "$$level" != critical ]; then \
-		guard=$$($(DIFF_GUARD) --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || guard=critical; \
-		if [ "$$guard" != none ]; then echo "verify-pr: diff-guard forces critical"; $(DIFF_GUARD) --root "$(REPO_ROOT)" --base "$(BASE)" || true; level=critical; fi; \
-	fi; \
-	echo "verify-pr: risk level $$level"; \
-	case "$$level" in \
-		low) $(MAKE) --no-print-directory verify-low ;; \
-		normal) $(MAKE) --no-print-directory verify-normal ;; \
-		*) $(MAKE) --no-print-directory verify-full ;; \
-	esac
+deps: check-dirs
+	@set -e; for dir in $(VERIFY_DIRS); do $(MAKE) -C "$$dir" deps REPO_ROOT="$(REPO_ROOT)"; done
 
 verify-low: ## Comprobaciones de archivos para cambios de riesgo bajo
 	@[ -f "$(REPO_ROOT)/.agent-workflow/risk.py" ] || { echo "VERIFY_ENV: .agent-workflow/risk.py not found"; exit 1; }
