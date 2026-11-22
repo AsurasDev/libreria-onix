@@ -32,6 +32,29 @@ def test_two_isolated_apps_do_not_trigger_full_stack():
 
 
 @pytest.mark.parametrize('path', [
+    'apps/libreria/backend/tests/unit/lib/wishlist.unit.spec.ts',
+    'apps/libreria/frontends/literaria/tests/unit/catalog-client.test.mjs',
+    'apps/catalogo-libros/tests/unit/akeneo-client.test.mjs',
+    'apps/integraciones/n8n/tests/unit/safe-start.test.mjs',
+    'apps/inventario/bookstore_imports/tests/unit/test_parser.py',
+    'apps/enriquecimiento-editorial/tests/unit/test_directus.py',
+    'apps/libreria/mercadopago/tests/unit/client.test.cjs',
+    'apps/monitoring/tests/unit/preload.test.cjs',
+])
+def test_relocated_unit_suites_keep_the_isolated_app_plan(path):
+    assert policy.plan_paths([path])['mode'] == 'component'
+
+
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/tests/integration/http/mercadopago.spec.ts',
+    'apps/catalogo-libros/tests/integration/sync-server.test.mjs',
+    'apps/monitoring/tests/integration/agent.test.cjs',
+])
+def test_integration_suites_are_not_classified_as_isolated_unit_changes(path):
+    assert policy.plan_paths([path])['mode'] != 'component'
+
+
+@pytest.mark.parametrize('path', [
     'src/lib/data/products.ts', 'src/modules/checkout/components/payment/index.tsx',
     'src/modules/cart/components/item/index.tsx', 'src/app/api/mercadopago/route.ts',
     'src/modules/literaria/lib/book-adapter.ts',
@@ -89,7 +112,8 @@ def test_review_only_has_no_test_commands_or_fake_success():
 def test_component_receipt_cannot_satisfy_integration():
     from quality.pr_gate import valid_receipt
     receipt = {'path': 'component', 'source_hash': 'abc', 'finished_at': 100,
-               'passed': ['component-checks'], 'components': ['apps/libreria/frontends/literaria']}
+               'passed': ['component-checks', 'coverage'],
+               'components': ['apps/libreria/frontends/literaria']}
     assert valid_receipt(receipt, 'abc', 'component', now=101)
     assert not valid_receipt(receipt, 'abc', 'core', now=101)
     assert not valid_receipt(receipt, 'abc', 'full', now=101)
@@ -130,6 +154,11 @@ def test_hook_installation_migrates_only_known_worktree_paths(monkeypatch):
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as folder:
         repo = Path(folder)
+        # Docker Desktop maps this disposable host directory to a different UID.
+        # Scope the exception to this repository and this test process only.
+        monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+        monkeypatch.setenv('GIT_CONFIG_KEY_0', 'safe.directory')
+        monkeypatch.setenv('GIT_CONFIG_VALUE_0', folder)
         subprocess.run(['git', 'init', '-q', folder], check=True)
         subprocess.run(['git', '-C', folder, 'config', 'core.hooksPath',
                         str(repo/'.githooks')], check=True)

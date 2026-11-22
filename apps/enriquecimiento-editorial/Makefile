@@ -52,4 +52,4 @@ check-requirements: check-python
 	@$(PYTHON) -c "import scrapy, requests, pypdf" 2>/dev/null || { echo "VERIFY_ENV: missing requirements.txt packages; run make deps"; exit 1; }
 
 test: check-requirements
-	@PYTHONPATH=. $(PYTHON) -m unittest discover -s tests || { echo "VERIFY_FAIL: $@"; exit 1; }
+	@PYTHONPATH=. $(PYTHON) -m unittest discover -s tests/unit || { echo "VERIFY_FAIL: $@"; exit 1; }

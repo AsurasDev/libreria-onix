@@ -67,8 +67,61 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     mandatory=next(s for s in job['steps'] if s.get('name')=='Mandatory fast suite')
     assert mandatory['run']=='make qa-ci'
     assert mandatory['if']=="steps.applicability.outputs.scope == 'tests'"
+    integration_coverage=next(
+        s for s in job['steps']
+        if s.get('name')=='Enforce applicable integration scenario coverage')
+    assert '--path "$QA_PATH" --source-hash "$QUALITY_SOURCE_HASH"' in integration_coverage['run']
+    assert integration_coverage['env']['QA_PATH']=='${{ steps.sources.outputs.path }}'
+    assert 'integration-coverage' in REQUIRED
+    e2e_coverage=next(
+        s for s in job['steps'] if s.get('name')=='Enforce E2E journey coverage')
+    assert '--source-hash "$QUALITY_SOURCE_HASH"' in e2e_coverage['run']
+    assert '--base "$BASE_SHA"' in e2e_coverage['run']
+    assert 'e2e-coverage' in REQUIRED
+    visual_coverage=next(
+        s for s in job['steps'] if s.get('name')=='Enforce visual state coverage')
+    assert '--source-hash "$QUALITY_SOURCE_HASH"' in visual_coverage['run']
+    assert '--base "$BASE_SHA"' in visual_coverage['run']
+    assert 'visual-coverage' in REQUIRED
+    performance_coverage=next(
+        s for s in job['steps'] if s.get('name')=='Enforce performance requirement coverage')
+    assert '--path "$QA_PATH" --source-hash "$QUALITY_SOURCE_HASH"' in performance_coverage['run']
+    assert '--base "$BASE_SHA"' in performance_coverage['run']
+    assert performance_coverage['env']['QA_PATH']=='${{ steps.sources.outputs.path }}'
+    assert 'performance-coverage' in REQUIRED
+    makefile=(ROOT/'Makefile').read_text()
+    assert 'test --suite performance --path $(QA_PATH)' in makefile
+    runner=(ROOT/'test/quality/run.py').read_text()
+    assert "suite not in ('contracts','integration','e2e','performance')" in runner
     for step in job['steps']:
         assert not step.get('continue-on-error')
+
+
+def test_ci_enforces_ninety_percent_coverage_for_every_application():
+    import yaml
+    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    job=workflow['jobs']['unit-coverage']
+    assert job['name']=='unit-coverage-90'
+    assert not job.get('if') and not job.get('continue-on-error')
+    commands=[step.get('run') for step in job['steps']]
+    assert 'make coverage-app-deps' in commands
+    coverage_install=next(step for step in job['steps'] if step.get('name')=='Install coverage tools')
+    assert 'python -m pip install -r test/quality/requirements.lock' in coverage_install['run']
+    assert 'make coverage-deps' in coverage_install['run']
+    assert 'make coverage-unit' in commands
+    upload=next(step for step in job['steps'] if step.get('name')=='Publish coverage reports')
+    assert upload['if']=='always()'
+    assert upload['with']['path']=='.local-quality/coverage'
+    assert upload['with']['if-no-files-found']=='error'
+    makefile=(ROOT/'Makefile').read_text()
+    assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
+    runner=(ROOT/'test/unit-coverage/run.py').read_text()
+    assert "'function_minimum': args.minimum" in runner
+    gate=(ROOT/'test/quality/pr_gate.py').read_text()
+    assert "summary.get('function_minimum',0)>=COVERAGE_MINIMUM" in gate
+    assert "row['functions']['covered']*100>=COVERAGE_MINIMUM*row['functions']['total']" in gate
+    owners=(ROOT/'CODEOWNERS').read_text()
+    assert '/test/unit-coverage/' in owners and '/.github/' in owners
 
 
 def test_quality_runner_includes_make_for_entry_point_contracts():

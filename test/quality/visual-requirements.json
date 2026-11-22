@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "minimum": 90,
+  "requirements": [
+    {"id": "home-seeded-desktop", "surface": "home", "state": "seeded", "critical": false, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-home-/-desktop]", "viewport": {"width": 1280, "height": 900}, "baseline": "test/quality/baselines/home-1280x900.png"},
+    {"id": "home-seeded-mobile", "surface": "home", "state": "seeded", "critical": false, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-home-/-mobile]", "viewport": {"width": 390, "height": 844}, "baseline": "test/quality/baselines/home-390x844.png"},
+    {"id": "catalog-seeded-desktop", "surface": "catalog", "state": "seeded", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-catalog-/coleccion/todos-desktop]", "viewport": {"width": 1280, "height": 900}, "baseline": "test/quality/baselines/catalog-1280x900.png"},
+    {"id": "catalog-seeded-mobile", "surface": "catalog", "state": "seeded", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-catalog-/coleccion/todos-mobile]", "viewport": {"width": 390, "height": 844}, "baseline": "test/quality/baselines/catalog-390x844.png"},
+    {"id": "search-results-suggestions-desktop", "surface": "search", "state": "results-and-suggestions", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-search-/busqueda?q=Atlas-desktop]", "viewport": {"width": 1280, "height": 900}, "baseline": "test/quality/baselines/search-1280x900.png"},
+    {"id": "search-results-suggestions-mobile", "surface": "search", "state": "results-and-suggestions", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-search-/busqueda?q=Atlas-mobile]", "viewport": {"width": 390, "height": 844}, "baseline": "test/quality/baselines/search-390x844.png"},
+    {"id": "cart-anonymous-empty-desktop", "surface": "cart", "state": "anonymous-empty", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-cart-/bolsa-desktop]", "viewport": {"width": 1280, "height": 900}, "baseline": "test/quality/baselines/cart-1280x900.png"},
+    {"id": "cart-anonymous-empty-mobile", "surface": "cart", "state": "anonymous-empty", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-cart-/bolsa-mobile]", "viewport": {"width": 390, "height": 844}, "baseline": "test/quality/baselines/cart-390x844.png"},
+    {"id": "product-available-desktop", "surface": "product", "state": "available", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-product-None-desktop]", "viewport": {"width": 1280, "height": 900}, "baseline": "test/quality/baselines/product-1280x900.png"},
+    {"id": "product-available-mobile", "surface": "product", "state": "available", "critical": true, "classname": "tests.visual.test_pages", "name": "test_visual_page[chromium-product-None-mobile]", "viewport": {"width": 390, "height": 844}, "baseline": "test/quality/baselines/product-390x844.png"}
+  ]
+}

@@ -8,9 +8,41 @@ import { createRequire } from 'node:module'
 import { Writable } from 'node:stream'
 import ts from 'typescript'
 
-const src = new URL('../../src/', import.meta.url).pathname
+// Several storefront suites reuse these behavioral contracts from their own
+// package. Resolve the application under test from that package's working
+// directory so an imported contract exercises the caller's source tree, not
+// Literaria's copy. Direct invocations outside a storefront keep the local
+// Literaria fallback.
+const callerSrc = path.join(process.cwd(), 'src')
+const src = fs.existsSync(callerSrc) ? callerSrc : new URL('../../src/', import.meta.url).pathname
 const nodeRequire = createRequire(import.meta.url)
 const EXTENSIONS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx']
+
+function commonJsNamespace(value) {
+  if (value && value.__esModule) return value
+  return Object.assign({ default: value }, value == null ? {} : Object(value))
+}
+
+export function compileForCoverage(file) {
+  const compiled = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    fileName: file,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      allowSyntheticDefaultImports: true,
+      esModuleInterop: false,
+      sourceMap: true,
+      inlineSources: true,
+    },
+  })
+  const map = JSON.parse(compiled.sourceMapText)
+  map.sources = [file]
+  map.mappings = ';' + map.mappings
+  const js = compiled.outputText.replace(/\/\/# sourceMappingURL=.*$/m, '')
+  const sourceMap = 'data:application/json;base64,' + Buffer.from(JSON.stringify(map)).toString('base64')
+  return { js, sourceMap }
+}
 
 function resolveProject(name, from) {
   let base
@@ -31,17 +63,14 @@ export function createLoader(mocks = {}) {
     if (cache.has(file)) return cache.get(file).exports
     const module = { exports: {} }
     cache.set(file, module)
-    const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-      fileName: file,
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-    }).outputText
+    const { js, sourceMap } = compileForCoverage(file)
     const require = (name) => {
-      if (name in mocks) return mocks[name]
+      if (name in mocks) return commonJsNamespace(mocks[name])
       const project = resolveProject(name, file)
       if (project) return load(project)
-      return nodeRequire(name)
+      return commonJsNamespace(nodeRequire(name))
     }
-    vm.runInThisContext(`(function (exports, require, module) {${js}\n})`, { filename: file })(module.exports, require, module)
+    vm.runInThisContext(`(function (exports, require, module) {\n${js}\n})\n//# sourceMappingURL=${sourceMap}`, { filename: file })(module.exports, require, module)
     return module.exports
   }
   return (relativeToSrc) => load(path.join(src, relativeToSrc))

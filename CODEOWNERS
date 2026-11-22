@@ -16,6 +16,7 @@ CLAUDE.md               @AsurasDev
 
 # Critical paths confirmed during adoption
 /test/quality/          @AsurasDev
+/test/unit-coverage/    @AsurasDev
 /apps/libreria/mercadopago/ @AsurasDev
 /apps/inventario/       @AsurasDev
 /docs/railway-componentes.json @AsurasDev

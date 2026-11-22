@@ -1,4 +1,4 @@
-<!-- Agents open PRs as drafts and never add ready-to-merge or merge. -->
+<!-- Agents open PRs as drafts and never merge. Required checks gate deployment automatically. -->
 
 Closes #
 

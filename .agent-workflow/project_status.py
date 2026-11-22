@@ -46,7 +46,7 @@ class Decision(object):
 
 
 def _pr_open_status(pr):
-    return "In Progress" if pr.get("draft") else "In Review"
+    return "In Progress" if pr.get("draft") else "Final Verification"
 
 
 def decide(event_name, payload):
@@ -74,11 +74,7 @@ def decide(event_name, payload):
         pr = payload["pull_request"]
         number = pr["number"]
         if action in ("opened", "reopened", "converted_to_draft", "ready_for_review", "synchronize"):
-            # A new push sends the PR back from Final Verification to review.
-            return Decision("pr", number, _pr_open_status(pr), linked=True)
-        if action == "labeled" and label == "ready-to-merge":
-            return Decision("pr", number, "Final Verification", linked=True)
-        if action == "unlabeled" and label == "ready-to-merge":
+            # Every non-draft SHA enters automatic final verification.
             return Decision("pr", number, _pr_open_status(pr), linked=True)
         if action == "labeled" and label == "blocked":
             return Decision("pr", number, check_blocked=True)
@@ -174,11 +170,6 @@ def verify_full_failed(repo, run_id, token):
     return any(j["name"] == "verify-full" and j.get("conclusion") == "failure" for j in jobs.get("jobs", []))
 
 
-def pr_labels(repo, number, token):
-    pr = _request("%s/repos/%s/pulls/%s" % (API, repo, number), token)
-    return {l["name"] for l in pr.get("labels", [])}
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="update Project Status from events")
     parser.add_argument("--dry-run", action="store_true")
@@ -214,8 +205,8 @@ def main(argv=None):
 
     if decision.needs_verify_full_check:
         run_id = payload["workflow_run"]["id"]
-        if not verify_full_failed(repo, run_id, gh_token) or "ready-to-merge" not in pr_labels(repo, decision.number, gh_token):
-            print("verify failed without a final verification in progress; no status change")
+        if not verify_full_failed(repo, run_id, gh_token):
+            print("workflow failed outside automatic final verification; no status change")
             return 0
 
     token = os.environ.get("PROJECT_TOKEN", "")

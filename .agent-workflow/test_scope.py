@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select application tests or human review using explicit documentation paths."""
+"""Select application tests or documentation-only verification from explicit paths."""
 import argparse
 import fnmatch
 import json
@@ -87,14 +87,14 @@ COMPONENTS = {
 }
 INTERNAL = {
     **{name: ('src/modules/common/components/**', 'src/lib/hooks/use-toggle-state.tsx', 'src/styles/**',
-              'tests/*.test.mjs') for name in STORES},
-    'medusa': ('src/admin/**', 'src/**/__tests__/*.unit.spec.ts'),
-    'catalog': ('test/*.test.mjs',),
-    'n8n': ('test/*.test.mjs',),
-    'erp': ('bookstore_imports/tests/test_*.py',),
-    'enrichment': ('tests/test_*.py',),
-    'payments': ('tests/*.test.cjs',),
-    'monitoring': ('agent/test/*.test.mjs',),
+              'tests/unit/*.test.mjs') for name in STORES},
+    'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts'),
+    'catalog': ('tests/unit/*.test.mjs',),
+    'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs'),
+    'erp': ('bookstore_imports/tests/unit/test_*.py',),
+    'enrichment': ('tests/unit/test_*.py',),
+    'payments': ('tests/unit/*.test.cjs',),
+    'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs'),
 }
 # These behaviors can cross an application boundary even from a UI directory.
 STOREFRONT_BOUNDARIES = (
@@ -121,7 +121,7 @@ def plan_paths(paths):
     active = [path for path in paths if not review_document(path)]
     if not active:
         return {'mode': 'review-only', 'components': [], 'pacts': [],
-                'integration_path': None, 'reasons': ['Written material requires human review']}
+                'integration_path': None, 'reasons': ['Written material has no executable application tests']}
     affected, reasons, boundaries = set(), [], set()
     full_flow = False
     for path in active:

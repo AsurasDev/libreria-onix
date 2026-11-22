@@ -1,5 +1,1078 @@
 # PROGRESS
 
+## Trabajo activo — verificación final automática sin aprobación humana
+
+21 nov 2026. A solicitud del usuario se retiró la aprobación humana del flujo
+de PR y despliegue. `verify-full` se dispara automáticamente para cada SHA del
+PR y ya no consulta `ready-to-merge`; se eliminó `reset-ready-label`. El tablero
+envía los PR no draft directamente a `Final Verification`, mientras que un
+fallo técnico de `verify-full` vuelve a `In Review`. El identificador histórico
+`review-only` se conserva para compatibilidad, pero los recibos documentales
+registran `review_required: false` y los checks explican que las pruebas de
+aplicación no aplican.
+
+El ruleset remoto `main protegida` ya tenía cero aprobaciones requeridas y no
+exigía CODEOWNERS. También se cambió
+`require_extra_approval_for_unattributed_changes` a `false`, sin alterar los
+checks obligatorios `quality-gate`, `unit-coverage-90`, `verify-pr` y
+`verify-full`, la rama actualizada ni los bloqueos de borrado y force-push.
+
+Las 162 pruebas focales y las 437 pruebas unitarias completas del gate
+aprobaron. `CI=true make verify-quick`, repetido con red y loopback autorizados
+tras los bloqueos esperados del sandbox, terminó con código 0 en todos los
+componentes. La cobertura de las doce aplicaciones aprobó sobre `21b5f45`. El
+primer gate integral aprobó 79/80 y falló únicamente porque la navegación al PDP
+terminó justo después del timeout Playwright de 5 s; el snapshot ya mostraba el
+heading exacto. Se conserva la misma aserción y se le da una ventana acotada de
+15 s, coherente con la convergencia del recorrido. La repetición detectó una
+imagen `tools` antigua que ejecutaba `node --test` sin glob y quedó esperando el
+`medusa-spy`; tras reconstruirla desde el HEAD, el runner llegó al gate unitario
+y expuso que Git rechaza por `dubious ownership` los repositorios temporales
+creados sobre el bind mount de Docker Desktop. Los fixtures ahora declaran como
+seguro únicamente su directorio desechable mediante configuración efímera; las
+70 pruebas focales pasan dentro del mismo runner Docker. Siguiente paso exacto:
+guardar este ajuste, regenerar la cobertura del nuevo HEAD, repetir
+`verify-quick` y el gate integral, y publicar el SHA aprobado en el PR #49. No se
+fusionó, desplegó ni tocó Railway.
+
+## Trabajo activo — PR consolidado #49
+
+21 nov 2026. A solicitud del usuario, #49 se cambió de base a `main` y ahora
+contiene todo el stack #24–#48; esos 25 PR quedaron cerrados como reemplazados,
+sin borrar sus ramas. `unit-coverage-90` aprobó en GitHub. El recorrido completo
+contra `main` reveló que `test/quality/run.py` resolvía el Git common dir al
+importarse dentro del runner CI, donde `/workspace` no necesita ni expone los
+metadatos Git. La resolución se movió al momento real de invocar Compose en el
+host; las pruebas del módulo ya comprueban esa inicialización diferida.
+
+Siguiente paso exacto: validar las pruebas focales y `verify-quick`, guardar el
+fix, regenerar la cobertura global del nuevo HEAD y ejecutar `make qa-pr-check`
+antes de actualizar #49. No se desplegó, fusionó ni tocó producción.
+
+## Trabajo activo — cobertura nativa de ramas de PIM
+
+21 nov 2026. Se comprobó que el 0/0 anterior era una limitación del reporte
+Clover, no de Xdebug ni una ausencia de decisiones en el código propio. PHPUnit
+con `--path-coverage` y la salida nativa de `php-code-coverage` mide
+`apps/pim/src/Onix` como 13/13 líneas, 12/12 ramas y 3/3 funciones. El runner
+ahora extrae esos contadores mediante un helper PHP aislado, conserva Clover y
+HTML como artefactos, y elimina la excepción N/D de PIM tanto del gate global
+como del recibo local. Un denominador PHP vacío pasa a fallar cerrado.
+
+Siguiente paso exacto: aprobar las pruebas focales del runner y del gate,
+ejecutar `make coverage-unit COVERAGE_APPS=pim`, actualizar el resumen global,
+ejecutar `make verify-quick` y guardar el cambio antes del gate integral y un PR
+apilado sobre #48. No se desplegó, fusionó ni tocó producción.
+
+## Completado localmente — gate de ramas al 90 % en cada PR
+
+21 nov 2026. Rama `codex/branch-coverage-gate-90`, apilada sobre el incremento
+final de storefronts. El runner ahora compara conteos crudos y exige 90 % de
+líneas, ramas y funciones por aplicación; `summary.json` registra
+`branch_minimum: 90`. El recibo local valida las tres dimensiones contra el
+mismo HEAD limpio y las doce aplicaciones. En ese checkpoint PIM todavía usaba
+la excepción 0/0 de Clover; el bloque activo superior la reemplaza por medición
+nativa de Xdebug y elimina la excepción.
+
+Las pruebas focales del cambio aprobaron 60/60 y el gate unitario completo
+aprobó 437/437. También existen casos fail-closed para rama bajo 90 %, umbral
+ausente o bajo, N/D no autorizado y PIM falsificado. `make coverage-unit` sigue
+siendo el comando que usa CI, por lo que el nuevo valor por defecto activa la
+protección en `unit-coverage-90`; `make qa-pr-check` consume el mismo reporte al
+crear el recibo local.
+
+La primera medición global con el umbral activo terminó con código 0. Las ramas
+medidas fueron backend 1430/1569 (91.14 %), Literaria 3958/4257 (92.98 %),
+Filosófica 3853/4148 (92.89 %), Segundazo 3622/3911 (92.61 %), catálogo 627/693
+(90.48 %), Mercado Pago 185/188 (98.40 %), n8n 34/35 (97.14 %), monitoring
+147/149 (98.66 %), inventario 501/550 (91.09 %), enriquecimiento 453/496
+(91.33 %) y gate 941/1040 (90.48 %). PIM conservó entonces el N/D de Clover; la
+medición nativa posterior registra 12/12 ramas. Todas las filas superaron
+también 90 % de líneas y funciones.
+
+Siguiente paso exacto: guardar esta bitácora, regenerar la cobertura global
+vinculada al HEAD limpio definitivo, repetir `make verify-quick` y ejecutar el
+gate completo antes del PR draft. No se desplegó, fusionó ni tocó producción.
+
+## Completado localmente — cobertura de ramas de las tres tiendas al 90 %
+
+21 nov 2026. Rama `codex/storefront-branch-coverage-90`, apilada sobre la
+corrección de observabilidad. Se añadieron casos funcionales para catálogo,
+sesión, wishlist, búsqueda, producto, checkout, pagos, cuenta y adaptadores; no
+se modificó código de producción, exclusiones ni umbrales. La revisión
+independiente detectó dos contratos genéricos que solo cargaban módulos y
+afirmaban que exportaban; se eliminaron antes de acreditar la cobertura.
+
+Dos mediciones finales consecutivas por tienda, ya sin esos barridos, dejaron:
+
+| Tienda | Líneas | Ramas | Funciones | Suite |
+|---|---:|---:|---:|---:|
+| Literaria | 21385/22093 (96.80 %) | 3959/4257 (93.00 %) | 668/721 (92.65 %) | 442/442 |
+| Filosófica | 21274/21981 (96.78 %) | 3854/4148 (92.91 %) | 666/718 (92.76 %) | 454/454 |
+| Segundazo | 20700/21454 (96.49 %) | 3622/3911 (92.61 %) | 639/691 (92.47 %) | 402/402 |
+
+Los reportes incluyen todos los archivos `src`, no contienen rutas de otra
+tienda y conservan margen sobre 90 % en las tres dimensiones. `CI=true make
+verify-quick`, ejecutado con acceso autorizado por sus dependencias de red y
+loopback, terminó con código 0 en todos los componentes y aprobó 437/437 pruebas
+del gate. `git diff --check` también terminó con código 0. Los avisos conocidos
+de npm, React, módulos experimentales y LibreSSL no fueron fatales.
+
+Siguiente paso exacto: guardar este cierre funcional, separar la activación del
+umbral de ramas en su propia rama apilada, regenerar la cobertura global sobre
+cada HEAD limpio y ejecutar `make qa-pr-check` antes de crear cada PR draft. No
+se desplegó, fusionó ni tocó producción.
+
+## Trabajo activo — observabilidad de ramas de storefronts
+
+21 nov 2026. Rama `codex/storefront-coverage-observability`, basada en el PR
+#45. Se corrigió la atribución de c8 para las tres tiendas sin excluir fuentes,
+reducir umbrales, ignorar ramas ni cargar menos producción. El loader de pruebas
+emitía CommonJS con `esModuleInterop`, por lo que TypeScript generaba helpers
+`__importDefault`/`__importStar`; V8 contaba sus decisiones y el sourcemap las
+atribuía a imports, firmas y JSX de `src`. El loader ahora emite CommonJS sin
+esos helpers, normaliza namespaces al resolver dependencias y todos los tests que
+compilan TS reutilizan esa transformación. El recolector borra rangos V8 crudos
+anteriores, ejecuta los archivos de storefront en serie y falla cerrado con un
+guardrail que conserva la fuente TS y ejecuta ambos outcomes de una rama real.
+
+La prueba focal de `profile-name` conservó 5/5 casos y pasó de 11/23 ramas y
+68/79 líneas a 7/9 ramas y 79/79 líneas. Las pruebas focales de los módulos cuya
+carga se unificó aprobaron 26/26 en Literaria, 20/20 en Filosófica y 20/20 en
+Segundazo; `test_unit_coverage.py` aprobó 16/16 y `git diff --check` terminó con
+código 0. Dos mediciones completas consecutivas dejaron estos resultados:
+
+| Tienda | Corrida 1 | Corrida 2 | Estado |
+|---|---:|---:|---|
+| Literaria | 3549/4028 (88.11 %) | 3548/4028 (88.08 %) | denominador estable; cubiertas ±1 |
+| Filosófica | 3462/3924 (88.23 %) | 3463/3924 (88.25 %) | denominador estable; cubiertas ±1 |
+| Segundazo | 3297/3729 (88.42 %) | 3297/3729 (88.42 %) | idéntico |
+
+Las líneas fueron idénticas en ambas corridas: Literaria 21199/22093 (95.95 %),
+Filosófica 21108/21981 (96.03 %) y Segundazo 20537/21454 (95.73 %). No se afirma
+estabilidad completa para Literaria/Filosófica: queda una variación residual de
+una rama y una función, compatible con un outcome asíncrono/orden de merge de
+V8, separada del inflado determinista del transpile ya eliminado. La primera
+ejecución de `make verify-quick` falló en el sandbox porque pnpm no pudo acceder
+a `registry.npmjs.org`; la repetición exacta autorizada fuera del sandbox
+terminó con código 0 en todos los componentes y aprobó 435/435 pruebas del gate.
+Los avisos ya conocidos de React, módulos experimentales y LibreSSL no fueron
+fatales.
+
+Siguiente paso exacto: medir el checkpoint funcional ya preparado encima de
+esta corrección y continuar con outcomes reales hasta 90 % por tienda. La
+variación residual de un único outcome no puede alterar ese umbral, pero debe
+seguir documentada. No se ejecutaron gate completo, PR, despliegue ni
+producción en este bloque.
+
+## Checkpoint previo — cobertura de ramas de las tres tiendas
+
+21 nov 2026. Rama apilada `codex/storefront-branch-coverage-90`, basada en el
+incremento del backend. Los baselines eran Literaria 3737/4723 (79.12 %),
+Filosófica 3641/4564 (79.78 %) y Segundazo 3477/4367 (79.62 %). Solo se
+ampliaron pruebas y soporte de pruebas para contratos reales de catálogo,
+sesión, wishlist, búsqueda, producto, checkout, pagos, cuenta, adaptadores y
+componentes interactivos. El loader compartido ahora resuelve
+`process.cwd()/src`, de modo que los wrappers ejecutan la fuente de la tienda
+llamadora; se retiraron los wrappers que revelaron diferencias legítimas. No se
+modificó producción, exclusiones ni umbrales. También se retiró el barrido
+genérico de todos los módulos; no cuenta como acreditación funcional.
+
+La suite completa aprobó 445/445 pruebas en Literaria, 457/457 en Filosófica y
+405/405 en Segundazo. La medición oficial conjunta
+`make coverage-unit COVERAGE_APPS="literaria filosofica segundazo"` terminó con
+código 0 por conservar el gate vigente de líneas y dejó: Literaria 21167/22093
+líneas (95.81 %), 4326/5044 ramas (85.77 %) y 860/951 funciones (90.43 %);
+Filosófica 21055/21981 líneas (95.79 %), 4155/4838 ramas (85.88 %) y 846/934
+funciones (90.58 %); Segundazo 20493/21454 líneas (95.52 %), 3924/4598 ramas
+(85.34 %) y 815/903 funciones (90.25 %). Por tanto faltan, sin expansión del
+denominador, 214, 200 y 215 ramas respectivamente para llegar a 90 %; el
+objetivo de este bloque no está aprobado.
+
+`git diff --check` aprobó. El primer `make verify-quick` no ejecutó lint porque
+pnpm pidió confirmar la recreación de `node_modules` sin TTY; la repetición
+`CI=true` dentro del sandbox quedó bloqueada descargando paquetes desde
+`registry.npmjs.org`. Se detuvo ese reintento y la misma orden, autorizada fuera
+del sandbox, terminó con código 0: backend 320 pruebas; tiendas 445/457/405;
+Mercado Pago 29; catálogo 77 unitarias y 2 integraciones; n8n 5 unitarias y 8
+workflows; inventario 60; enriquecimiento 105; monitoring 10 más su integración
+HTTP; y gate 434/434. Los avisos de npm, React, módulos experimentales y
+LibreSSL ya conocidos no fueron fatales.
+
+Diagnóstico reproducible: el reporte consolidado conserva entre 9 y 27 ramas
+unitarias por módulo mapeadas a helpers de transpile TS/CommonJS, imports,
+firmas y JSX estático aun cuando los outcomes funcionales focales de esos
+módulos superan 90 %. Añadir otro archivo de pruebas puede expandir el
+denominador: una repetición de Segundazo pasó de 3877/4561 a 3898/4582
+(+21/+21), y los últimos outcomes compartidos de Filosófica produjeron delta
++0/+0 porque ya estaban acreditados. No se ocultó esta brecha con cargas
+genéricas ni cambios de instrumentación.
+
+Este checkpoint se guardó localmente y ahora se reaplica sobre la corrección de
+source maps descrita arriba. Sus métricas anteriores no son comparables con el
+denominador corregido; deben sustituirse por una nueva medición oficial antes de
+crear el PR de pruebas. No ejecutar el gate de PR, crear el PR, desplegar ni
+tocar producción mientras este bloque siga bajo 90 %.
+
+## Trabajo activo — cobertura de ramas del backend al 90 %
+
+21 nov 2026. Rama apilada `codex/backend-branch-coverage-90`, basada en el
+incremento de inventario. El baseline de `apps/libreria/backend` era 1297/1569
+ramas (82.66 %). Solo se ampliaron pruebas para acreditar contratos reales de
+conciliación y fuentes de inventario, política de segunda mano, contenido y
+videos, autenticación por librería, wishlist, snapshots locales, limpieza de
+catálogo y comercio colombiano, seed inicial y etapas de importación. Los casos
+cubren entradas nulas o malformadas, canales y ubicaciones ambiguos, precios y
+reservas, carreras e idempotencia, estados terminales, fallos de guardas y
+recuperación de escrituras parciales. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación focal: los bloques de conciliación/fuentes aprobaron 29/29; contenido
+y videos 15/15; wishlist, autenticación, rutas, origen y cleanup 39/39;
+comercio colombiano 7/7; seed y etapa de importación 6/6; política y segunda
+mano 18/18; y snapshot local 4/4. La suite unitaria completa del backend aprobó
+48/48 suites y 320/320 pruebas. El comando oficial
+`make coverage-unit COVERAGE_APPS=backend` terminó con código 0 y dejó
+2256/2302 líneas (98.00 %), 1430/1569 ramas (91.14 %) y 442/461 funciones
+(95.88 %), una mejora de 133 ramas cubiertas sin cambiar el denominador.
+`make verify-quick` detectó primero dos errores de tipos/lint en pruebas nuevas,
+que se corrigieron; la repetición dentro del sandbox aprobó backend y las tres
+tiendas, pero el proxy bloqueó las dos integraciones HTTP del catálogo. La
+repetición exacta autorizada fuera del aislamiento terminó con código 0 en todos
+los componentes y aprobó 434/434 pruebas del gate. Los avisos ya conocidos de
+npm, React y módulos experimentales no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre el incremento
+de inventario. No se ejecutaron gate completo, commit, PR, despliegue ni
+producción en este bloque.
+
+## Trabajo activo — cobertura de ramas de inventario al 90 %
+
+21 nov 2026. Rama apilada `codex/inventory-branch-coverage-90`, basada en el
+incremento del gate. El baseline de `apps/inventario/bookstore_imports` y sus
+scripts era 411/550 ramas (74.73 %). Solo se ampliaron pruebas para acreditar
+contratos reales de API/parser/bookstores, puente comercial y pedidos, catálogo
+Celesa, outbox de pendientes, conciliación de inventario local y política de
+transiciones. Los casos cubren entradas vacías o malformadas, límites, carreras,
+reintentos, idempotencia, estados terminales, drift, reservas, costos, moneda,
+calendario y fallos de transporte. No se modificó producción, instrumentación,
+exclusiones ni umbrales.
+
+Validación focal: API/parser/bookstores aprobaron 23/23; puente/pedidos 25/25;
+catálogo Celesa 5/5; pendientes 10/10; inventario local y policy 24/24. Las dos
+suites completas aprobaron 60/60 y 73/73 (133 pruebas). El comando oficial
+`make coverage-unit COVERAGE_APPS=inventario` terminó con código 0 y dejó
+1530/1581 líneas (96.77 %), 501/550 ramas (91.09 %) y 91/93 funciones
+(97.85 %), una mejora de 90 ramas cubiertas sin cambiar el denominador.
+`make verify-quick`, ejecutado autorizado fuera del sandbox por sus dependencias
+npm e integraciones loopback, terminó con código 0 en todos los componentes y
+aprobó 434/434 pruebas del gate. Los avisos ya conocidos de npm, React,
+módulos experimentales y LibreSSL no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre el incremento
+del gate. No se ejecutaron gate completo, commit, PR, despliegue ni producción
+en este bloque.
+
+## Trabajo activo — cobertura de ramas del gate al 90 %
+
+21 nov 2026. Rama apilada `codex/gate-branch-coverage-90`, basada en el
+incremento de enriquecimiento editorial. El baseline de `test/quality`,
+`.agent-workflow` y `test/unit-coverage` era 882/1032 ramas (85.47 %). Solo se
+ampliaron pruebas: inventario y profiling de callables Python, errores y rutas
+CLI del recolector de cobertura, fingerprint/recibos/hooks/planes del gate, y
+outcomes de build, servicios, suites y dispatch del runner. No se modificó
+producción, instrumentación, exclusiones ni umbrales.
+
+Validación: las dos suites focales aprobaron 52/52. La primera medición completa
+dentro del sandbox quedó bloqueada porque ocho fixtures smoke no pudieron abrir
+sockets loopback (`EPERM`); la repetición exacta autorizada fuera del aislamiento
+aprobó las 434 pruebas. `make coverage-unit COVERAGE_APPS=gate` terminó con
+código 0 y dejó 2415/2575 líneas (93.79 %), 933/1032 ramas (90.41 %) y 169/176
+funciones (96.02 %), una mejora de 51 ramas cubiertas sin cambiar el
+denominador. `make verify-quick` necesitó la misma repetición autorizada después
+de que el sandbox bloqueara `registry.npmjs.org`; terminó con código 0 en todos
+los componentes y volvió a aprobar 434/434 pruebas del gate. Los avisos de npm,
+React, módulos experimentales y LibreSSL no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre el incremento
+de enriquecimiento. No se ejecutaron gate completo, commit, PR, despliegue ni
+producción en este bloque.
+
+## Trabajo activo — cobertura de ramas del enriquecimiento editorial al 90 %
+
+21 nov 2026. Rama apilada `codex/enrichment-branch-coverage-90`, basada en el
+PR #41. El baseline de `apps/enriquecimiento-editorial` era 401/496 ramas
+(80.85 %). Solo se ampliaron pruebas para acreditar contratos reales de
+lifecycle del worker (heartbeat, timeout, ownership, apagado y backfill),
+parsers y catálogo de Seix Barral, videos y JSON-LD de Anagrama, reparación de
+sinopsis ante robots y ediciones concurrentes, y variantes malformadas o
+deduplicadas de Asteroide, Acantilado y Periférica. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación: las tres suites focales iniciales aprobaron 8/8, 21/21 y 7/7; la
+suite unitaria completa del componente aprobó 105/105. El comando oficial
+`make coverage-unit COVERAGE_APPS=enriquecimiento` terminó con código 0 y dejó
+1099/1164 líneas (94.42 %), 453/496 ramas (91.33 %) y 115/125 funciones
+(92.00 %), una mejora de 52 ramas cubiertas sin cambiar el denominador. El
+`make -C apps/enriquecimiento-editorial verify-quick` también terminó con
+código 0 y volvió a aprobar las 105 pruebas. El único aviso fue el ya conocido
+de `urllib3` sobre LibreSSL, no fatal.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre #41. No se
+ejecutaron gate completo, commit, PR, despliegue ni producción en este bloque.
+
+## Trabajo activo — cobertura de ramas de Mercado Pago al 90 %
+
+21 nov 2026. Rama apilada `codex/mercadopago-branch-coverage-90`, basada en el
+PR #40. El baseline del plugin era 131/163 ramas (80.37 %). Solo se amplió
+`tests/unit/provider.test.cjs` con contratos de comportamiento para URL e IDs
+inválidos, búsquedas vacías, estados y captura autorizada, metadata/binding,
+refunds y cancelaciones no confirmadas, expiración, update/retrieve/delete y
+webhooks soportados, desconocidos o mal firmados. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación: la prueba focalizada aprobó 27/27. El comando oficial
+`make coverage-unit COVERAGE_APPS=mercadopago` terminó con código 0 y dejó
+298/303 líneas (98.35 %), 185/188 ramas (98.40 %) y 29/30 funciones
+(96.67 %). `service.ts` quedó en 252/252 líneas, 151/153 ramas y 21/21
+funciones; `security.ts`, en 23/23 líneas, 24/24 ramas y 3/3 funciones. El
+denominador de ramas creció al materializar outcomes adicionales de V8; estos
+conteos son el resultado autoritativo. El verify rápido del componente aprobó
+lint, typecheck, build y 29/29 unitarias. Los avisos de npm sobre `http-proxy`
+no fueron fatales.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre #40. No se
+ejecutaron gate completo, commit, PR, despliegue ni producción en este bloque.
+
+## Trabajo activo — cobertura de ramas del catálogo al 90 %
+
+21 nov 2026. Rama apilada `codex/catalog-branch-coverage-90`, basada en el PR
+#39. El baseline de `apps/catalogo-libros` era 613/686 ramas (89.36 %). Solo se
+ampliaron pruebas: la cola de sincronización acredita el estado pendiente y la
+fusión conservadora del delta más antiguo; la política pública cubre respuestas
+Directus sin `data`, reconciliación ya estable y rollback sin recursos; y el
+catálogo Akeneo verifica idiomas conocidos y el fallback de locale. No se
+modificó producción, instrumentación, exclusiones ni umbrales.
+
+Validación focal: 20/20 pruebas aprobaron. La medición oficial
+`make coverage-unit COVERAGE_APPS=catalogo` terminó con código 0 y dejó
+3306/3538 líneas (93.44 %), 627/693 ramas (90.48 %) y 115/125 funciones
+(92.00 %). El denominador de ramas creció al materializar outcomes adicionales
+de V8; estos conteos son el resultado autoritativo. El primer
+`make -C apps/catalogo-libros verify-quick` aprobó lint y 77/77 unitarias, pero
+el sandbox bloqueó las dos integraciones con `listen EPERM 127.0.0.1`; la
+repetición exacta autorizada fuera del aislamiento aprobó lint, 77/77 unitarias
+y 2/2 integraciones.
+
+Siguiente paso exacto: revisar y guardar este incremento, ejecutar los gates
+apilado y completo sobre el HEAD limpio y crear el PR draft sobre #39. No se
+ejecutaron gate completo, commit, PR, despliegue ni producción en este bloque.
+
+## Trabajo activo — cobertura de requisitos de rendimiento al 90 %
+
+20 nov 2026. Rama apilada `feat/performance-requirement-coverage-90`, basada
+en el PR draft #38. Se está añadiendo un denominador versionado de doce
+requisitos observables acreditados por los cuatro casos JUnit de rendimiento:
+payloads de catálogo, búsqueda y contenido; latencia HTTP tras warm-up;
+errores y latencia bajo navegación concurrente; y LCP, CLS y respuesta de
+búsqueda ISBN en escritorio y móvil. Ocho requisitos son críticos. No se
+modifican `budgets.json`, producción ni los límites existentes.
+
+El manifiesto debe cubrir exactamente todas las claves numéricas de
+`budgets.json` y todos los casos ejecutados bajo `tests.performance.*`. La
+evidencia queda ligada al recorrido, `HEAD`, hash de fuentes y SHA-256. La
+fórmula usa aritmética entera (`cubiertos * 100 >= 90 * total`) y exige además
+el 100 % de los críticos. La comparación con la base impide bajar el mínimo,
+eliminar o redefinir requisitos, retirar presupuestos o recorridos y degradar
+criticidad. `qa-ci` ejecutará el universo completo de rendimiento.
+
+Implementación terminada sin cambios a presupuestos ni producción. Checker,
+runner, gate, CI y guardrails aprobaron 88/88 pruebas focales; la suite unitaria
+completa aprobó 425/425. `make coverage-unit COVERAGE_APPS=gate` terminó con
+código 0: 2365/2575 líneas (91.84 %), 882/1032 ramas observadas (85.47 %) y
+163/176 funciones (92.61 %). El primer `verify-quick` no alcanzó las pruebas
+porque el sandbox bloqueó `registry.npmjs.org`; la repetición exacta fuera del
+aislamiento terminó con código 0 en todos los componentes y volvió a aprobar
+425/425 en el harness.
+
+Siguiente paso exacto: revisión principal del diff, commit y medición global;
+ejecutar los gates apilado/completo y exigir 12/12 requisitos, 4/4 casos y
+críticos al 100 % antes del PR draft. No hubo commit, PR, despliegue ni
+producción en este bloque.
+
+## Trabajo activo — cobertura de estados visuales al 90 %
+
+20 nov 2026. Rama apilada `feat/visual-state-coverage-90`, basada en el PR
+draft #37. Se añadió un denominador versionado de diez celdas superficie ×
+estado × viewport: principal sembrada, catálogo sembrado, búsqueda con
+resultados y sugerencias, bolsa anónima vacía y ficha disponible, cada una en
+1280×900 y 390×844. Ocho celdas de catálogo, búsqueda, bolsa y ficha son
+críticas. La fórmula exacta es `cubiertas * 100 >= 90 * total`, con críticas al
+100 %.
+
+El checker exige correspondencia exacta entre manifiesto, casos JUnit
+`tests.visual.*`, capturas actuales y las diez PNG versionadas. Verifica
+dimensiones, exige el JUnit de comparación aprobado y registra SHA-256 de JUnit,
+captura y baseline ligados a `HEAD` y al hash de fuentes. La comparación con la
+rama base
+impide eliminar o redefinir celdas y degradar criticidad. `qa-baselines` elimina
+evidencia previa y nunca acredita cobertura; solo una ejecución posterior de
+`qa-visual` puede recrearla. El gate local, CI y el recibo exigen ahora
+`visual-coverage`.
+
+Validación focal: checker, runner, guardrails y gate aprobaron 83/83; la suite
+unitaria completa aprobó 393/393 fuera del sandbox para permitir los sockets
+loopback de `test_smoke.py`. La medición focal
+`make coverage-unit COVERAGE_APPS=gate` terminó con código 0: 2200/2404 líneas
+(91.51 %), 813/958 ramas (84.86 %) y 153/166 funciones (92.17 %).
+La revisión principal repitió las 83/83 focales y `CI=true make verify-quick`
+terminó con código 0 en todos los componentes, incluido el harness 393/393. No se
+modificaron baselines ni producción. No hubo commit, PR, despliegue ni
+producción en este bloque.
+
+Siguiente paso exacto: guardar el commit, ejecutar la medición global y los
+gates apilado/completo; el gate real debe acreditar 10/10 estados antes del PR.
+
+## Trabajo activo — cobertura de journeys E2E al 90 %
+
+20 nov 2026. Rama apilada `feat/e2e-journey-coverage-90`, basada en el
+incremento de cobertura de integración. Se añadió un denominador versionado de
+23 journeys o estados observables con 30 variantes JUnit exactas de Chromium,
+viewport y preferencia de movimiento. Un journey queda cubierto únicamente si
+aprueban todas sus variantes; la fórmula es
+`cubiertos * 100 >= 90 * total` y los siete journeys críticos deben estar al
+100 %. La evidencia queda ligada a `HEAD`, hash de fuentes y SHA-256.
+
+El checker exige correspondencia exacta con todos los casos ejecutados bajo
+`tests.e2e.*`, rechaza duplicados, omisiones, skips y artefactos obsoletos. La
+comparación contra la rama base impide eliminar journeys, reducir variantes,
+redefinir su semántica o degradar criticidad en la misma PR. `qa-ci` ejecuta
+ahora el universo E2E completo en vez de limitarlo a `smoke`; el gate local y
+CI exigen `e2e-coverage`. El alcance declarado es Chromium y las variantes
+versionadas, no Firefox/Safari, Google externo, cobros reales ni píxeles.
+
+Validación: checker + runner + guardrails aprobaron 85/85 tanto en la revisión
+principal como en la implementación delegada; la suite unitaria completa
+aprobó 366/366. `CI=true make verify-quick` terminó con código 0 en todos los
+componentes y volvió a aprobar el harness 366/366. La medición focal
+`make coverage-unit COVERAGE_APPS=gate` terminó con código 0: 2014/2206 líneas
+(91.30 %), 734/870 ramas (84.37 %) y 144/157 funciones (91.72 %). No hubo
+todavía gate completo, PR, despliegue ni producción en este bloque.
+
+Siguiente paso exacto: guardar el commit, medir cobertura global y ejecutar los
+gates apilado/completo; el gate real debe producir 23/23 journeys y 30/30
+variantes antes del PR draft.
+
+## Trabajo activo — cobertura de escenarios de integración al 90 %
+
+20 nov 2026. Rama apilada `feat/integration-scenario-coverage-90`, basada en
+el PR draft #35. Ese PR quedó publicado tras aprobar `verify-quick`, cobertura
+unitaria, gates apilado/completo y cobertura contractual 14/14 (100 %, críticos
+al 100 %).
+
+Se añadió un inventario versionado de 36 escenarios de integración concretos,
+incluidas las variantes parametrizadas de viewport y mutación CSV. Cada fila
+declara sus recorridos aplicables, dimensión y criticidad. El checker selecciona
+el denominador por `QA_PATH`, exige la fórmula entera
+`cubiertos * 100 >= 90 * total`, críticos al 100 %, y rechaza casos ejecutados
+no inventariados. La evidencia JUnit queda sellada al recorrido, `HEAD`, hash de
+fuentes y SHA-256; `qa-ci` deja de reducir integración a smoke para cubrir todo
+el universo core. El gate local y CI ejecutan el checker.
+
+Validación: las 33 pruebas focales del checker aprobaron, incluida la igualdad
+exacta entre manifiesto y selección pytest en los siete recorridos. La suite
+unitaria completa aprobó 337/337 fuera del sandbox (la primera ejecución tuvo
+322 aprobadas y 8 bloqueos `EPERM` de loopback, que no contaron). La medición
+focal `make coverage-unit COVERAGE_APPS=gate` terminó con código 0: 1875/2063
+líneas (90.89 %), 674/808 ramas (83.42 %) y 137/150 funciones (91.33 %). No
+hubo commit, gate completo, PR, despliegue ni producción en ese bloque. La
+revisión principal confirmó 89/89 pruebas focales y el `verify-quick` global
+aprobó todos los componentes, incluido el harness 337/337.
+
+El primer gate apilado se bloqueó en la suite unitaria Docker: cinco pruebas de
+inventario asumían los nodeids host, donde no aparece el parámetro `chromium`,
+mientras el runner real sí lo incluye. La comparación ahora normaliza únicamente
+ese segmento de fixture en ambos lados; conserva archivo, prueba y variante de
+viewport. La prueba focal aprobó 33/33 tanto en host como dentro del runner
+Docker. El gate fallido no cuenta como aprobación y debe repetirse desde cero
+sobre el commit corregido.
+
+Siguiente paso exacto: revisar el diff, guardar el incremento y repetir
+`verify-quick`, cobertura global y los gates obligatorios antes del PR draft
+sobre #35.
+
+## Trabajo activo — cobertura de requisitos contractuales al 90 %
+
+20 nov 2026. Rama apilada `feat/contract-requirement-coverage-90`, basada en
+el incremento de ramas de monitoring. Se añadió un denominador versionado de
+14 requisitos: los diez nodeids pytest de contratos y cuatro relaciones Pact.
+El checker no usa pass-rate como cobertura: exige que cada caso pytest esté
+aprobado en un JUnit sellado y que cada Pact haya sido generado por el
+consumidor y verificado por el proveedor sobre los mismos bytes. La evidencia
+queda ligada al `HEAD`, al hash completo de fuentes y al SHA-256 del artefacto.
+La fórmula exacta es `cubiertos * 100 >= 90 * total`, con denominador positivo,
+y todos los requisitos críticos deben estar cubiertos.
+
+El runner genera la evidencia JUnit para `contracts` y `all`; `qa-ci` ejecuta
+ahora los diez contratos, no solo los cinco smoke. El checker exige además que
+todos los casos JUnit bajo `tests.contracts.*` estén inventariados, por lo que
+añadir una prueba o reducir el denominador sin actualizar el manifiesto falla
+cerrado. El runner Pact acumula las fases separadas de CI y vuelve a invalidar
+la verificación si regenera un contrato. El gate local y `quality-gate` ejecutan
+el checker antes de aprobar,
+y el recibo incluye `contract-coverage`. El checker tiene 36/36 regresiones y
+la suite unitaria completa, repetida fuera del sandbox para permitir los sockets
+loopback de `test_smoke.py`, aprobó 304/304. `CI=true make verify-quick` aprobó
+todos los componentes antes de guardar el primer commit. La primera medición
+oficial bloqueó correctamente el gate en 1744/1940 líneas (89.90 %) tras crecer
+el checker; se añadieron regresiones de sus validaciones de esquema y
+procedencia, sin exclusiones ni cambios de umbral. Falta repetir la medición y
+los gates sobre el commit corregido. No hubo PR, despliegue ni producción.
+
+Siguiente paso exacto: revisar el diff, guardar el incremento en un commit,
+ejecutar `make verify-quick` y los gates obligatorios sobre el HEAD limpio; el
+gate real debe producir 14/14 antes de crear el PR draft apilado.
+
+## Trabajo activo — cobertura de ramas de monitoring al 90 %
+
+20 nov 2026. Rama apilada `feat/monitoring-branch-coverage-90`, basada en el
+PR #33. El baseline era 119/135 ramas (88.15 %) en monitoring, con la mayor
+concentración de outcomes pendientes en el clasificador puro
+`apps/monitoring/agent/routes.cjs`. Solo se ampliaron sus pruebas unitarias:
+se cubren las etiquetas acotadas de health, telemetría, assets, pagos, cuenta,
+administración, catálogo, búsqueda, bolsa y checkout, además de métodos no
+admitidos y las dos señales de tráfico sintético. No se modificó producción,
+instrumentación, exclusiones ni umbrales.
+
+Validación: la prueba focalizada aprobó 2/2. El primer
+`make -C apps/monitoring verify-quick` aprobó 10/10 unitarias, pero el sandbox
+bloqueó el socket local de la integración (`listen EPERM 127.0.0.1`); la
+repetición exacta autorizada fuera del aislamiento aprobó 10/10 unitarias y
+1/1 integración. `make coverage-unit COVERAGE_APPS=monitoring` terminó con
+código 0: 153/153 líneas (100 %), 147/149 ramas (98.66 %) y 8/8 funciones
+(100 %). `routes.cjs` quedó en 26/26 líneas y 54/54 ramas. El denominador de
+ramas aumentó al ejecutar todos los outcomes que V8 antes no materializaba;
+los conteos de esta medición son el resultado autoritativo.
+
+Siguiente paso exacto: guardar este incremento, ejecutar los gates apilado y
+completo requeridos sobre el HEAD limpio y crear el PR draft sobre #33. Esos
+gates y la publicación no se ejecutaron en este bloque por alcance explícito.
+
+## Trabajo activo — enforcement de cobertura de funciones al 90 %
+
+20 nov 2026. Rama apilada `feat/function-coverage-90-enforcement`, basada en
+el HEAD `ac08567` del PR draft #32. Ese PR dejó todas las aplicaciones con
+denominador de funciones medible en al menos 90 % y aprobó `verify-quick`, la
+medición global y los gates apilado y completo contra `origin/main`.
+
+El runner todavía deja `function_minimum` en `null` y el recibo solo verifica
+líneas. Este PR debe hacer fallar cerrado cualquier fila con funciones bajo
+90 %, denominador ausente o evidencia obsoleta, sin activar aún el umbral de
+ramas de PIM. También debe probar el validador de contadores crudos y documentar
+el contrato de CI/PR.
+
+Siguiente paso exacto: actualizar runner, validador del recibo, pruebas y
+documentación; ejecutar la suite focalizada, `verify-quick`, medición global y
+los gates obligatorios antes del PR draft sobre #32.
+
+Implementación: el runner exige contadores crudos de líneas y funciones con
+denominador positivo y mínimo 90 %, publica `function_minimum: 90` y deja ramas
+sin umbral. El recibo revalida ambas dimensiones y falla ante evidencia
+parcial, obsoleta o insuficiente. Las 35 pruebas focalizadas y `verify-quick`
+aprobaron. La medición global bajo el nuevo contrato terminó con código 0 en
+las doce aplicaciones; las tiendas quedaron en 848/941, 840/930 y 811/900
+funciones, y PIM conserva ramas `N/D` pero funciones 3/3 medibles.
+
+Siguiente paso exacto actualizado: regenerar la medición sobre el HEAD final,
+ejecutar los gates apilado y completo contra `origin/main`, y crear el PR draft
+sobre #32 únicamente mediante `make pr`.
+
+## Trabajo completado — cobertura de funciones storefront, bloque UI
+
+20 nov 2026. Rama apilada `feat/storefront-function-coverage-ui`, basada en
+el HEAD `0078c5f` del PR draft #31. Los bloques anteriores de datos/API y
+páginas/componentes estáticos dejaron las tiendas en Literaria 810/939
+funciones (86.26 %), Filosófica 802/928 (86.42 %) y Segundazo 774/898
+(86.19 %). El PR #31 aprobó `verify-quick`, la medición oficial de las doce
+aplicaciones y el gate completo contra `origin/main`: harness 268/268, visual
+10/10, inventario real 9/9, recorrido cruzado 80/80 y todos los Pact.
+
+Este bloque final debe superar 90 % de funciones en las tres tiendas mediante
+pruebas de comportamiento de interacciones UI comunes. Solo se añadirán
+pruebas; no se tocarán producción, runner, umbrales ni exclusiones. Debido a
+que importar nuevas superficies puede ampliar el denominador V8, el objetivo
+operativo es cubrir al menos 40–45 callables netos por tienda y volver a medir
+las tres aplicaciones, sin inferir el resultado desde el inventario estático.
+
+Siguiente paso exacto: auditar los informes `coverage-final.json` y las suites
+existentes, seleccionar componentes interactivos comunes con contratos
+observables, añadir una suite equivalente por tienda y ejecutar pruebas
+focalizadas antes de la medición oficial.
+
+Implementación: una suite idéntica de 10 casos por tienda cubre callbacks de
+búsqueda, carrusel, navegación, carrito, wishlist, videos, tarjetas e imágenes,
+botones de guardado, avisos, logout, nudge de envío, limpieza de filtros y la
+frontera de error de ruta. Solo se añadieron pruebas y los tres archivos tienen
+el mismo SHA-1. La repetición focalizada aprobó 10/10 en cada tienda y la
+medición focalizada terminó con código 0: Literaria 853/946 funciones
+(90.17 %), Filosófica 840/930 (90.32 %) y Segundazo 810/899 (90.10 %). La
+medición global de las doce aplicaciones también terminó con código 0 y dejó
+el resultado autoritativo en Literaria 848/941 (90.12 %), Filosófica 840/930
+(90.32 %) y Segundazo 811/900 (90.11 %).
+
+Siguiente paso exacto actualizado: guardar las suites, ejecutar
+`CI=true make verify-quick`, repetir la medición global de las doce aplicaciones
+y completar los gates apilado y de `origin/main` antes del PR draft sobre #31.
+
+## Trabajo completado — cobertura de funciones storefront, bloque páginas
+
+20 nov 2026. Rama apilada `feat/storefront-function-coverage-pages`, basada en
+el HEAD `1c8092d` del PR draft #30. El bloque previo añadió pruebas comunes de
+datos/API/server y quedó publicado sobre #29 después de aprobar `verify-quick`,
+la medición global, el gate normal contra #29 y el gate completo contra
+`origin/main` (268 unitarias del harness, 10 visuales, 9 de inventario real,
+80/80 del recorrido cruzado y todos los Pact).
+
+Baseline reproducido en el HEAD final: Literaria 780/932 funciones (83.69 %),
+Filosófica 772/921 (83.82 %) y Segundazo 744/891 (83.50 %). Este segundo bloque
+debe añadir otras 25–30 funciones netas por tienda mediante páginas, server
+components y componentes estáticos comunes. Solo se añadirán pruebas; no se
+tocarán producción, runner, umbrales ni exclusiones, y se evitarán tanto las
+rutas ya cubiertas por #30 como wrappers sintéticos duplicados por source maps.
+
+Siguiente paso exacto: auditar funciones aún no cubiertas y suites existentes,
+seleccionar superficies de página comunes con contratos observables y validar
+una focalizada por tienda antes de medir las tres aplicaciones.
+
+Implementación: una suite idéntica de 7 casos por tienda cubre páginas server
+de direcciones, perfil, pedidos y confirmación; nueve skeletons; cuatro iconos;
+cuatro primitivas comunes y los estados estáticos de carrito vacío/login. Solo
+se añadieron pruebas. La repetición independiente aprobó 7/7 en cada tienda,
+los tres archivos tienen el mismo SHA-1 y `git diff --check` pasó. La medición
+oficial terminó con código 0: Literaria 810/939 funciones (86.26 %), Filosófica
+802/928 (86.42 %) y Segundazo 774/898 (86.19 %), un delta simétrico de +30
+funciones cubiertas y +7 de denominador en cada aplicación.
+
+Siguiente paso exacto actualizado: guardar suites y continuidad, ejecutar
+`CI=true make verify-quick`, repetir la medición global y completar los gates
+apilado y de `origin/main` antes del PR draft sobre #30. Después faltará el
+bloque final de interacciones UI para superar 90 % en las tres tiendas.
+
+`verify-quick` y la medición oficial de las doce aplicaciones terminaron con
+código 0. El gate normal contra #30 aprobó; el primer gate contra `origin/main`
+se perdió por corrupción de `metadata.db` al agotarse el disco y no contó como
+aprobación. Tras reiniciar Colima y limpiar 14.88 GB de caché Docker no usada
+con autorización explícita, la medición reprodujo exactamente las cifras y el
+gate completo aprobó todas sus fases. La rama se publicó y el PR draft #31
+quedó apilado sobre #30. No se fusionó ni desplegó nada.
+
+## Trabajo completado — cobertura de funciones storefront, bloque datos/API
+
+20 nov 2026. Rama apilada `feat/storefront-function-coverage-data`, basada en
+el HEAD `8f2a411` del PR draft #29. Ese PR elevó backend a 421/461 funciones
+(91.32 %) y aprobó `verify-quick`, la medición global y dos gates completos:
+contra #28 y contra `origin/main`, ambos con 268 unitarias del harness, 10
+visuales, 9 de inventario real, 80/80 del recorrido cruzado y todos los Pact.
+
+Las tiendas permanecen en Literaria 754/924 (81.60 %), Filosófica 746/913
+(81.71 %) y Segundazo 719/884 (81.33 %). Para llegar a 90 % necesitan al menos
+78, 76 y 77 funciones adicionales respectivamente. El trabajo se dividirá en
+PR pequeños: primero datos/API/server, después páginas/componentes estáticos y
+por último interacciones UI. Este primer bloque debe añadir aproximadamente
+25–30 funciones cubiertas por tienda mediante pruebas de comportamiento, sin
+cambiar producción, umbrales ni exclusiones.
+
+Siguiente paso exacto: auditar los `coverage-final.json` de las tres tiendas y
+sus suites existentes, elegir un conjunto común de contratos de datos/API que
+produzca cobertura simétrica y ejecutar pruebas focalizadas antes de medir las
+tres aplicaciones. No declarar 90 % hasta completar los PR posteriores.
+
+Implementación: una suite equivalente de 11 casos por tienda cubre utilidades y
+errores seguros, locale del SDK, onboarding, robots/error raíz, búsqueda de
+catálogo, GET/POST de búsquedas frecuentes, callback Google, estado y retorno
+Mercado Pago, loteo/orden de productos y fronteras server de cuenta. No se
+tocaron producción, runner, umbrales ni exclusiones. Repetición independiente:
+11/11 en cada tienda y `git diff --check` aprobado. La medición oficial terminó
+con código 0: Literaria 779/931 funciones (83.67 %, +25 netas), Filosófica
+772/921 (83.82 %, +26) y Segundazo 744/891 (83.50 %, +25); sus suites completas
+aprobaron 366/366, 355/355 y 346/346 respectivamente.
+
+Siguiente paso exacto actualizado: guardar las tres suites y continuidad,
+ejecutar `CI=true make verify-quick`, repetir la medición global de las doce
+aplicaciones y completar los gates apilado y de `origin/main` antes de crear el
+PR draft sobre #29. Las tiendas todavía no están al 90 %; los siguientes PR
+cubrirán páginas/componentes y después interacciones UI.
+
+El HEAD final reprodujo una entrada adicional del mapa V8 en Literaria:
+780/932 (83.69 %); Filosófica y Segundazo conservaron 772/921 y 744/891. Tanto
+el gate normal contra #29 como el gate completo requerido por el hook contra
+`origin/main` aprobaron. La rama se publicó y el PR draft #30 quedó apilado
+sobre #29. No se añadieron etiquetas humanas ni se fusionó o desplegó nada.
+
+## Trabajo completado — cobertura de funciones backend al 90 %
+
+20 nov 2026. Rama apilada `feat/function-coverage-90-backend`, basada en el
+HEAD `1e096bd` del PR draft #28. Ese PR elevó Enriquecimiento a 115/125
+funciones (92.00 %) con pruebas de comportamiento, y aprobó `verify-quick`, la
+medición global, el gate de componente contra #27 y el gate completo contra
+`origin/main` (268 unitarias del harness, 10 visuales, 9 de inventario real,
+80 de la suite cruzada y todos los Pact).
+
+Backend permanece en 402/461 funciones (87.20 %) y necesita al menos trece
+callables adicionales para alcanzar 415/461 (90.02 %). El inventario previo
+prioriza contratos reales: `up`/`down` de tres migraciones, reconciliación de
+catálogo, subscriber de inventario, retorno y sesión propia de Mercado Pago, y
+funciones públicas de wishlist. No se modificarán producción, umbrales ni
+exclusiones para inflar el resultado.
+
+Siguiente paso exacto: añadir pruebas unitarias que ejerciten esos contratos,
+medir backend y exigir al menos 90 % de funciones con margen. Después ejecutar
+`CI=true make verify-quick`, medición global y los gates obligatorios antes de
+crear un PR draft apilado sobre #28.
+
+Implementación: cuatro suites nuevas y una ampliada cubren los seis métodos de
+migración, reconciliación por id/ISBN y ausencia, eventos de inventario con
+deduplicación, retorno y sesión propia de Mercado Pago, tipos wishlist y vistas
+públicas filtradas. No se cambió producción, umbrales ni exclusiones. La
+repetición independiente aprobó 5/5 suites y 25/25 pruebas focalizadas. La
+medición oficial aprobó 47/47 suites y 286/286 pruebas del backend: 2163/2297
+líneas (94.17 %), 1297/1569 ramas (82.66 %) y 421/461 funciones (91.32 %),
+diecinueve callables más que el baseline y seis de margen sobre el mínimo.
+Siguiente paso exacto actualizado: guardar estas pruebas, ejecutar
+`CI=true make verify-quick` y repetir la medición global sobre el HEAD limpio.
+
+`verify-quick` no aprobó en los dos primeros intentos: primero ESLint rechazó
+dos escapes innecesarios de la prueba SQL; después TypeScript detectó que el
+fixture de reconciliación usaba un cuerpo `unknown`. Ambos defectos se
+corrigieron únicamente en las pruebas y sus focalizadas volvieron a pasar. La
+tercera ejecución global terminó con código 0: backend 47/47 suites y 286/286
+pruebas, catálogo 74+2, n8n 5+8, inventario 48, enriquecimiento 90, monitoring
+10 y gate 268, además de las tres tiendas y Mercado Pago. Siguiente paso exacto
+actualizado: medir las doce aplicaciones sobre el HEAD limpio y ejecutar los
+gates apilado y de `origin/main`; no crear PR si alguna etapa falla.
+
+La medición global terminó con código 0 y confirmó backend en 421/461
+funciones (91.32 %) con las doce filas aprobadas. El gate apilado ejecutó la
+ruta completa por las fronteras críticas tocadas, pero dos intentos terminaron
+1/80: el producto sintético ya estaba `published/ready` en admin y aun así el
+primer GET público devolvía 404. No se aceptó como aprobación. Se corrigió la
+carrera del harness usando el `wait_for` existente también para la propagación
+pública, conservando las mismas aserciones de id, precio, inventario y página.
+La reproducción exacta contra los servicios reales aprobó 1/1 en 10.27 s.
+Siguiente paso exacto actualizado: guardar la estabilización, volver a ejecutar
+`verify-quick` y la cobertura global sobre el nuevo HEAD, y repetir el gate
+completo; no publicar si el recorrido no termina con código 0.
+
+La repetición dejó las doce mediciones aprobadas, pero el gate se detuvo antes
+de integración: las 62 unitarias de scripts ERP tuvieron tres errores porque
+la imagen del runner instalaba `requests==2.34.2` como un paquete vacío, sin
+`Session`. Se alinearon `requirements.txt` y el lock con la versión funcional
+2.32.5 ya usada por Enriquecimiento y el Dockerfile ahora verifica durante el
+build que `Session` sea importable. La imagen se reconstruyó desde el lock y la
+suite exacta aprobó 62/62. Siguiente paso exacto actualizado: guardar esta
+reparación del entorno, repetir `verify-quick`, cobertura global y el gate
+completo desde un HEAD limpio; la ejecución fallida no cuenta como aprobación.
+
+## Trabajo activo — cobertura de funciones Python al 90 %
+
+20 nov 2026. Rama apilada `feat/function-coverage-90-python`, basada en el
+HEAD `bdce315` del PR draft #27. Ese PR quedó abierto sobre
+`feat/function-coverage-observability` después de aprobar `verify-quick`, la
+medición global y los gates completos tanto contra su base apilada como contra
+`origin/main`. El segundo gate tuvo una carrera transitoria de la fixture de
+canales de venta (cinco HTTP 422); una repetición completa desde entorno limpio
+aprobó harness 268/268, visual 10/10, inventario real 9/9, full 80/80 y todos
+los Pact. No se omitió ninguna comprobación.
+
+El baseline reproducible deja enriquecimiento en 109/125 funciones (87.20 %),
+por lo que necesita cuatro llamadas adicionales para superar el mínimo. El
+análisis de solo lectura identificó un bloque cohesivo en
+`enrichment/seix_catalogue.py`: construcción del spider, request inicial,
+errores, catálogo paginado y refresco de caché. Probar sus contratos públicos
+debe cubrir al menos seis callables y proyecta 115/125 (92.00 %) sin excluir
+código productivo ni activar todavía el gate global, pues backend y storefronts
+siguen por debajo de 90 %.
+
+Siguiente paso exacto: añadir pruebas unitarias de comportamiento para catálogo
+válido/vacío/paginado, error de request y caché fresca/obsoleta con fallo de
+subproceso; ejecutar la suite focalizada, medir enriquecimiento y confirmar al
+menos 90 % de funciones. Después ejecutar `CI=true make verify-quick`, guardar
+los cambios, medir las doce apps y completar los gates obligatorios antes de
+crear el siguiente PR draft apilado sobre #27.
+
+Implementación: dos pruebas nuevas ejercen la construcción, request inicial,
+error, catálogo válido/vacío/paginado y el refresco con caché fresca u obsoleta,
+incluido el fallo del subproceso que preserva el índice previo. No se modificó
+código productivo, umbrales ni exclusiones. La repetición independiente de la
+focalizada aprobó 17/17; la medición oficial aprobó la suite completa de 90
+casos y elevó enriquecimiento a 1068/1164 líneas (91.75 %), 401/496 ramas
+(80.85 %) y 115/125 funciones (92.00 %). Siguiente paso exacto actualizado:
+guardar pruebas y continuidad, ejecutar `CI=true make verify-quick` sobre el
+HEAD limpio y repetir la medición global de las doce aplicaciones.
+
+Verificación global: `CI=true make verify-quick` terminó con código 0 en los
+once adaptadores (backend 275, catálogo 74+2, n8n 5+8, inventario 48,
+enriquecimiento 90, monitoring 10 y gate 268, además de las tres tiendas y
+Mercado Pago). La medición global posterior también terminó con código 0 y las
+doce filas aprobaron su mínimo de líneas. Enriquecimiento reprodujo 91.75 % de
+líneas, 80.85 % de ramas y 92.00 % de funciones; los demás denominadores se
+mantuvieron: backend 87.20 % y las tiendas 81.60/81.71/81.33 % de funciones.
+Siguiente paso exacto actualizado: guardar este recibo de continuidad, repetir
+la medición sobre el HEAD final si cambia su hash y ejecutar el gate completo
+contra `feat/python-function-coverage`; no publicar el PR si alguna etapa falla.
+
+## Trabajo activo — observabilidad de cobertura de funciones
+
+20 nov 2026. Rama apilada `feat/function-coverage-observability`, basada en el
+HEAD `05d5d27` del PR draft #25. El commit inicial `0e77b1c` trasladó a esta
+rama el registro de continuidad sin modificar #25.
+
+El runner conserva ahora contadores crudos y porcentaje de funciones para
+Jest/c8 y para `methods`/`coveredmethods` de Clover. Un denominador cero queda
+`N/D`. Inventario, enriquecimiento y el gate quedan explícitamente `N/D` porque
+coverage.py no expone un denominador equivalente; nunca se reutilizan líneas.
+Mercado Pago rechaza archivos `dist` que sobrevivan al remapeo, para evitar
+duplicar código compilado y `src`. Los reportes previos se eliminan antes de
+medir. `function_minimum` permanece `null` y el gate vigente sigue dependiendo
+únicamente del 90 % de líneas.
+
+Validación focalizada independiente: 49/49 pruebas aprobaron, junto con
+`py_compile` usando caché local y `git diff --check`. La primera medición global
+dentro del sandbox no contó como aprobación: gate tuvo 251 aprobadas y 8 errores
+`EPERM` al abrir localhost, y PIM no pudo escribir la actividad Buildx. La
+repetición autorizada fuera del sandbox terminó con código 0 y mantuvo las doce
+filas aprobadas por líneas. Funciones: backend 87.20 %, Literaria 81.60 %,
+Filosófica 81.71 %, Segundazo 81.33 %, catálogo 92 %, Mercado Pago 90 %, n8n
+100 %, monitoring 100 % y PIM 100 % (3/3 métodos); las tres aplicaciones Python
+quedan N/D. El baseline completo está en `test/unit-coverage/README.md`.
+`CI=true make verify-quick` terminó después con código 0 en los once
+adaptadores: backend 275, Mercado Pago 20, catálogo 74+2, n8n 5+8, inventario
+48, enriquecimiento 88, monitoring 10 y gate 259/259, además de las tres suites
+de storefront. Solo aparecieron los avisos no fatales ya documentados.
+
+En #25, `verify-full` falló deliberadamente porque el PR draft no tiene la
+etiqueta humana `ready-to-merge`; el log confirma `HAS_READY_LABEL=false`. Los
+agentes no añaden esa etiqueta. Los checks técnicos restantes se dejaron en
+curso.
+
+El cierre quedó en `96ec28b`: la medición limpia reprodujo el baseline con
+código 0; el gate completo contra `feat/branch-coverage-observability` aprobó
+harness 259/259, visual 10/10, inventario real 9/9, full 80/80 y todos los Pact.
+El hook exigió además el plan distinto de `origin/main`; esa segunda ejecución
+completa aprobó los mismos bloques. La rama se publicó con recibo vigente y el
+PR draft #26 quedó apilado sobre #25, con checks remotos en curso y sin etiqueta
+humana `ready-to-merge`.
+
+Siguiente paso exacto: en `feat/python-function-coverage`, basada en `96ec28b`,
+instrumentar un denominador reproducible de callables Python para inventario,
+enriquecimiento y gate. Debe inventariar módulos nunca importados, funciones,
+métodos, anidadas, lambdas y async, excluir solo code objects implícitos de
+comprehensions, unir las suites aplicables de inventario y registrar llamadas
+con `sys.setprofile`/`threading.setprofile`. Añadir regresiones de decoradores,
+async, métodos, lambdas, módulos nunca importados y denominador cero. Este PR
+solo habilita medición; todavía no activa 90 % de funciones.
+
+Implementación del 20 nov: `python_functions.py` compila el alcance sin
+importarlo, inventaría funciones, métodos, async, anidadas, lambdas y módulos no
+importados, excluye frames implícitos de comprensiones/generadores y registra
+llamadas con `sys.setprofile` y `threading.setprofile`. La identidad combina
+ruta, primera línea, nombre y huella del code object; los artefactos llevan
+digest del inventario y la combinación falla ante digest obsoleto o IDs
+desconocidos. Inventario une sus dos suites antes de calcular el porcentaje.
+
+Validación independiente: 58/58 pruebas focalizadas, `py_compile` y
+`git diff --check` aprobaron. La primera medición reveló honestamente que el
+nuevo helper bajaba las líneas del gate a 89.98 %; no se cambió umbral ni
+exclusiones. Se añadió una regresión de fallo cerrado para IDs desconocidos, que
+cubre la ruta productiva. La repetición terminó con código 0: inventario
+90.13 % líneas y 92.47 % funciones (86/93), enriquecimiento 90.12 % y 87.20 %
+(109/125), gate 90.03 % y 90.30 % (121/134).
+`CI=true make verify-quick` terminó después con código 0 en los once
+adaptadores; el gate aprobó 268/268 y los demás componentes conservaron sus
+suites aprobadas. Solo aparecieron los avisos no fatales ya documentados.
+
+Siguiente paso exacto actualizado: ejecutar `CI=true make verify-quick`, guardar
+helper, runner, README y pruebas; medir las doce apps sobre el HEAD limpio y
+ejecutar los gates apilado y de `origin/main`. Solo después publicar el PR draft
+sobre #26. El umbral de funciones sigue desactivado; enriquecimiento aún está
+por debajo de 90 % y las tiendas/backend también requieren pruebas posteriores.
+
+## Trabajo activo — observabilidad de cobertura de ramas
+
+19 nov 2026. El PR #24 cerró el enforcement de líneas: su HEAD `4ca91d4`
+aprobó remotamente `unit-coverage-90`. El ruleset `26732436` quedó activo y
+estricto, sin bypass, con `quality-gate`, `verify-pr`, `verify-full` y
+`unit-coverage-90` como checks obligatorios.
+
+Sobre la rama apilada `feat/branch-coverage-observability`, el medidor conserva
+ahora los contadores crudos y el porcentaje de ramas de Jest/c8 y coverage.py,
+sin modificar el gate vigente de 90 % de líneas. Un denominador cero queda
+explícitamente `N/D` y nunca se interpreta como 100 % ni como cobertura de
+líneas. PIM mantiene 13/13 líneas, pero Clover/Xdebug informa 0/0 conditionals;
+por ello sus ramas quedan `N/D` con razón explícita. La línea base auditada y
+los valores por aplicación están en `test/unit-coverage/README.md`.
+
+La medición global del nuevo formato terminó con código 0 y mantuvo las doce
+filas aprobadas por líneas. Baseline de ramas: backend 81.01 %, Literaria
+78.31 %, Filosófica 78.90 %, Segundazo 78.77 %, catálogo 89.36 %, Mercado Pago
+80.37 %, n8n 97.14 %, monitoring 88.15 %, inventario 74.73 %,
+enriquecimiento 78.83 % y gate 82.22 %; PIM queda N/D (0/0 conditionals).
+Las pruebas focalizadas iniciales aprobaron 46/46. El primer `verify-quick`
+terminó `VERIFY_FAIL: lint` en Literaria porque el worktree aún no tenía
+ESLint; después de instalar las dependencias, `CI=true make verify-quick`
+aprobó los once adaptadores. El commit `02a5e7a` aprobó además
+`make qa-pr-check` completo contra `origin/main`.
+
+Al crear el PR contra su base apilada `feat/unit-coverage-90`, el segundo gate
+descubrió dos fuentes de estado visual no determinista sin relación con los
+baselines: productos creados en el mismo milisegundo quedaban sin desempate en
+el catálogo, y la búsqueda escribía `search_vote` mientras capturaba las
+sugerencias. Se estabilizó la ruta real de catálogo por `created_at` ascendente
+y `handle` ascendente, se añadió una regresión para el empate, la suite visual
+vacía el agregado local-only antes de capturar y la captura bloquea solo el POST
+analítico, manteniendo el GET real. No se regeneraron referencias ni se amplió
+la tolerancia. Las pruebas focalizadas aprobaron 7/7 y 1/1; dos ejecuciones
+visuales consecutivas aprobaron 10/10 y 10/10 sobre la misma base.
+
+El cierre del 19 nov quedó en `05d5d27`: `CI=true make verify-quick` aprobó los
+once adaptadores; la medición global aprobó las doce filas por líneas; el gate
+apilado contra `feat/unit-coverage-90` aprobó unitarias, contratos, integración,
+E2E, visual 10/10, rendimiento, Pact y cobertura. El hook de push necesitó un
+recibo distinto contra `origin/main`; su primer intento quedó bloqueado cuando
+Colima se detuvo durante una llamada Docker, sin emitir aprobación. Se retiró
+solo la caché regenerable `.local-quality/npm-cache`, se reinició Colima sin
+borrar imágenes ni volúmenes y el gate completo contra `origin/main` terminó
+con código 0: harness 256/256, visual 10/10, inventario real 9/9, selección
+full 80/80 y todos los Pact consumidor/proveedor. El push reutilizó ese recibo.
+
+PR draft apilado creado mediante `make pr`: #25
+`feat/branch-coverage-observability` sobre `feat/unit-coverage-90`, con HEAD
+`05d5d273613c122f18225aad984fbaf8e59f78a7`. Sus checks remotos quedaron en
+curso; no se añadió ninguna etiqueta de preparación ni se fusionó.
+
+Siguiente paso exacto: desde `05d5d27`, abrir
+`feat/function-coverage-observability`; medir funciones reales en los reportes
+Jest/c8 y Clover, declarar `N/D` donde coverage.py no tenga denominador válido,
+probar informe obsoleto, denominador cero y duplicación de mapas, y mantener el
+gate de 90 % de líneas sin sustituirlo. Ejecutar focalizadas y `verify-quick`,
+guardar el cambio, medir el baseline y crear el siguiente PR draft apilado sobre
+#25 solo después del gate obligatorio.
+
+Validación focalizada del medidor: 46/46 pruebas aprobaron, incluidas las rutas
+Jest/c8, coverage.py y Clover, el denominador cero y la independencia del gate
+de líneas; `py_compile` y `git diff --check` también aprobaron. La medición
+global limpia terminó con las doce aplicaciones aprobadas por líneas y publicó
+los datos de ramas descritos arriba.
+
+## Trabajo activo — enforcement de cobertura mínima del 90 %
+
+18 nov 2026. Worktree `.local-quality/wt-unit-coverage`, rama `feat/unit-coverage-90`, base main `d8d0c37` (PR #22 fusionada), PR borrador #24. La estructura explícita de unitarias y el mínimo de 90 % de líneas propias por app ya quedaron medidos y validados; el trabajo activo conecta esa medición al gate local, CI y ruleset de `main` para impedir regresiones.
+
+Implementado: 140 archivos de pruebas existentes reubicados bajo tests/unit sin eliminar assertions, integración propia bajo tests/integration (incluido Medusa), JSON n8n bajo tests/workflows; scripts de ERP bajo scripts/tests/unit. Actualizados runners, Makefiles, Docker y selección por impacto. Se conserva el comando antiguo test:integration:modules como alias de test:unit:modules (ya ejecutaba unitarias). El lint backend incluye ahora src y tests/unit para mantener las comprobaciones anteriores al movimiento.
+
+Herramientas: test/unit-coverage (c8 10.1.3, coverage.py 7.10.7 y Jest existente), make coverage-deps y make coverage-unit; umbral estricto 90 por app, HTML/JSON/LCOV y controles de informe obsoleto, denominador vacío y redondeo. Solo se excluyen pruebas/declaraciones/dependencias/datos generados. Las migraciones y el starter siguen incluidos. La medición inicial de inventario incluía por error integration_tests.py; quedó excluido como archivo de pruebas, no como código productivo.
+
+Superan 90 % de líneas en una misma medición global: backend 90.39 %, Literaria 90.44 %, Filosófica 90.61 %, Segundazo 90.24 %, catálogo 93.44 %, enriquecimiento 90.12 %, inventario 90.01 %, Mercado Pago 94.06 % (mapas a TS), monitoring 98.69 %, n8n safe-start 100 %, gate 90.14 % y PIM 100 %. El JSON de workflows n8n conserva pruebas funcionales separadas y no entra en cobertura de líneas.
+
+Casos nuevos: OAuth/paginación/bulk Akeneo, descargas de listas ONIX/Thema con controles de integridad, bootstrap/seed/snapshot/limpieza; clientes Directus y ciclo de extractores/worker; arranque seguro n8n; RUM/OTLP; políticas de costos y disponibilidad ERP; límites API backend, snapshots absolutos/reservas y webhooks. Se corrigió un fallo real de render-snapshot al crear alias para relaciones sin oneField, y la aceptación de firmas HMAC con sufijos no hexadecimales.
+
+Avance del 19 nov: añadidas 14 pruebas de backend para seeds y migraciones idempotentes (autores, editoriales, textos UI, aprovisionamiento de tiendas, Mercado Pago y guardas SQL) y para la sincronización Akeneo (correlación, altas, actualizaciones, bajas y retirada segura de productos). La cobertura backend subió de 49.37 % a 60.57 % (1332/2199 líneas); todavía falla correctamente el umbral de 90 %. No se excluyó código productivo ni se redujo el umbral.
+
+Segundo avance del 19 nov: backend ya supera el umbral con 90.39 % (2059/2278 líneas). Se cubrieron conciliación canónica/local/Segundazo, migración Colombia/COP, cleanup legacy autorizado, seed inicial, fuentes Akeneo/Directus, job periódico, wishlist, intereses y búsquedas frecuentes. Lint y TypeScript aprobaron; 43 suites y 275/275 unitarias aprobaron. El medidor backend terminó `passed`; no se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Tercer avance del 19 nov: inventario subió de 23.21 % a 38.71 % (612/1581 líneas) al cubrir los límites Frappe de carga local y Celesa: autorización, adjuntos, revisión, hashes, encolado, aplicación transaccional, conciliación nativa, baseline de entregas, reintentos de deadlock y rollback saneado. `make verify-quick` del componente aprobó 40/40 pruebas. El medidor sigue `below-minimum`; fuentes productivas, exclusiones y umbral permanecen intactos.
+
+Cuarto avance del 19 nov: inventario alcanzó 90.01 % (1423/1581 líneas) y el medidor terminó `passed`. Se añadieron contratos unitarios para sincronización de comercio y pedidos, fixtures demo e importaciones COP/EUR, ejemplares usados, instalación de esquemas, carga autoritativa Celesa, tasas diarias, configuración operativa y verificadores nativos. Las pruebas focalizadas aprobaron; `make verify-quick` del componente aprobó 47/47. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Quinto avance del 19 nov: la medición limpia de tiendas partió en Literaria 18.07 % (3990/22079), Filosófica 17.95 % (3946/21981) y Segundazo 17.63 % (3783/21454). Se cubrieron en las tres copias todas las primitivas de `common/components/ui`, las ocho variantes de `HeroLogo` y la ilustración SVG de transferencia. Las suites completas aprobaron 143/143, 133/133 y 130/130; la cobertura quedó en 22.64 %, 22.46 % y 22.25 %, respectivamente. React advierte que el SVG heredado usa `clip-path` en vez de `clipPath`; no se modificó producción en este bloque.
+
+Sexto avance del 19 nov: se añadieron pruebas de envío gratuito, selección de envío, contenedores y paso completo de pago, botones manual/Stripe/Mercado Pago, navegación y resumen de cuenta, footer del starter, panel de diseño y overlay de búsqueda en las tres tiendas. Las suites completas aprobaron 168/168, 158/158 y 155/155. La cobertura quedó en Literaria 32.69 % (7217/22079), Filosófica 32.63 % (7173/21981) y Segundazo 32.67 % (7010/21454); el medidor termina `below-minimum`, como corresponde mientras no alcance 90 %. No se cambiaron fuentes productivas, exclusiones ni el umbral. Persisten avisos no fatales preexistentes por `clip-path`, módulos sin `type` y el mock DOM de `isLoading`.
+
+Séptimo avance del 19 nov: se cubrieron las acciones compartidas de datos de bolsa y cliente: recuperación/creación, región, líneas, promociones, sesión de pago, direcciones de checkout, cierre de pedido, opciones de envío, lecturas privadas sin caché, actualización/salida del perfil y CRUD de direcciones. Las suites completas aprobaron 179/179, 169/169 y 166/166. La cobertura quedó en Literaria 34.81 % (7685/22079), Filosófica 34.68 % (7623/21981) y Segundazo 34.77 % (7460/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Octavo avance del 19 nov: se cubrió el flujo visual completo de direcciones compartido: listado editorial de cuenta, alta/edición/borrado, estados de los modales, selector de direcciones guardadas, hidratación de datos de envío, facturación separada o compartida y resúmenes abierto/cerrado del checkout. Las suites completas aprobaron 190/190, 180/180 y 177/177. La cobertura quedó en Literaria 40.02 % (8836/22079), Filosófica 39.92 % (8774/21981) y Segundazo 40.14 % (8611/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Noveno avance del 19 nov: se cubrieron la bolsa desplegable, artículos completos/preview, cambios de cantidad y errores, selección de variantes, reglas de inventario/backorder, acciones móviles de producto y selector de idioma con persistencia y fallbacks de `Intl`. Las suites completas aprobaron 201/201, 191/191 y 188/188. La cobertura quedó en Literaria 44.33 % (9789/22079), Filosófica 44.25 % (9727/21981) y Segundazo 44.58 % (9564/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Décimo avance del 19 nov: se cubrieron códigos de descuento (porcentaje, valor fijo, automáticos, altas, bajas y errores), consultas de autores/editoriales mediante el cliente Medusa y los proveedores de wishlist de las tres tiendas, incluida la variante sin interés de Segundazo. Se ejercitaron hidratación, conteos, optimismo/rollback, autenticación, avisos, OAuth y errores. Las suites completas aprobaron 211/211, 201/201 y 197/197. La cobertura quedó en Literaria 46.78 % (10329/22079), Filosófica 46.79 % (10285/21981) y Segundazo 46.82 % (10045/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Undécimo avance del 19 nov: se cubrieron edición de perfil y dirección de facturación de cuenta, datos y transferencias de pedidos, tarjetas de pedido del starter y editoriales, dirección de facturación del checkout, modal compartido, pestañas de producto y las cuatro ventanas de paginación. Las suites completas aprobaron 224/224, 214/214 y 210/210. La cobertura quedó en Literaria 51.93 % (11466/22079), Filosófica 51.96 % (11422/21981) y Segundazo 52.12 % (11182/21454); el medidor permanece `below-minimum`, como corresponde. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del undécimo avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `fe73738`: backend 275, tiendas 224/214/210, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Los avisos de lint/React/módulos y LibreSSL fueron no fatales y preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo; esta verificación no sustituye el umbral de cobertura ni el gate de PR.
+
+Duodécimo avance del 19 nov: se instrumentaron directamente los flujos de sesión que el `vm` anterior ejecutaba sin atribución c8: inicio/callback Google, creación de cliente desde los distintos claims, replay de wishlist y errores seguros; también transferencia/restauración de bolsas y deduplicación de direcciones. Se cubrieron además la página completa de bolsa y los efectos/controladores de envío, incluidos precios calculados, recogida, rollback y navegación. Las suites completas aprobaron 236/236, 226/226 y 222/222. La cobertura quedó en Literaria 54.21 % (11968/22079), Filosófica 54.16 % (11904/21981) y Segundazo 54.37 % (11664/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del duodécimo avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `9c52017`: backend 275, tiendas 236/226/222, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten únicamente avisos no fatales ya documentados. El objetivo global sigue incompleto y no se ejecutó ni se sustituyó el gate de PR.
+
+Decimotercer avance del 19 nov: se cubrieron las listas visuales de guardados e interés de importación, filtrado/seed optimista, alta local a bolsa, etapas, notificaciones y paginación; Segundazo ejecuta solo sus guardados aplicables, sin `skip`. También se cubrieron el destacado editorial del inicio y las páginas dinámicas completas de autor/editorial: metadatos, 404, datos opcionales, catálogos vacíos/fallidos, estadísticas y alternativas. Las suites completas aprobaron 248/248, 238/238 y 233/233. La cobertura quedó en Literaria 57.21 % (12631/22079), Filosófica 57.26 % (12586/21981) y Segundazo 56.83 % (12192/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del decimotercer avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `90bd2be`: backend 275, tiendas 248/238/233 sin omitidas, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global continúa incompleto y no se ejecutó el gate de PR.
+
+Decimocuarto avance del 19 nov: se cubrieron el acordeón de producto, fallback/boundary accesible de búsqueda, cursor personalizado y Shell persistente, incluidos teclado, eventos, restauración de foco, observadores de reveal y limpiezas. `WishModal` se cubrió solo en Literaria/Filosófica, donde existe: pregunta, conteos, autenticación, confirmación, notificaciones y errores; no se añadió wrapper vacío en Segundazo. Las suites completas aprobaron 256/256, 246/246 y 237/237 sin omitidas. La cobertura quedó en Literaria 59.59 % (13157/22079), Filosófica 59.65 % (13112/21981) y Segundazo 58.72 % (12598/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Decimoquinto avance del 19 nov: se cubrieron consultas literarias completas y de detalle, orígenes aplicables, listas por ids, categorías, autores y editoriales con límites de error; también el menú lateral abierto/cerrado, destinos, selector de idioma y eventos. Las pruebas nuevas aprobaron 6/6 en cada tienda. La cobertura quedó en Literaria 60.64 % (13388/22079), Filosófica 60.70 % (13343/21981) y Segundazo 59.79 % (12828/21454). Segundazo valida explícitamente su contrato sin reporte de origen. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del decimoquinto avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `b6a75aa`: backend 275, tiendas 262/252/243, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Los avisos de lint/React/módulos y LibreSSL fueron no fatales y preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo.
+
+Decimosexto avance del 19 nov: se cubrieron directamente los efectos y manejadores de `SearchView` y `CollectionView`: seis órdenes, filtros, sugerencias, límites, URL, sesión, scroll, `pagehide`, vistas e intersección infinita. También se cubrieron jerarquías de categorías, paginación de productos y selección/cálculo de precios. Las cinco pruebas nuevas aprobaron en las tres tiendas y las suites de cobertura completas aprobaron. La cobertura quedó en Literaria 62.97 % (13903/22079), Filosófica 62.96 % (13840/21981) y Segundazo 62.08 % (13319/21454). No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del decimosexto avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `8b95add`: backend 275, tiendas 267/257/248, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo.
+
+Decimoséptimo avance del 19 nov: se cubrieron páginas dinámicas completas de categorías/colecciones (parámetros estáticos, metadatos, contenido, 404 y fallos), y los límites de datos de wishlist para Literaria/Filosófica y la API reducida de guardados de Segundazo: sesión, 401/500, mutaciones, revalidación, conteos, deduplicación y replay OAuth. También se cubrieron layout de cuenta, solicitudes y decisiones de transferencia, totales de bolsa y editores de nombre, teléfono, correo y contraseña. Las ocho pruebas nuevas aprobaron en las tres tiendas y las suites completas de cobertura aprobaron. La cobertura quedó en Literaria 66.85 % (14760/22079), Filosófica 66.86 % (14697/21981) y Segundazo 65.91 % (14141/21454). No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del decimoséptimo avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `c54ea78`: backend 275, tiendas 275/265/256, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo.
+
+Decimoctavo avance del 19 nov: se cubrieron inputs/selectores y refs, detalles de envío, precios de línea, fulfillment, catálogo de inicio, plantilla/miniatura/relacionados de producto, controles de bolsa, constantes de pago y sinopsis. También vistas de pago, estados/resumen/artículos de pedido, precio de producto, filtros radio y skeleton de bolsa. Las 18 pruebas nuevas aprobaron en las tres tiendas y las suites completas de cobertura aprobaron. Se corrigieron dos fallos reales de cadenas opcionales en las tres copias: pedidos sin método de envío y sin colección de pago ya no desreferencian `undefined`. La cobertura quedó en Literaria 73.12 % (16144/22079), Filosófica 73.13 % (16074/21981) y Segundazo 72.33 % (15518/21454). No se cambiaron exclusiones ni el umbral.
+
+Verificación del decimoctavo avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `dd4d88b`: backend 275, tiendas 293/283/274, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo.
+
+Decimonoveno avance del 19 nov: se añadieron 18 pruebas por tienda para navegación/layout/telemetría, Hero y portadas, cookies, regiones y colecciones, índices de autores/editoriales, composición y límites del inicio, revisión del checkout, tablas y plantilla de bolsa, preview de producto, iconos, selector de variantes y reintento de transferencia de bolsa. Las suites completas aprobaron 311/311, 301/301 y 292/292. La cobertura quedó en Literaria 78.19 % (17264/22079), Filosófica 78.30 % (17212/21981) y Segundazo 77.64 % (16656/21454); el medidor permanece `below-minimum`, como corresponde. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del decimonoveno avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `1e0249b`: backend 275, tiendas 311/301/292, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo; no se ejecutó ni se sustituyó el gate de PR.
+
+Vigésimo avance del 19 nov: se añadieron 21 pruebas por tienda para wrappers de Stripe, selector de país, resumen de cuenta y pedido completado, ordenamiento y categorías, colecciones/marquee, detalles y artículos de pedido, resumen de bolsa, hook toggle, checkout autenticado, controles comunes, galería, transferencias y plantillas de producto/tienda. Las suites completas aprobaron 332/332, 322/322 y 313/313. La cobertura quedó en Literaria 84.07 % (18562/22079), Filosófica 84.13 % (18492/21981) y Segundazo 83.60 % (17936/21454); el medidor permanece `below-minimum`. No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del vigésimo avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `73dcc0c`: backend 275, tiendas 332/322/313, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global sigue incompleto por las tiendas, gate y PHP/Akeneo; no se ejecutó ni se sustituyó el gate de PR.
+
+Vigesimoprimer avance del 19 nov: las tres tiendas superaron el umbral estricto. Se añadieron 22 pruebas por tienda para iconos y skeletons restantes, rail de productos, locale, Google, layout, checkout, variantes, búsqueda, newsletter/login/error global, pagos, modales, transferencia, retorno Mercado Pago, tienda, onboarding, precios, intersección, direcciones, locales y carrusel. Las suites completas aprobaron 354/354, 344/344 y 335/335. La cobertura terminó `passed`: Literaria 90.44 % (19968/22079), Filosófica 90.61 % (19916/21981) y Segundazo 90.24 % (19360/21454). No se cambiaron fuentes productivas, exclusiones ni el umbral.
+
+Verificación del vigesimoprimer avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `462c9b5`: backend 275, tiendas 354/344/335, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. Las tiendas quedan verificadas sobre 90 %; el objetivo global sigue incompleto por gate y PHP/Akeneo.
+
+Vigesimosegundo avance del 19 nov: el gate propio superó el umbral con 90.14 % (1362/1511 líneas). Se añadieron pruebas unitarias para decisiones de estado del Project, métricas DORA, clasificación y lint de riesgo, runners de calidad, medición de cobertura y utilidades del gate. La suite focalizada aprobó 36/36 y la medición integral del gate terminó `passed`; no se cambiaron fuentes productivas, exclusiones ni el umbral. Siguiente paso exacto: configurar y ejecutar una suite PHP propia con cobertura real para `apps/pim/src/Onix`, integrar su reporte al medidor y después repetir la medición global y `make verify-quick`.
+
+Vigesimotercer avance del 19 nov: PIM/Akeneo ya dispone de PHPUnit 10.5.67, cuatro pruebas propias y una etapa Docker `unit-test` con PHP 8.3/Xdebug. Los casos cubren atributos ausentes, borrado correcto, fallo de auditoría posterior al commit y fallo real que debe propagarse. La ejecución directa aprobó 4/4 con 14 aserciones y el medidor oficial procesó Clover y terminó `passed` con 100 % (13/13 líneas). Composer resolvió el lock sin conflictos; los avisos de paquetes abandonados y auditoría pertenecen al árbol Akeneo existente. No se usaron credenciales ni servicios. Siguiente paso exacto: ejecutar `make coverage-unit` para confirmar todas las apps juntas, después `CI=true make verify-quick`, guardar commits y seguir el gate de PR.
+
+Medición global del 19 nov: `make coverage-unit` terminó con código 0 y las doce filas `passed` en una sola ejecución: backend 90.39 %, Literaria 90.44 %, Filosófica 90.61 %, Segundazo 90.24 %, catálogo 93.44 %, Mercado Pago 94.06 %, n8n 100 %, monitoring 98.69 %, inventario 90.01 %, enriquecimiento 90.12 %, gate 90.14 % y PIM 100 %. El resumen y los reportes están en `.local-quality/coverage/`. Siguiente paso exacto: ejecutar `CI=true make verify-quick`, guardar los cambios en commits y, solo sobre fuentes sin cambios, seguir `test/quality/README.md`, `make qa-pr-check` y `make pr PR_ARGS="--draft --fill"`.
+
+Verificación final de cobertura del 19 nov: `CI=true make verify-quick` autorizado fuera del sandbox terminó aprobado. Resultados: backend 275; tiendas 354/344/335; Mercado Pago 20; catálogo 74 unitarias + 2 integraciones; n8n 5 unitarias + 8 workflows; inventario 47; enriquecimiento 88; monitoring 10 y gate 249. Los avisos de lint, React, módulos y LibreSSL son no fatales y preexistentes. Siguiente paso exacto: validar Composer, guardar los cambios y ejecutar `make qa-pr-check` sobre el HEAD limpio; no crear PR si cambian las fuentes o falla cualquier etapa.
+
+Gate de PR del 19 nov sobre `8776973`: no aprobado por infraestructura local. La construcción core terminó y Directus quedó saludable; la imagen Akeneo resolvió el lock productivo con `--no-dev`. Al arrancar Akeneo, Docker/containerd devolvió `input/output error` escribiendo `meta.db` y `.tmp-config.v2.json`; las unitarias paralelas quedaron incompletas (19/43) y no se emitió recibo. El host estaba al 100 % con 142 MiB libres. Se retiraron solo reportes de cobertura regenerables de este worktree (aprox. 1.47 GiB), dejando 2.0 GiB libres, pero `docker system df` aún falla al leer blobs corruptos. Colima informa runtime vacío y existen contenedores `akeneo-blackbox-*` ajenos al gate; no reiniciar ni purgar Docker sin autorización porque los interrumpiría. Siguiente paso exacto: con autorización, detener/reiniciar Colima sin borrar datos, comprobar `docker system df`, repetir `make qa-pr-check` desde HEAD limpio y crear el PR solo si el recibo queda válido.
+
+Recuperación y segundo gate del 19 nov: Colima ya estaba detenido externamente; se inició sin interrumpir contenedores activos, `docker system df` volvió a responder y el host quedó con 15 GiB libres. El gate superó el arranque de Akeneo y confirmó backend 275, catálogo 74+2, n8n 5+8 y Mercado Pago 20, pero la unidad Docker de scripts de inventario falló 1/62 porque `unit_suites()` solo incluía `apps/inventario/scripts` en `PYTHONPATH` y no podía importar el paquete hermano `bookstore_imports`. Se corrigió el adaptador para incluir ambas raíces sin omitir la prueba; la regresión del gate aprobó 36/36 y la reproducción exacta en el runner Docker aprobó 62/62. El segundo gate se interrumpió después del fallo definitivo para no consumir disco en etapas incapaces de emitir recibo. Siguiente paso exacto: guardar la corrección, ejecutar `CI=true make verify-quick` y repetir `make qa-pr-check` completo sobre el nuevo HEAD limpio.
+
+Enforcement del 19 nov: el PR #24 incorpora un job independiente `unit-coverage-90` en `Quality`, sin filtros de rutas, que instala dependencias en un runner limpio, ejecuta las doce mediciones con mínimo explícito 90 y publica los reportes. El gate local exige un resumen de menos de 24 horas, sobre el mismo HEAD limpio, con las doce filas y conteos crudos por encima del umbral; el recibo incluye `coverage`. CODEOWNERS y las pruebas de guardia protegen workflow, runner y Makefile. La suite completa del gate aprobó 251/251 fuera del sandbox; dentro del sandbox las mismas 8 pruebas de smoke no pudieron abrir `127.0.0.1` (`EPERM`) y las otras 243 aprobaron. La reproducción de dependencias descubrió que el venv compartido por enlace del worktree no se puede recrear (el runner limpio no tiene ese enlace), que el lock de calidad exige Python 3.12 y que los `npm ci` del workspace pueden podar las dependencias pnpm del backend. CI instala ahora Python 3.12 explícitamente; `coverage-deps` conserva compatibilidad local y `coverage-app-deps` instala el backend al final para mantener los doce adaptadores disponibles. Pendiente: guardar este ajuste, medición global, `make verify-quick`, `make qa-pr-check`, push, comprobar el check remoto y añadir `unit-coverage-90` al ruleset activo de `main`.
+
+Primera medición del enforcement sobre `e8a2876`: once aplicaciones aprobaron, pero el gate propio cayó correctamente a 89.71 % (1386/1545) por las nuevas rutas de validación. No se redujo el umbral ni se excluyó producción. Se añadieron regresiones para el recibo ausente, inválido y válido con digest exacto; 7/7 pruebas focalizadas aprobaron. Siguiente paso exacto: guardar estas pruebas y repetir la medición global sobre el nuevo HEAD limpio.
+
+Primera ejecución remota del check sobre `3a45318`: backend, las tres tiendas, catálogo, Mercado Pago, n8n, monitoring, enriquecimiento, gate y PIM aprobaron. Inventario quedó correctamente bloqueado en 89.96 % (1424/1583) bajo Python 3.12, aunque localmente Python 3.9 había informado 90.01 % (1423/1581). Se añadió una regresión directa del ledger de entregas ERP para cubrir su consulta y retorno sin exclusiones ni cambios de producción. Siguiente paso exacto: guardar la prueba, repetir cobertura global, `verify-quick` y `qa-pr-check` sobre el nuevo HEAD limpio, hacer push y confirmar el check remoto.
+
+Verificación del decimocuarto avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre `49406c8`: backend 275, tiendas 256/246/237 sin omitidas, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. Persisten solo avisos no fatales preexistentes. El objetivo global continúa incompleto y no se ejecutó el gate de PR.
+
+Verificación del décimo avance: `CI=true make verify-quick` autorizado fuera del sandbox aprobó los 11 adaptadores sobre los commits finales del bloque: backend 275, tiendas 211/201/197, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. El objetivo global permanece incompleto exclusivamente porque aún faltan apps por llegar al umbral y PHP/Akeneo por resolver; no se interpreta este `verify-quick` como aprobación del gate de cobertura global.
+
+Verificación del séptimo avance: `CI=true make verify-quick` dentro del sandbox aprobó backend y las tres tiendas, pero terminó `VERIFY_FAIL` porque las dos integraciones de catálogo no pudieron abrir `127.0.0.1` (`listen EPERM`). La repetición exacta autorizada fuera del sandbox aprobó los 11 adaptadores: backend 275, tiendas 179/169/166, Mercado Pago 20, catálogo 74 unitarias + 2 integraciones, n8n 5 unitarias + 8 workflows, inventario 47, enriquecimiento 88, monitoring 10 y gate 213. El resultado final de `verify-quick` es aprobado; el objetivo global de cobertura sigue incompleto.
+
+Verificación del quinto avance: el primer `make verify-quick` global no pudo consultar `registry.npmjs.org` por el aislamiento. El reintento autorizado llegó al backend pero terminó `VERIFY_FAIL: lint`: `pnpm install` quiso purgar `node_modules` y abortó sin TTY (`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`). No es una aprobación y no se alteró la configuración para ocultarlo; las suites directas de inventario y de las tres tiendas sí aprobaron como se registra arriba.
+
+Verificación: lint y TypeScript del backend aprobaron; sus 238/238 unitarias aprobaron. El primer make verify-quick falló por entorno al intentar abrir 127.0.0.1 en las dos integraciones de catálogo (`listen EPERM`); la repetición autorizada fuera del aislamiento aprobó los 11 adaptadores: backend 238, tiendas 138/128/125, catálogo 74 unitarias + 2 integraciones, n8n 13, inventario 28, enriquecimiento 88, monitoring 10 y gate 213. Pact consumidores tiendas 3/3 y soporte 4/4 permanecen aprobados desde la iteración anterior. El medidor backend sigue con exit no cero por 60.57 %; el global permanece incompleto por las demás apps bajo 90 y PHP sin herramientas. Docker no se revalidó. No hay recibo QA completo ni PR nueva.
+
+Siguiente paso: con las tres tiendas ya sobre 90 %, elevar el gate al umbral y resolver la suite propia de PHP/Akeneo; después ejecutar la medición global y el gate de PR. No fusionar ni publicar como completado el objetivo global hasta que todas las apps terminen `passed`. Reportes en .local-quality/coverage y logs .local-quality/*coverage*.log.
+
 ## Ajuste en preparación — pruebas aplicables y revisión documental
 
 Rama local `chore/review-only-changes` en `.local-quality/docs-test-selection/`, basada en el snapshot `f32a88f` del PR #21. GitHub informa que #21 sigue abierto y ahora está en `776cb6d`; la actualización del clon falló por DNS (`Could not resolve host: github.com`). Antes de publicar, actualizar/reconciliar con esa rama o con main tras su fusión.

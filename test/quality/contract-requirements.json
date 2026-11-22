@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "minimum": 90,
+  "requirements": [
+    {"id": "api-directus-schema-content", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_apis.py::test_directus_schema_and_full_content", "critical": false},
+    {"id": "api-admin-auth-boundaries", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_apis.py::test_admin_authentication_and_input_boundaries", "critical": true},
+    {"id": "api-book-content-json", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_apis.py::test_book_content_json_contract", "critical": false},
+    {"id": "api-store-price-availability", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_apis.py::test_store_prices_availability_and_catalog_visibility", "critical": true},
+    {"id": "api-cart-tenant-quantity", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_apis.py::test_cart_rejects_fractional_quantity_and_foreign_customer", "critical": true},
+    {"id": "wishlist-authentication", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_wishlist.py::test_wishlist_requires_authentication", "critical": true},
+    {"id": "wishlist-input-boundaries", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_wishlist.py::test_wishlist_input_boundaries", "critical": true},
+    {"id": "wishlist-idempotency-privacy-store", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_wishlist.py::test_saved_is_idempotent_private_and_per_store", "critical": true},
+    {"id": "wishlist-import-interest-counts", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_wishlist.py::test_interest_only_for_imported_books_with_public_counts", "critical": false},
+    {"id": "wishlist-arrival-notice-once", "kind": "pytest", "nodeid": "test/quality/tests/contracts/test_wishlist.py::test_arrival_notice_goes_once_to_readers_who_asked", "critical": true},
+    {"id": "pact-literaria-medusa-store", "kind": "pact", "consumer": "literaria", "provider": "medusa-store", "critical": true},
+    {"id": "pact-filosofica-medusa-store", "kind": "pact", "consumer": "filosofica", "provider": "medusa-store", "critical": true},
+    {"id": "pact-segundazo-medusa-store", "kind": "pact", "consumer": "segundazo", "provider": "medusa-store", "critical": true},
+    {"id": "pact-n8n-onix-sync", "kind": "pact", "consumer": "n8n-onix", "provider": "onix-sync", "critical": true}
+  ]
+}

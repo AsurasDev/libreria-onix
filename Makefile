@@ -43,6 +43,27 @@ clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba l
 
 .PHONY: help clone test prod-guard prod-onix-verify prod-sync status test-local clean-local
 
+# Owned-source unit coverage. Missing reports or a per-app result below 90% fail.
+COVERAGE_APPS ?=
+.PHONY: coverage-app-deps coverage-deps coverage-unit
+coverage-app-deps: ## Instala una vez las dependencias que usan las doce mediciones
+	npm ci --prefix apps/libreria --cache .local-quality/npm-cache
+	$(MAKE) --no-print-directory -C apps/libreria/mercadopago deps
+	$(MAKE) --no-print-directory -C apps/catalogo-libros deps
+	$(MAKE) --no-print-directory -C apps/integraciones/n8n deps
+	$(MAKE) --no-print-directory -C apps/inventario/bookstore_imports deps
+	$(MAKE) --no-print-directory -C apps/enriquecimiento-editorial deps
+	$(MAKE) --no-print-directory -C apps/monitoring deps
+	# npm gestiona el workspace padre, pero backend usa pnpm; debe instalarse al final.
+	$(MAKE) --no-print-directory -C apps/libreria/backend deps
+
+coverage-deps:
+	npm ci --prefix test/unit-coverage --cache .local-quality/npm-cache
+	python3 -m pip install --target .local-quality/coverage-python --cache-dir .local-quality/pip-cache -r test/unit-coverage/requirements.txt
+
+coverage-unit:
+	PYTHONPATH="$(CURDIR)/.local-quality/coverage-python:$${PYTHONPATH}" python3 test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)
+
 # Contenedores locales de test/integracion: run-local-pool.py lee sus credenciales
 # y fija TEST_TARGET=local; run.mjs rechaza cualquier destino que no sea local.
 test-contracts: ## Contratos reales de las APIs de la librería (contenedores locales)
@@ -57,7 +78,7 @@ test-erp-path: ## Alta ISBN desde ERPNext hasta el borrador Medusa (contenedores
 .PHONY: test-contracts test-integration-paths test-erp-path
 
 test-pricing: ## PVP más importación y cruce TRM × USD por EUR
-	python3 -m unittest discover -s apps/inventario/scripts -p 'test_*py'
+	PYTHONPATH="$(CURDIR)/apps/inventario/scripts:$${PYTHONPATH}" python3 -m unittest discover -s apps/inventario/scripts/tests/unit -p 'test_*py'
 
 .PHONY: test-pricing
 
@@ -94,6 +115,21 @@ qa-ci: ## Conjunto rápido obligatorio: contratos, integración, E2E, visual y r
 qa-contracts: ## Contratos Python contra los servicios locales preparados
 	python3 test/quality/run.py test --suite contracts --path $(QA_PATH)
 
+contract-coverage: ## Exige 90 % del inventario contractual y 100 % de los críticos
+	python3 test/quality/contract_coverage.py
+
+integration-coverage: ## Exige 90 % de escenarios aplicables y 100 % de los críticos
+	python3 test/quality/integration_coverage.py --path $(QA_PATH)
+
+e2e-coverage: ## Exige 90 % de journeys E2E y 100 % de los críticos
+	python3 test/quality/e2e_coverage.py --base "$(BASE)"
+
+visual-coverage: ## Exige 90 % de estados visuales y 100 % de los críticos
+	python3 test/quality/visual_coverage.py --base "$(BASE)"
+
+performance-coverage: ## Exige 90 % de requisitos de rendimiento y 100 % de los críticos
+	python3 test/quality/performance_coverage.py --path $(QA_PATH) --base "$(BASE)"
+
 qa-integration: ## Integración real del recorrido elegido con QA_PATH
 	python3 test/quality/run.py test --suite integration --path $(QA_PATH)
 
@@ -104,7 +140,7 @@ qa-visual: ## Compara la tienda con las capturas aprobadas
 	python3 test/quality/run.py test --suite visual
 
 qa-performance: ## Valida presupuestos HTTP, carga y uso del navegador
-	python3 test/quality/run.py test --suite performance
+	python3 test/quality/run.py test --suite performance --path $(QA_PATH)
 
 qa-baselines: ## Genera referencias visuales para revisión explícita, nunca en CI
 	python3 test/quality/run.py baseline
@@ -121,7 +157,7 @@ qa-pr-check: ## Valida el alcance afectado y guarda recibo ligado a las fuentes
 pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
 	python3 test/quality/pr_gate.py create-pr --base "$(BASE)" -- $(PR_ARGS)
 
-.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
+.PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts contract-coverage integration-coverage e2e-coverage visual-coverage performance-coverage qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
 # Entorno de pruebas reproducible en macOS Apple Silicon.
 COLIMA_CPU ?= 4
@@ -174,7 +210,7 @@ verify-quick verify-normal verify-full deps:
 	@plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
 	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
 	if [ "$@" != deps ] && [ "$$mode" = review-only ]; then \
-		echo "$@: revisión humana requerida; pruebas no aplicables"; exit 0; \
+		echo "$@: cambio documental; pruebas de aplicación no aplicables"; exit 0; \
 	fi; \
 	if [ "$@" != deps ] && { [ "$$mode" = component ] || [ "$$mode" = integration ]; }; then \
 		$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"; exit $$?; \
@@ -186,7 +222,7 @@ verify-quick verify-normal verify-full deps:
 
 verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
 	@if [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
-		echo "verify-pr: revisión humana requerida; pruebas no aplicables"; exit 0; \
+		echo "verify-pr: cambio documental; pruebas de aplicación no aplicables"; exit 0; \
 	fi; \
 	plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
 	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \

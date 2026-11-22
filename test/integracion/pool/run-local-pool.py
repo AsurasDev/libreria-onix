@@ -45,7 +45,7 @@ bridge.write_text(''.join(f'{key}={config[key]}\n' for key in ['DIRECTUS_URL','D
 subprocess.check_call(['docker','compose','-f','compose.yaml','-f','compose.commerce.yaml','up','-d','--no-deps','commerce-bridge'],cwd=erp)
 suite=sys.argv[1] if len(sys.argv)>1 else 'all'
 if suite == 'all':
-    subprocess.check_call([sys.executable,'-m','unittest','discover','-s',str(erp/'scripts'),'-p','test_*py','-v'])
+    subprocess.check_call([sys.executable,'-m','unittest','discover','-s',str(erp/'scripts/tests/unit'),'-p','test_*py','-v'], env={**os.environ, 'PYTHONPATH': str(erp/'scripts') + os.pathsep + os.environ.get('PYTHONPATH', '')})
     for script_name in ['verify_fx_live.py','daily_fx.py','verify_daily_fx.py','verify_commerce_schema.py']:
         subprocess.check_call(['docker','compose','exec','-T','backend','/home/frappe/frappe-bench/env/bin/python','/opt/libreria/'+script_name],cwd=erp)
 code=subprocess.call(['docker','run','--rm','--network','libreria-onix-e2e-network','--env-file',str(file),'-v',str(root)+':/workspace','-w','/workspace','node:22-alpine','node','test/integracion/pool/run.mjs',suite])

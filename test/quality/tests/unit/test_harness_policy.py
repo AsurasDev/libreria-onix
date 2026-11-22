@@ -121,13 +121,16 @@ def test_every_action_is_pinned_to_a_full_commit_sha():
             assert uses.startswith('./') or re.fullmatch(r'[\w.-]+/[\w./-]+@[0-9a-f]{40}',uses), f'{path.name}: {uses}'
 
 
-def test_labels_do_not_trigger_verify_pr_and_verify_full_lives_in_its_own_workflow():
+def test_required_verification_runs_automatically_without_label_jobs():
     verify=workflow('verify.yml')
     assert not {'labeled','unlabeled'} & set(verify['on']['pull_request']['types'])
     assert 'verify-full' not in verify['jobs'] and verify['jobs']['verify-pr']['name']=='verify-pr'
+    assert 'reset-ready-label' not in verify['jobs']
     full=workflow('verify-full.yml')
-    assert {'labeled','synchronize'} <= set(full['on']['pull_request']['types'])
+    assert 'synchronize' in full['on']['pull_request']['types']
+    assert not {'labeled','unlabeled'} & set(full['on']['pull_request']['types'])
     assert full['jobs']['verify-full']['name']=='verify-full'
+    assert 'ready-to-merge' not in (WORKFLOWS/'verify-full.yml').read_text()
     assert 'verify-full' in workflow('project-status.yml')['on']['workflow_run']['workflows']
 
 
