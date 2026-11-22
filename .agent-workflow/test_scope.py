@@ -148,6 +148,10 @@ def plan_paths(paths):
         if path in HARNESS or path.startswith(('.agent-workflow/', 'test/quality/tests/unit/', 'test/unit-coverage/')):
             apps.add('gate')
             continue
+        if path == 'test/quality/docker/storefront.Dockerfile':
+            apps.update(('gate', *STORES))
+            routes.add('checkout')
+            continue
         if path.startswith('test/quality/docker/erpnext-'):
             apps.add('gate')
             routes.add('erp-channel')

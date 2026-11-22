@@ -110,7 +110,9 @@ def start_services(path='core', services=None):
         with phase('orchestration'):prepare_orchestration(compose)
     if 'storefront' in selected:
         with phase('storefront'):
-            if os.environ.get('QUALITY_PREBUILT')!='1':compose('build','storefront')
+            if os.environ.get('QUALITY_PREBUILT') != '1':
+                build_args = ['--build-arg', 'STOREFRONT_CHECKS=literaria'] if path == 'impact' else []
+                compose('build', *build_args, 'storefront')
             compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
     (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
 

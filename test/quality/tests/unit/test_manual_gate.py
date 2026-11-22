@@ -130,3 +130,18 @@ def test_unknown_manual_paths_fail(tmp_path, monkeypatch):
     monkeypatch.setattr(pr_gate, 'fingerprint', lambda: 'source')
     with pytest.raises(RuntimeError, match='Invalid manual path'):
         pr_gate.validate_or_run('unknown', True)
+
+def test_checkout_build_checks_literaria_and_full_keeps_all_three_adapters(impact, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    monkeypatch.setattr(impact.qa, 'STATE', tmp_path)
+    monkeypatch.setattr(impact.qa, 'compose', lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(impact.qa.subprocess, 'run', lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    monkeypatch.delenv('QUALITY_PREBUILT', raising=False)
+    impact.qa.start_services('impact', {'medusa', 'storefront'})
+    assert ('build', '--build-arg', 'STOREFRONT_CHECKS=literaria', 'storefront') in calls
+    impact.qa.start_services('core')
+    assert ('build', 'storefront') in calls
+    dockerfile = (ROOT/'test/quality/docker/storefront.Dockerfile').read_text()
+    assert 'ARG STOREFRONT_CHECKS=all' in dockerfile
+    assert 'all) set -- literaria segundazo filosofica' in dockerfile

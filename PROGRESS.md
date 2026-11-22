@@ -1,5 +1,11 @@
 # PROGRESS
 
+## Gate full manual y validación por impacto — 22 de noviembre de 2026
+
+La rama local separa la suite global manual del gate automático. La selección automática usa el ancestro común, reúne fronteras y bloquea los cambios sin regla. En el checkout de dirección, la imagen de Literaria limita su comprobación interna a esa tienda. El movimiento de stock de Segundazo se validó con ERPNext y las consultas públicas de ambos canales en Medusa (JUnit, 12,28 s). El ejemplo documental registró cero servicios y cero suites de aplicación.
+
+Publicación pendiente. En la base remota `d8d0c37` la política sigue siendo v1 y el ruleset exige cuatro checks. Incorporar primero la política compatible con el gate vigente y verificar los tres checks del reemplazo antes de retirar el requisito remoto `verify-full`. Las mediciones y los logs de esta validación se guardan en `.local-quality/`.
+
 ## Trabajo activo — verificación final automática sin aprobación humana
 
 21 nov 2026. A solicitud del usuario se retiró la aprobación humana del flujo

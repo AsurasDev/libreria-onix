@@ -13,7 +13,12 @@ ENV NEXT_PUBLIC_MEDUSA_BACKEND_URL=http://medusa:9000 \
     NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=pk_0000000000000000000000000000000000000000000000000000000000000000 \
     NEXT_PUBLIC_BASE_URL=http://storefront:8000 NEXT_PUBLIC_DEFAULT_REGION=co \
     NEXT_TELEMETRY_DISABLED=1
-RUN for app in literaria segundazo filosofica; do \
+ARG STOREFRONT_CHECKS=all
+RUN case "$STOREFRONT_CHECKS" in \
+      all) set -- literaria segundazo filosofica ;; \
+      literaria) set -- literaria ;; \
+      *) exit 2 ;; \
+    esac && for app in "$@"; do \
       (cd frontends/$app && ../../node_modules/.bin/tsc --noEmit && node --test tests/unit/*.test.mjs) || exit 1; \
     done
 RUN npm run build --workspace=@dtc/storefront
