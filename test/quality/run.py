@@ -93,6 +93,10 @@ def start_services(path='core', services=None):
                 prepare_orchestration(compose, include_used=False)
             (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
             return
+    if 'erpnext' in selected:
+        # From PR #50: only the independent stores start here. The worker still
+        # starts after Medusa and Directus have their fixtures.
+        compose('--profile','erp','up','-d','erp-db','erp-redis')
     medusa_start=time.monotonic()
     compose('up','-d','--wait','--wait-timeout','600','medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/bootstrap-medusa.cjs')

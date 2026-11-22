@@ -641,6 +641,11 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     runner.start_services('full')
     assert (state / 'ready.json').exists() and any(kind == 'erp' for kind, _, _ in calls)
     assert any(kind == 'orchestration' for kind, _, _ in calls)
+    order = [args for kind, args, _ in calls if kind == 'compose' and args[:1] in (('up',), ('--profile',))]
+    stores = order.index(('--profile', 'erp', 'up', '-d', 'erp-db', 'erp-redis'))
+    assert stores < order.index(('up', '-d', '--wait', '--wait-timeout', '600', 'medusa'))
+    assert [kind for kind, *_ in calls].index('erp') > next(
+        i for i, (kind, args, _) in enumerate(calls) if kind == 'compose' and args[-1] == 'erp-redis')
 
     import quality.results as results
     monkeypatch.setattr(
