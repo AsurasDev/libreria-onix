@@ -19,7 +19,7 @@ def test_isolated_storefront_uses_its_own_checks_and_consumer_pact(store):
     assert plan['mode'] == 'component'
     assert plan['components'] == [f'apps/libreria/frontends/{store}']
     assert plan['pacts'] == [store]
-    assert plan['integration_path'] is None
+    assert plan['scenarios'] == []
 
 
 def test_two_isolated_apps_do_not_trigger_full_stack():
@@ -62,45 +62,45 @@ def test_integration_suites_are_not_classified_as_isolated_unit_changes(path):
 def test_behavioral_and_api_boundaries_retain_real_integration(path):
     plan = policy.plan_paths(['apps/libreria/frontends/literaria/'+path])
     assert plan['mode'] == 'integration'
-    assert plan['integration_path'] in {'core', 'full'}
+    assert plan['services'] and 'medusa' in plan['services']
 
 
 def test_backend_api_changes_include_all_consumers():
     plan = policy.plan_paths(['apps/libreria/backend/src/api/store/products/route.ts'])
     assert plan['mode'] == 'integration'
-    assert plan['pacts'] == list(policy.STORES)
+    assert plan['pacts'] == sorted(policy.STORES)
     assert set(plan['components']) == {
         'apps/libreria/backend',
         *(f'apps/libreria/frontends/{name}' for name in policy.STORES),
     }
 
 
-def test_n8n_and_inventory_keep_full_business_flows():
-    for path in ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json',
-                 'apps/inventario/scripts/commerce_bridge.py'):
-        plan = policy.plan_paths([path])
-        assert plan['mode'] == 'integration'
-        assert plan['integration_path'] == 'full'
-        assert 'apps/libreria/backend' in plan['components']
-
-
-def test_catalog_changes_include_workflow_consumer_and_catalog_integration():
-    plan = policy.plan_paths(['apps/catalogo-libros/server.mjs'])
-    assert plan['mode'] == 'integration' and plan['integration_path'] == 'catalog'
-    assert 'n8n' in plan['pacts']
-    assert 'apps/integraciones/n8n' in plan['components']
-
-
-@pytest.mark.parametrize('path', [
-    '.github/workflows/quality.yml', '.agent-workflow/test_scope.py',
-    'apps/libreria/package-lock.json', 'apps/libreria/frontends/literaria/package.json',
-    'apps/libreria/backend/unknown/runtime.bin', 'unknown.py',
+@pytest.mark.parametrize('path,route', [
+    ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json','onix-event'),
+    ('apps/inventario/scripts/commerce_bridge.py','erp-channel'),
+    ('apps/catalogo-libros/server.mjs','onix-event'),
 ])
-def test_shared_configuration_and_unknown_root_paths_require_full(path):
+def test_boundaries_select_their_observable_effect(path, route):
     plan = policy.plan_paths([path])
-    # Unclassified code inside a known app still exercises its real integration.
-    assert plan['mode'] in {'full', 'integration'}
-    assert plan['integration_path'] is not None
+    assert plan['mode'] == 'integration' and plan['routes'] == [route]
+    assert plan['scenarios'] == list(policy.CASES[route])
+    assert 'storefront' not in plan['services']
+
+
+@pytest.mark.parametrize('path', ['apps/libreria/package-lock.json', 'unknown.py',
+    'apps/libreria/backend/unknown/runtime.bin','apps/libreria/backend/src/modules/inventory/migrations/Migration1.ts'])
+def test_unclassified_paths_block_without_running_anything(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'blocked' and path in str(plan['reasons'])
+
+
+def test_known_harness_change_and_mixed_frontiers():
+    assert policy.plan_paths(['Makefile'])['coverage'] == ['gate']
+    paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
+    plan = policy.plan_paths(paths+paths)
+    assert plan['routes'] == ['erp-channel','onix-event']
+    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 2
+    assert not 'storefront' in plan['services']
 
 
 def test_review_only_has_no_test_commands_or_fake_success():
@@ -129,11 +129,10 @@ def test_worktree_git_directory_is_available_in_runner():
 
 def test_database_and_inventory_workflow_changes_keep_full_validation():
     for path in (
-        'apps/libreria/backend/src/modules/inventory/migrations/Migration1.ts',
         'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
         'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
     ):
-        assert policy.plan_paths([path])['integration_path'] == 'full'
+        assert policy.plan_paths([path])['routes'] == ['erp-channel']
 
 
 def test_receipt_is_invalidated_when_the_trusted_plan_changes():

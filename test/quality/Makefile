@@ -1,9 +1,6 @@
 # agent-workflow adapter for the Docker quality gate (see README.md).
 # Only exit code 0 passes. A failed check prints VERIFY_FAIL: <target>;
 # a missing tool prints VERIFY_ENV. Docker is required: never skip it.
-# verify-pr picks the level with .agent-workflow/risk.py (or VERIFY_LEVEL):
-#   low -> verify-low, normal -> verify-normal, critical or unknown -> verify-full.
-
 PYTHON ?= python3
 BASE ?= origin/main
 REPO_ROOT ?= $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -25,27 +22,9 @@ verify-quick verify-normal:
 		$(PYTHON) $(REPO_ROOT)/test/quality/run.py unit || { echo "VERIFY_FAIL: $@"; exit 1; }; \
 	fi
 
-# Gate completo. En local: alcance por fronteras cambiadas y recibo ligado a las
-# fuentes. En CI (QUALITY_GATE_WAIT=1) el gate Docker corre una sola vez, en el job
-# quality-gate de quality.yml; aquí se espera su resultado en el mismo HEAD_SHA.
-verify-full:
-	@if [ "$$QUALITY_GATE_WAIT" = "1" ]; then \
-		$(PYTHON) $(REPO_ROOT)/.agent-workflow/wait_check.py --check quality-gate --sha "$$HEAD_SHA" || exit 1; \
-	else \
-		$(MAKE) --no-print-directory check-docker || exit 1; \
-		$(MAKE) --no-print-directory -C "$(REPO_ROOT)" qa-pr-check || { echo "VERIFY_FAIL: $@"; exit 1; }; \
-	fi
-
-verify-pr:
-	@level="$(VERIFY_LEVEL)"; \
-	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
-	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
-	echo "verify-pr: risk level $$level"; \
-	case "$$level" in \
-		low) $(MAKE) --no-print-directory verify-low ;; \
-		normal) $(MAKE) --no-print-directory verify-normal ;; \
-		*) $(MAKE) --no-print-directory verify-full ;; \
-	esac
+# The root owns the impact policy and the explicit manual entry point.
+verify-pr verify-full:
+	$(MAKE) --no-print-directory -C "$(REPO_ROOT)" $@ BASE="$(BASE)"
 
 verify-low:
 	@[ -f "$(REPO_ROOT)/.agent-workflow/risk.py" ] || { echo "VERIFY_ENV: .agent-workflow/risk.py not found"; exit 1; }

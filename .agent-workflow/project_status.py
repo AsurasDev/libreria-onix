@@ -32,13 +32,13 @@ API = "https://api.github.com"
 
 class Decision(object):
     def __init__(self, kind=None, number=None, status=None, linked=False, check_blocked=False,
-                 needs_verify_full_check=False, error=None):
+                 needs_quality_check=False, error=None):
         self.kind = kind            # "issue" or "pr"
         self.number = number
         self.status = status
         self.linked = linked        # also update issues the PR closes
         self.check_blocked = check_blocked
-        self.needs_verify_full_check = needs_verify_full_check
+        self.needs_quality_check = needs_quality_check
         self.error = error
 
     def as_dict(self):
@@ -86,7 +86,7 @@ def decide(event_name, payload):
         run = payload["workflow_run"]
         if run.get("conclusion") == "failure" and run.get("pull_requests"):
             return Decision("pr", run["pull_requests"][0]["number"], "In Review", linked=True,
-                            needs_verify_full_check=True)
+                            needs_quality_check=True)
         return Decision()
 
     if event_name == "workflow_dispatch":
@@ -165,9 +165,9 @@ def set_status(token, project_id, field_id, option_id, content_id):
       }""", {"project": project_id, "item": item, "field": field_id, "option": option_id})
 
 
-def verify_full_failed(repo, run_id, token):
+def quality_failed(repo, run_id, token):
     jobs = _request("%s/repos/%s/actions/runs/%s/jobs?per_page=100" % (API, repo, run_id), token)
-    return any(j["name"] == "verify-full" and j.get("conclusion") == "failure" for j in jobs.get("jobs", []))
+    return any(j["name"] in {"quality-gate", "unit-coverage-90", "verify-pr"} and j.get("conclusion") == "failure" for j in jobs.get("jobs", []))
 
 
 def main(argv=None):
@@ -203,9 +203,9 @@ def main(argv=None):
         print("::error::blocked label without a 'Blocked:' reason comment")
         return 1
 
-    if decision.needs_verify_full_check:
+    if decision.needs_quality_check:
         run_id = payload["workflow_run"]["id"]
-        if not verify_full_failed(repo, run_id, gh_token):
+        if not quality_failed(repo, run_id, gh_token):
             print("workflow failed outside automatic final verification; no status change")
             return 0
 

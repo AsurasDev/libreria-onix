@@ -1,0 +1,132 @@
+"""Focused gate execution must certify exactly the plan selected for this revision."""
+import importlib
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[4]
+
+
+@pytest.fixture
+def impact(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / 'test/quality'))
+    return importlib.import_module('impact_run')
+
+
+@pytest.mark.parametrize('report_name,skipped,error', [
+    ('test_selected', 0, None),
+    ('test_extra', 0, 'Casos distintos'),
+    ('test_selected', 1, 'incompletos'),
+])
+def test_docker_compares_the_actual_junit_nodes_and_always_cleans(
+        impact, tmp_path, monkeypatch, report_name, skipped, error):
+    events = []
+    plan = {'services': ['medusa'], 'scenarios': ['test/quality/tests/integration/example.py::test_selected']}
+    reports = tmp_path / 'reports'
+    reports.mkdir()
+    def compose(*args):
+        events.append(args)
+        (reports/'impact.xml').write_text(
+            f'<testsuite tests="1" skipped="{skipped}"><testcase classname="tests.integration.example" '
+            f'name="{report_name}"/></testsuite>')
+    monkeypatch.setattr(impact.qa, 'STATE', tmp_path)
+    monkeypatch.setattr(impact.qa, 'compose', compose)
+    monkeypatch.setattr(impact.qa, 'run', lambda cmd: events.append(cmd[-1]))
+    monkeypatch.setattr(impact.qa, 'build_images', lambda path: events.append(path))
+    monkeypatch.setattr(impact.qa, 'start_services', lambda name, services: events.append(services))
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            impact.execute(plan, lambda: pytest.fail('Unexpected provider run'))
+    else:
+        impact.execute(plan, lambda: events.append('provider'))
+        assert events[-2] == 'provider'
+    assert events[0] == events[-1] == 'down'
+    assert 'directus-medusa' in events and {'medusa'} in events
+
+
+def test_no_services_requires_no_docker(impact, monkeypatch):
+    monkeypatch.setattr(impact.qa, 'run', lambda *args: pytest.fail('unexpected Docker'))
+    impact.execute({'services': [], 'scenarios': []})
+
+
+@pytest.mark.parametrize('participants,existing,mutated', [
+    (['literaria'], False, False), ([], True, False), (['n8n'], True, True),
+])
+def test_scoped_receipt_requires_selected_checks_coverage_and_stable_sources(
+        participants, existing, mutated, impact, tmp_path, monkeypatch):
+    from quality import pr_gate as gate
+    commands = []
+    hashes = iter(['source', 'different' if mutated else 'source'])
+    summary = tmp_path/'summary.json'
+    if existing:
+        summary.write_text('{}')
+    receipt = tmp_path/'pr-receipt.json'
+    plan = {'version': 2, 'mode': 'integration', 'coverage': ['literaria'], 'pacts': participants}
+    monkeypatch.setattr(gate, 'COVERAGE_SUMMARY', summary)
+    monkeypatch.setattr(gate, 'RECEIPT', receipt)
+    monkeypatch.setattr(gate, 'fingerprint', lambda: next(hashes))
+    monkeypatch.setattr(gate, 'git', lambda *args: 'head')
+    monkeypatch.setattr(gate, 'clean', lambda root: None)
+    monkeypatch.setattr(gate, 'valid_coverage', lambda *args, expected: existing and expected == ['literaria'])
+    monkeypatch.setattr(gate, 'require_coverage', lambda expected: 'digest' if expected == plan['coverage'] else None)
+    monkeypatch.setattr(gate.subprocess, 'run', lambda cmd, **kwargs: commands.append(cmd))
+    monkeypatch.setattr(impact, 'execute', lambda current, verify: verify() if verify else None)
+    if mutated:
+        with pytest.raises(RuntimeError, match='cambiaron'):
+            gate.validate_or_run('impact', plan=plan)
+        assert not receipt.exists()
+    else:
+        gate.validate_or_run('impact', plan=plan)
+        stored = json.loads(receipt.read_text())
+        assert gate.valid_receipt(stored, 'source', 'impact', plan=plan)
+        assert not gate.valid_receipt(stored, 'source', 'impact', plan={**plan, 'coverage': ['backend']})
+    assert any('coverage-unit' in cmd for cmd in commands) != existing
+    assert [cmd for cmd in commands if 'provider' in cmd] == (
+        [['node', 'test/pact/run.mjs', 'provider', *participants]] if participants else [])
+    assert any('.agent-workflow/selected_checks.py' in cmd for cmd in commands)
+
+
+def test_selected_installer_prepares_only_the_gate_and_installs_backend_last(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'.agent-workflow'))
+    checks = importlib.import_module('selected_checks')
+    commands = []
+    monkeypatch.setattr(checks.subprocess, 'run', lambda cmd, **kwargs: commands.append(cmd))
+    checks.run_components({'mode': 'component', 'components': [
+        'apps/libreria/backend', 'test/quality', 'apps/pim', 'apps/inventario']}, install=True)
+    assert commands[0][:4] == [sys.executable, '-m', 'pip', 'install']
+    assert [cmd[2] for cmd in commands[1:]] == ['apps/inventario/bookstore_imports','apps/libreria/backend']
+    for plan in ({'mode':'full'}, {'mode':'component','components':['unknown']}):
+        with pytest.raises(RuntimeError, match='Unrecognized'):
+            checks.run_components(plan)
+
+
+def test_explicit_full_is_only_accepted_by_the_manual_check(monkeypatch):
+    from quality import pr_gate
+    called = []
+    monkeypatch.setattr(pr_gate, 'validate_or_run', lambda *args: called.append(args))
+    for operation in ('pre-push', 'create-pr', 'plan'):
+        monkeypatch.setattr(sys, 'argv', ['pr_gate.py', operation, '--path', 'full'])
+        with pytest.raises(RuntimeError, match='manual'):
+            pr_gate.main()
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check', '--path', 'full'])
+    pr_gate.main()
+    assert called == [('full', True, 'origin/main')]
+
+
+def test_missing_base_stops_certification_before_any_runner(monkeypatch):
+    from quality import pr_gate
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check'])
+    monkeypatch.setattr(pr_gate, 'impact_plan', lambda base: {'version': 2, 'mode': 'blocked', 'reasons': ['base']})
+    monkeypatch.setattr(pr_gate, 'validate_or_run', lambda *args: pytest.fail('unexpected certificate'))
+    with pytest.raises(RuntimeError, match='base'):
+        pr_gate.main()
+
+
+def test_unknown_manual_paths_fail(tmp_path, monkeypatch):
+    from quality import pr_gate
+    monkeypatch.setattr(pr_gate, 'RECEIPT', tmp_path/'receipt.json')
+    monkeypatch.setattr(pr_gate, 'fingerprint', lambda: 'source')
+    with pytest.raises(RuntimeError, match='Invalid manual path'):
+        pr_gate.validate_or_run('unknown', True)

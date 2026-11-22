@@ -49,46 +49,12 @@ def impact_plan(base):
     return json.loads(subprocess.check_output(command, cwd=ROOT, text=True))
 
 
-def classify(paths):
-    normalized=[str(p).replace('\\','/').removeprefix('./') for p in paths]
-    full=(
-        'apps/inventario/','apps/inventario/','apps/libreria/mercadopago/','projects.json','.gitmodules','test/quality/extras.py','test/quality/compose.yaml','test/quality/run.py',
-        'test/quality/pr_gate.py','test/quality/paths.json','test/quality/tests/conftest.py',
-        'test/quality/tests/integration/test_erp.py','test/quality/tests/integration/test_orchestration.py',
-        'test/quality/docker/erpnext-entrypoint.sh','.github/workflows/quality.yml','apps/integraciones/n8n/',
-        'apps/catalogo-libros/src/n8n-webhook-flow.mjs','apps/catalogo-libros/scripts/provision-n8n-webhook-flow.mjs',
-        'apps/libreria/backend/src/api/admin/erpnext/',
-        'apps/libreria/backend/src/workflows/inventory-book/reconcile-policy.ts',
-        'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
-        'apps/libreria/backend/medusa-config.ts',
-    )
-    catalog=(
-        'apps/pim/','apps/catalogo-libros/src/','apps/catalogo-libros/schema/',
-        'apps/catalogo-libros/scripts/bootstrap-directus.mjs','apps/catalogo-libros/scripts/sync-akeneo',
-        'apps/catalogo-libros/server.mjs','apps/catalogo-libros/package',
-        'test/quality/tests/integration/test_catalog.py','test/quality/catalog.py',
-        'apps/libreria/backend/src/workflows/inventory-book/',
-        'apps/libreria/backend/src/subscribers/reconcile-inventory-book.ts',
-    )
-    if any(p.startswith(full) for p in normalized):return 'full'
-    if any(p.startswith(catalog) for p in normalized):return 'catalog'
-    return 'core'
-
-
-def changed_paths(base='origin/main',repo=ROOT):
-    # Unknown history is never interpreted as "nothing changed".
-    try:
-        ancestor=git(repo,'merge-base',base,'HEAD')
-        return git(repo,'diff','--name-only',ancestor,'HEAD').splitlines()
-    except subprocess.CalledProcessError:return ['test/quality/run.py']
-
-
 def clean(repo):
     if git(repo,'status','--porcelain','--untracked-files=all'):
         raise RuntimeError(f'Antes de crear un PR o hacer push, guarda los cambios en commits: {repo.name}')
 
 
-def valid_coverage(summary,head,now=None):
+def valid_coverage(summary,head,now=None,expected=None):
     now=time.time() if now is None else now
     try:
         measured=datetime.fromisoformat(summary['measured_at'].replace('Z','+00:00')).timestamp()
@@ -114,19 +80,19 @@ def valid_coverage(summary,head,now=None):
                 and summary.get('branch_minimum',0)>=COVERAGE_MINIMUM
                 and summary.get('function_minimum',0)>=COVERAGE_MINIMUM
                 and len(names)==len(set(names))
-                and set(names)==COVERAGE_APPS
+                and set(names)==(COVERAGE_APPS if expected is None else set(expected))
                 and raw_pass
                 and 0<=now-measured<=24*3600)
     except (KeyError,TypeError,ValueError,OverflowError):
         return False
 
 
-def require_coverage():
+def require_coverage(expected=None):
     clean(ROOT)
     try:summary=json.loads(COVERAGE_SUMMARY.read_text())
     except (OSError,json.JSONDecodeError) as error:
         raise RuntimeError('Falta cobertura vigente: ejecuta make coverage-app-deps, make coverage-deps y make coverage-unit') from error
-    if not valid_coverage(summary,git(ROOT,'rev-parse','HEAD')):
+    if not valid_coverage(summary,git(ROOT,'rev-parse','HEAD'),expected=expected):
         raise RuntimeError('La cobertura no acredita 90 % de líneas, ramas y funciones por app sobre este HEAD limpio; repite make coverage-unit')
     return hashlib.sha256(COVERAGE_SUMMARY.read_bytes()).hexdigest()
 
@@ -136,6 +102,9 @@ def valid_receipt(receipt,source_hash,required_path='core',now=None,plan=None):
     covers={'review-only':{'review-only'},'component':{'component'},'core':{'core'},'catalog':{'core','catalog'},'full':{'core','catalog','full'}}
     if required_path == 'review-only':
         evidence = receipt.get('review_required') is False and receipt.get('passed') == []
+    elif required_path == 'impact':
+        evidence = bool(plan and plan.get('version') == 2 and receipt.get('coverage_summary_sha256') and set(receipt.get('passed', [])) == {'impact','coverage'})
+        covers['impact'] = {'impact'}
     elif required_path == 'component':
         evidence = set(receipt.get('passed',[])) == {'component-checks','coverage'} and bool(receipt.get('components'))
     else:
@@ -152,29 +121,40 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
     if not force and valid_receipt(previous,start_hash,path,plan=plan):
         print('PR gate: recibo vigente para estas fuentes exactas ('+path+').');return
     RECEIPT.unlink(missing_ok=True)
-    # CI is the small, mandatory core suite. A changed integration boundary runs `all` on
-    # its real path instead: it repeats the unit suites and selects every core smoke test.
     if path == 'review-only':
         STATE.mkdir(exist_ok=True)
         RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':[],
             'review_required':False,'plan':plan,'finished_at':time.time()},indent=2))
         print('PR gate: cambio documental; pruebas de aplicación no aplicables. Checks automáticos vigentes.')
         return
-    coverage_digest=require_coverage()
-    if path == 'component':
-        plan = plan or impact_plan(base)
-        if plan['mode'] != 'component':
-            raise RuntimeError('Component plan changed; repeat validation')
-        subprocess.run([sys.executable,str(ROOT/'.agent-workflow/selected_checks.py'),
-                        '--base',base],cwd=ROOT,check=True)
-        if fingerprint()!=start_hash:
-            raise RuntimeError('Sources changed during component verification')
-        STATE.mkdir(exist_ok=True)
-        RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,
-            'passed':['component-checks','coverage'],'coverage_summary_sha256':coverage_digest,
-            'components':plan['components'],'plan':plan,
-            'finished_at':time.time()},indent=2))
+    if path == 'impact':
+        if not plan or not plan.get('coverage') or plan['mode'] not in {'component', 'integration'}:
+            raise RuntimeError('Invalid impact plan')
+        from impact_run import execute
+        clean(ROOT)
+        summary = json.loads(COVERAGE_SUMMARY.read_text()) if COVERAGE_SUMMARY.is_file() else {}
+        if not valid_coverage(summary, git(ROOT,'rev-parse','HEAD'), expected=plan['coverage']):
+            subprocess.run(['make', 'coverage-unit', 'COVERAGE_APPS='+' '.join(plan['coverage'])], cwd=ROOT, check=True)
+        coverage_digest = require_coverage(plan['coverage'])
+        subprocess.run([sys.executable, '.agent-workflow/selected_checks.py', '--base', base], cwd=ROOT, check=True)
+        participants = plan['pacts']
+        if participants:
+            subprocess.run(['npm', 'ci', '--prefix', 'test/pact'], cwd=ROOT, check=True)
+            subprocess.run(['node', 'test/pact/run.mjs', 'consumer', *participants], cwd=ROOT, check=True)
+        def providers():
+            subprocess.run(['node', 'test/pact/run.mjs', 'provider', *participants], cwd=ROOT,
+                           env={**os.environ,'QUALITY_TEST_ENV':'docker-local-only'}, check=True)
+        execute(plan, providers if participants else None)
+        if fingerprint() != start_hash:
+            raise RuntimeError('Las fuentes cambiaron durante la validación')
+        RECEIPT.parent.mkdir(exist_ok=True)
+        RECEIPT.write_text(json.dumps({'source_hash':start_hash, 'head':git(ROOT,'rev-parse','HEAD'),
+            'finished_at':time.time(), 'path':path, 'plan':plan, 'passed':['impact','coverage'],
+            'coverage_summary_sha256':coverage_digest}, indent=2))
         return
+    if path not in {'core','catalog','full'}:
+        raise RuntimeError('Invalid manual path: '+path)
+    coverage_digest=require_coverage()
     command=['ci'] if path=='core' else ['all','--path',path]
     subprocess.run([sys.executable,str(ROOT/'test/quality/run.py'),*command],cwd=ROOT,check=True)
     subprocess.run(['npm','ci','--prefix','test/pact'],cwd=ROOT,check=True)
@@ -226,11 +206,19 @@ def main():
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
     if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
+    if args.path:
+        if args.command != 'check':
+            raise RuntimeError('Un recorrido explícito solo se admite en una ejecución manual')
+        validate_or_run(args.path, True, args.base)
+        return
     plan = impact_plan(args.base)
-    selected = plan['mode'] if plan['mode'] in {'review-only','component'} else plan['integration_path']
-    path=args.path or selected
-    if args.command=='plan':print(path);return
+    if plan.get('mode') not in {'component', 'integration', 'review-only'} or plan.get('version') != 2:
+        raise RuntimeError('Clasificación requerida: ' + '; '.join(plan.get('reasons', [])))
+    path = 'review-only' if plan['mode'] == 'review-only' else 'impact'
+    if args.command=='plan':print(json.dumps(plan));return
     if args.command in ('create-pr','pre-push'):clean(repo)
+    if path == 'review-only':
+        subprocess.run(['make','verify-low','BASE='+args.base],cwd=ROOT,check=True)
     validate_or_run(path,args.force,args.base,plan)
     if args.command=='create-pr':
         if forward and forward[0]=='--':forward=forward[1:]

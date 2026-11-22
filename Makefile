@@ -179,10 +179,7 @@ qa-local-full: setup-local ## Configura Colima y ejecuta el gate completo
 
 .PHONY: setup-local qa-local-full
 
-# Contrato agent-workflow: recorre VERIFY_DIRS en orden y se detiene en el
-# primer fallo. Cada carpeta tiene su adaptador Makefile. verify-pr clasifica
-# el cambio con .agent-workflow/risk.py: low -> verify-low, normal ->
-# verify-normal, critical o desconocido -> verify-full. Solo el código 0 aprueba.
+# Adaptadores incluidos en la comprobación manual completa.
 VERIFY_DIRS := apps/libreria/backend apps/libreria/frontends/literaria apps/libreria/frontends/filosofica apps/libreria/frontends/segundazo apps/libreria/mercadopago apps/catalogo-libros apps/integraciones/n8n apps/inventario/bookstore_imports apps/enriquecimiento-editorial apps/monitoring test/quality
 
 BASE ?= origin/main
@@ -201,45 +198,20 @@ check-dirs:
 		exit 1; \
 	fi
 
-verify-quick: check-dirs ## Comprobaciones rápidas de cada componente antes de terminar una tarea
-verify-normal: check-dirs ## Lint, tipos y pruebas de cada componente (riesgo normal)
-verify-full: check-dirs ## Suite completa de cada componente, incluido el gate Docker
-deps: check-dirs ## Instala las dependencias de cada componente
+verify-quick verify-normal: check-dirs
+	$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"
 
-verify-quick verify-normal verify-full deps:
-	@plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
-	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
-	if [ "$@" != deps ] && [ "$$mode" = review-only ]; then \
-		echo "$@: cambio documental; pruebas de aplicación no aplicables"; exit 0; \
-	fi; \
-	if [ "$@" != deps ] && { [ "$$mode" = component ] || [ "$$mode" = integration ]; }; then \
-		$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"; exit $$?; \
-	fi; \
-	for dir in $(VERIFY_DIRS); do \
-		echo "==> $@ in $$dir"; \
-		$(MAKE) --no-print-directory -C "$$dir" $@ REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)" || { echo "VERIFY_FAIL: $@ ($$dir)"; exit 1; }; \
+verify-pr: qa-pr-check ## Ejecuta el plan de impacto autorizado por la base.
+
+verify-full: check-dirs ## Verificación manual completa sobre HEAD.
+	$(MAKE) coverage-unit COVERAGE_APPS=
+	@set -e; for dir in $(filter-out test/quality,$(VERIFY_DIRS)); do \
+		$(MAKE) -C "$$dir" verify-full REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)"; \
 	done
+	$(PYTHON) test/quality/pr_gate.py check --base "$(BASE)" --path full --force
 
-verify-pr: check-dirs ## Elige verify-low, verify-normal o verify-full según el riesgo del cambio
-	@if [ "$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base)" = review-only ]; then \
-		echo "verify-pr: cambio documental; pruebas de aplicación no aplicables"; exit 0; \
-	fi; \
-	plan=$$($(PYTHON) .agent-workflow/test_scope.py --base "$(BASE)" --trusted-base --plan); \
-	mode=$$(printf '%s' "$$plan" | $(PYTHON) -c 'import json,sys; print(json.load(sys.stdin)["mode"])'); \
-	if [ "$$mode" = component ]; then $(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)"; exit $$?; fi; \
-	level="$(VERIFY_LEVEL)"; \
-	if [ -z "$$level" ]; then level=$$($(RISK) classify --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || level=critical; fi; \
-	case "$$level" in low|normal|critical) ;; *) level=critical ;; esac; \
-	if [ "$$level" != critical ]; then \
-		guard=$$($(DIFF_GUARD) --root "$(REPO_ROOT)" --base "$(BASE)" --output level 2>/dev/null) || guard=critical; \
-		if [ "$$guard" != none ]; then echo "verify-pr: diff-guard forces critical"; $(DIFF_GUARD) --root "$(REPO_ROOT)" --base "$(BASE)" || true; level=critical; fi; \
-	fi; \
-	echo "verify-pr: risk level $$level"; \
-	case "$$level" in \
-		low) $(MAKE) --no-print-directory verify-low ;; \
-		normal) $(MAKE) --no-print-directory verify-normal ;; \
-		*) $(MAKE) --no-print-directory verify-full ;; \
-	esac
+deps: check-dirs
+	@set -e; for dir in $(VERIFY_DIRS); do $(MAKE) -C "$$dir" deps REPO_ROOT="$(REPO_ROOT)"; done
 
 verify-low: ## Comprobaciones de archivos para cambios de riesgo bajo
 	@[ -f "$(REPO_ROOT)/.agent-workflow/risk.py" ] || { echo "VERIFY_ENV: .agent-workflow/risk.py not found"; exit 1; }

@@ -9,6 +9,7 @@ STATE=ROOT/'.local-quality'
 
 def pytest_addoption(parser):
     parser.addoption('--update-visuals', action='store_true', help='Actualizar referencias explícitamente; prohibido en CI')
+    parser.addoption('--impact-services', default='')
     parser.addoption('--integration-path', default='core')
 
 
@@ -27,6 +28,7 @@ def pytest_collection_modifyitems(config, items):
         'directus-akeneo':{'directus','akeneo','onix-sync'},
         'catalog':{'directus','akeneo','onix-sync','medusa','storefront'},
         'erp-medusa':{'directus','medusa','erpnext'},
+        'impact':set(config.getoption('--impact-services').split(',')) if path == 'impact' else set(),
         'full':{'directus','akeneo','onix-sync','medusa','storefront','erpnext','n8n'},
     }[path]
     selected, deselected=[],[]

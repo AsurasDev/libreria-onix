@@ -110,8 +110,8 @@ def test_project_api_helpers_and_main_branches(tmp_path, monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(project, 'graphql', lambda *a, **k: calls.append((a, k)) or ({'addProjectV2ItemById': {'item': {'id': 'item'}}} if 'addProject' in a[1] else {}))
     project.set_status('t', 'p', 'f', 'o', 'c'); assert len(calls) == 2
-    monkeypatch.setattr(project, '_request', lambda url, token, *a, **k: {'jobs': [{'name': 'verify-full', 'conclusion': 'failure'}]})
-    assert project.verify_full_failed('o/r', 1, 't')
+    monkeypatch.setattr(project, '_request', lambda url, token, *a, **k: {'jobs': [{'name': 'quality-gate', 'conclusion': 'failure'}]})
+    assert project.quality_failed('o/r', 1, 't')
     payload = tmp_path / 'event.json'; payload.write_text(json.dumps({'action': 'opened', 'issue': {'number': 1}}))
     assert project.main(['--dry-run', '--event-name', 'issues', '--event-path', str(payload)]) == 0
     payload.write_text(json.dumps({'action': 'noop'})); assert project.main(['--event-name', 'unknown', '--event-path', str(payload)]) == 0
@@ -148,7 +148,7 @@ def test_quality_runner_helpers_and_command_dispatch(tmp_path, monkeypatch, caps
     commands = []
     monkeypatch.setattr(runner, 'run', lambda args, **kwargs: commands.append(args) or SimpleNamespace(returncode=0, stdout='[]'))
     monkeypatch.setattr(runner, 'compose', lambda *args, **kwargs: commands.append(list(args)) or SimpleNamespace(returncode=0))
-    monkeypatch.setattr(runner, 'ROOT', tmp_path); monkeypatch.setattr(runner, 'PATHS', {'core': {'markers': 'core'}})
+    monkeypatch.setattr(runner, 'ROOT', tmp_path); monkeypatch.setattr(runner, 'PATHS', {'core': {**runner.PATHS['core'], 'markers': 'core'}})
     monkeypatch.setattr(runner, 'unit_suites', lambda: commands.append(['unit_suites']))
     runner.unit(); assert ['unit_suites'] in commands
     runner.STATE.mkdir(exist_ok=True); (runner.STATE / 'reports').mkdir()
@@ -165,10 +165,12 @@ def test_selected_checks_executes_component_integration_and_pact_plans(monkeypat
     calls = []
     monkeypatch.setattr(selected.subprocess, 'run', lambda args, **kwargs: calls.append(args) or SimpleNamespace())
     selected.run_components({'mode':'component','components':['apps/inventario','apps/libreria/backend'],'pacts':['literaria']}, install=True, target='verify-normal')
-    assert any('apps/inventario/bookstore_imports' in c for c in calls); assert any(c[:3] == ['npm','ci','--prefix'] for c in calls); assert any('consumer' in c for c in calls)
-    calls.clear(); selected.run_components({'mode':'integration','components':['apps/catalogo-libros'],'pacts':[]}, target='verify-full')
-    assert any('test/quality' in c for c in calls)
-    with pytest.raises(RuntimeError, match='component-only'): selected.run_components({'mode':'review-only','components':[]})
+    assert any('apps/inventario/bookstore_imports' in c for c in calls)
+    assert all('deps' in command for command in calls)
+    calls.clear(); selected.run_components({'mode':'integration','components':['apps/catalogo-libros'],'pacts':[]})
+    assert len(calls)==1 and 'apps/catalogo-libros' in calls[0]
+    selected.run_components({'mode':'review-only','components':[]})
+    with pytest.raises(RuntimeError, match='ruta'): selected.run_components({'mode':'blocked','reasons':['ruta']})
     with pytest.raises(RuntimeError, match='Unrecognized'): selected.run_components({'mode':'component','components':['evil'],'pacts':[]})
     monkeypatch.setattr(selected.subprocess, 'check_output', lambda *a, **k: json.dumps({'mode':'component','components':['apps/monitoring'],'pacts':[],'integration_path':'core'}))
     assert selected.read_plan('base','head')['components'] == ['apps/monitoring']
@@ -228,8 +230,6 @@ def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     gate.validate_or_run('review-only',plan={'mode':'review-only'});data=json.loads(gate.RECEIPT.read_text());assert data['review_required'] is False
     monkeypatch.setattr(gate,'require_coverage',lambda:'coverage-digest')
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
-    monkeypatch.setattr(gate,'impact_plan',lambda base:{'mode':'component','components':['x']})
-    gate.validate_or_run('component',force=True,plan={'mode':'component','components':['x']});assert 'component-checks' in gate.RECEIPT.read_text()
     gate.RECEIPT.unlink();gate.validate_or_run('core',force=True,plan={'mode':'integration'});assert any('run.py' in ' '.join(c) for c in calls);assert any('visual_coverage.py' in ' '.join(c) for c in calls);assert any('performance_coverage.py' in ' '.join(c) for c in calls);assert gate.RECEIPT.exists()
     monkeypatch.setattr(gate,'fingerprint',iter(['a','b']).__next__)
     with pytest.raises(RuntimeError,match='cambiaron'):gate.validate_or_run('core',force=True)
@@ -256,8 +256,6 @@ def test_pr_gate_fingerprint_clean_and_git_fallbacks(tmp_path, monkeypatch):
     gate.clean(tmp_path)
     monkeypatch.setattr(gate, 'git', lambda repo, *args: 'dirty')
     with pytest.raises(RuntimeError, match='guarda los cambios'): gate.clean(tmp_path)
-    monkeypatch.setattr(gate, 'git', lambda *args: (_ for _ in ()).throw(subprocess.CalledProcessError(1, 'git')))
-    assert gate.changed_paths('missing', tmp_path) == ['test/quality/run.py']
 
 
 def test_pr_gate_install_hooks_and_main_dispatch(tmp_path, monkeypatch, capsys):
@@ -279,8 +277,8 @@ def test_pr_gate_install_hooks_and_main_dispatch(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'install']); gate.main(); assert events == ['install']
     monkeypatch.setattr(gate, 'fingerprint', lambda: 'digest')
     monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'source-hash']); gate.main(); assert 'digest' in capsys.readouterr().out
-    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'mode': 'component', 'components': ['gate']})
-    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'plan']); gate.main(); assert capsys.readouterr().out.strip() == 'component'
+    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'version':2,'mode': 'component', 'components': ['gate']})
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'plan']); gate.main(); assert json.loads(capsys.readouterr().out)['mode'] == 'component'
     other = tmp_path / 'other'; other.mkdir()
     monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check', '--repo', str(other)])
     with pytest.raises(RuntimeError, match='raíz del monorepo'): gate.main()
@@ -291,7 +289,7 @@ def test_pr_gate_install_hooks_and_main_dispatch(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(gate.subprocess, 'run', lambda args, **kwargs: calls.append(args) or SimpleNamespace(returncode=0))
     monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'create-pr', '--', '--draft'])
     gate.main()
-    assert events[-2:] == ['clean', ('validate', 'component')]
+    assert events[-2:] == ['clean', ('validate', 'impact')]
     assert calls[-1][-1] == '--draft'
 
 
@@ -308,16 +306,11 @@ def test_pr_gate_cached_component_and_regular_check_outcomes(tmp_path, monkeypat
 
     monkeypatch.setattr(gate, 'valid_receipt', lambda *a, **k: False)
     monkeypatch.setattr(gate, 'require_coverage', lambda: 'coverage')
-    with pytest.raises(RuntimeError, match='plan changed'):
-        gate.validate_or_run('component', force=True, plan={'mode': 'integration'})
-    hashes = iter(['before', 'after'])
-    monkeypatch.setattr(gate, 'fingerprint', lambda: next(hashes))
-    monkeypatch.setattr(gate.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0))
-    with pytest.raises(RuntimeError, match='Sources changed'):
-        gate.validate_or_run('component', force=True, plan={'mode': 'component', 'components': ['gate']})
+    with pytest.raises(RuntimeError, match='Invalid impact plan'):
+        gate.validate_or_run('impact', force=True, plan={'mode': 'integration'})
 
     monkeypatch.setattr(gate, 'ROOT', tmp_path)
-    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'mode': 'component', 'components': ['gate']})
+    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'version':2,'mode': 'component', 'components': ['gate']})
     monkeypatch.setattr(gate, 'validate_or_run', lambda *a, **k: None)
     monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check'])
     gate.main()
@@ -422,7 +415,7 @@ def test_quality_runner_build_start_and_test_paths(tmp_path,monkeypatch):
     assert runner.png_dimensions(png)==(19,23)
     png.write_text('bad')
     with pytest.raises(RuntimeError,match='PNG inválida'):runner.png_dimensions(png)
-    calls=[];state=tmp_path/'.local-quality';monkeypatch.setattr(runner,'ROOT',tmp_path);monkeypatch.setattr(runner,'STATE',state);monkeypatch.setattr(runner,'PATHS',{'core':{'markers':'core'},'directus-akeneo':{'markers':'catalog'}})
+    calls=[];state=tmp_path/'.local-quality';monkeypatch.setattr(runner,'ROOT',tmp_path);monkeypatch.setattr(runner,'STATE',state);monkeypatch.setattr(runner,'PATHS',{'core':{**runner.PATHS['core'],'markers':'core'},'directus-akeneo':{**runner.PATHS['directus-akeneo'],'markers':'catalog'}})
     monkeypatch.setattr(runner,'run',lambda args,**kwargs:calls.append(('run',args,kwargs)) or SimpleNamespace(returncode=0,stdout='[]'))
     def fake_compose(*args,**kwargs):
         calls.append(('compose',args,kwargs))
@@ -465,7 +458,7 @@ def test_project_decisions_fields_and_main_mutations(tmp_path, monkeypatch, caps
     assert project.decide('pull_request', {'action': 'labeled', 'label': {'name': 'blocked'}, 'pull_request': pr}).check_blocked
     assert project.decide('pull_request', {'action': 'closed', 'pull_request': pr}).status == 'In Production'
     run = {'workflow_run': {'conclusion': 'failure', 'pull_requests': [{'number': 8}]}}
-    assert project.decide('workflow_run', run).needs_verify_full_check
+    assert project.decide('workflow_run', run).needs_quality_check
     assert project.decide('workflow_dispatch', {'inputs': {'number': '7'}}).error
     assert project.decide('workflow_dispatch', {'inputs': {'number': '8', 'kind': 'pr', 'smoke_passed': 'true', 'observed': 'TRUE'}}).linked
     assert project.has_blocked_reason([{'body': ' Blocked: waiting'}])
@@ -623,7 +616,7 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     calls = []
     state = tmp_path / '.local-quality'; state.mkdir(); (state / 'fixture.json').write_text('{}')
     monkeypatch.setattr(runner, 'ROOT', tmp_path); monkeypatch.setattr(runner, 'STATE', state)
-    monkeypatch.setattr(runner, 'PATHS', {'core': {'markers': 'core'}, 'full': {'markers': 'full'}})
+    monkeypatch.setattr(runner, 'PATHS', {'core': {**runner.PATHS['core'], 'markers': 'core'}, 'full': {**runner.PATHS['full'], 'markers': 'full'}})
     monkeypatch.setattr(runner, 'ENV', {})
 
     def fake_run(args, **kwargs):
@@ -690,8 +683,8 @@ def test_quality_runner_additional_branch_outcomes(tmp_path, monkeypatch):
     state = tmp_path / '.local-quality'; state.mkdir()
     monkeypatch.setattr(runner, 'ROOT', tmp_path); monkeypatch.setattr(runner, 'STATE', state)
     monkeypatch.setattr(runner, 'ENV', {})
-    monkeypatch.setattr(runner, 'PATHS', {'core': {'markers': 'core'},
-                                         'directus-akeneo': {'markers': 'catalog'}})
+    monkeypatch.setattr(runner, 'PATHS', {'core': {**runner.PATHS['core'], 'markers': 'core'},
+                                         'directus-akeneo': {**runner.PATHS['directus-akeneo'], 'markers': 'catalog'}})
     import quality.pr_gate as gate
     monkeypatch.setattr(gate, 'fingerprint', lambda: 'hash')
     monkeypatch.setattr(gate, 'git', lambda *args: 'head')

@@ -379,7 +379,7 @@ def test_local_gate_hashes_the_validated_coverage_summary(monkeypatch, tmp_path)
     monkeypatch.setattr(pr_gate, 'COVERAGE_SUMMARY', summary)
     monkeypatch.setattr(pr_gate, 'clean', lambda root: None)
     monkeypatch.setattr(pr_gate, 'git', lambda *args: 'head')
-    monkeypatch.setattr(pr_gate, 'valid_coverage', lambda data, head: data == {'evidence': 'exact'} and head == 'head')
+    monkeypatch.setattr(pr_gate, 'valid_coverage', lambda data, head, expected=None: expected is None and data == {'evidence': 'exact'} and head == 'head')
     assert pr_gate.require_coverage() == hashlib.sha256(summary.read_bytes()).hexdigest()
 
 

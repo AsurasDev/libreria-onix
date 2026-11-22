@@ -18,29 +18,30 @@ def read_plan(base, head=None):
 
 
 def run_components(plan, install=False, target="verify-quick"):
-    if plan['mode'] not in {'component', 'integration'} or not plan['components']:
-        raise RuntimeError('A component-only plan is required')
-    allowed = {
-        'apps/libreria/frontends/literaria', 'apps/libreria/frontends/filosofica',
-        'apps/libreria/frontends/segundazo', 'apps/libreria/backend',
-        'apps/catalogo-libros', 'apps/integraciones/n8n', 'apps/inventario',
-        'apps/enriquecimiento-editorial', 'apps/libreria/mercadopago', 'apps/monitoring',
-    }
-    for component in plan['components']:
-        if component not in allowed:
-            raise RuntimeError('Unrecognized component: ' + component)
-        # The inventory adapter lives in the Frappe app directory.
-        directory = component + '/bookstore_imports' if component == 'apps/inventario' else component
-        for target in (['deps', target] if install else [target]):
-            subprocess.run(['make', '-C', directory, target, 'REPO_ROOT=' + str(ROOT)],
-                           cwd=ROOT, check=True)
-    if plan['mode'] == 'integration':
-        subprocess.run(['make', '-C', 'test/quality', target, 'REPO_ROOT=' + str(ROOT)],
-                       cwd=ROOT, check=True)
-    if plan['mode'] == 'component' and plan['pacts']:
-        subprocess.run(['npm', 'ci', '--prefix', 'test/pact'], cwd=ROOT, check=True)
-        subprocess.run(['node', 'test/pact/run.mjs', 'consumer', *plan['pacts']],
-                       cwd=ROOT, check=True)
+    if plan['mode'] == 'blocked':
+        raise RuntimeError('; '.join(plan['reasons']))
+    if plan['mode'] == 'review-only':
+        print("Cambio documental; pruebas de aplicación no aplicables")
+        return
+    if plan['mode'] not in {'component', 'integration'}:
+        raise RuntimeError('Unrecognized impact mode')
+    from test_scope import COMPONENTS
+    allowed = set(COMPONENTS.values())
+    if not plan['components'] or not set(plan['components']) <= allowed:
+        raise RuntimeError('Unrecognized component in impact plan')
+    directories = [c + '/bookstore_imports' if c == 'apps/inventario' else c for c in plan['components']]
+    # npm installs in a shared workspace. Install backend pnpm dependencies last.
+    directories.sort(key=lambda c: c == 'apps/libreria/backend')
+    for directory in directories:
+        if directory == 'apps/pim':
+            continue  # Its adapter is the PHP coverage runner.
+        if install:
+            if directory == 'test/quality':
+                subprocess.run([sys.executable, '-m', 'pip', 'install', '-r', 'test/quality/requirements.lock'], cwd=ROOT, check=True)
+            else:
+                subprocess.run(['make', '-C', directory, 'deps', 'REPO_ROOT='+str(ROOT)], cwd=ROOT, check=True)
+        else:
+            subprocess.run(['make', '-C', directory, target, 'REPO_ROOT='+str(ROOT)], cwd=ROOT, check=True)
 
 
 def main():
@@ -48,7 +49,7 @@ def main():
     parser.add_argument('--base', default='origin/main')
     parser.add_argument('--head')
     parser.add_argument('--install', action='store_true')
-    parser.add_argument('--target', choices=['verify-quick', 'verify-normal', 'verify-full'], default='verify-quick')
+    parser.add_argument('--target', choices=['verify-quick', 'verify-normal'], default='verify-quick')
     args = parser.parse_args()
     run_components(read_plan(args.base, args.head), args.install, args.target)
 

@@ -121,32 +121,25 @@ def test_every_action_is_pinned_to_a_full_commit_sha():
             assert uses.startswith('./') or re.fullmatch(r'[\w.-]+/[\w./-]+@[0-9a-f]{40}',uses), f'{path.name}: {uses}'
 
 
-def test_required_verification_runs_automatically_without_label_jobs():
-    verify=workflow('verify.yml')
-    assert not {'labeled','unlabeled'} & set(verify['on']['pull_request']['types'])
-    assert 'verify-full' not in verify['jobs'] and verify['jobs']['verify-pr']['name']=='verify-pr'
-    assert 'reset-ready-label' not in verify['jobs']
-    full=workflow('verify-full.yml')
-    assert 'synchronize' in full['on']['pull_request']['types']
-    assert not {'labeled','unlabeled'} & set(full['on']['pull_request']['types'])
-    assert full['jobs']['verify-full']['name']=='verify-full'
-    assert 'ready-to-merge' not in (WORKFLOWS/'verify-full.yml').read_text()
-    assert 'verify-full' in workflow('project-status.yml')['on']['workflow_run']['workflows']
+def test_full_is_manual_and_scoped_checks_are_required():
+    automatic = workflow('quality.yml')
+    assert set(automatic['on']) == {'push', 'pull_request'}
+    assert set(automatic['jobs']['verify-pr']['needs']) == {'quality-gate','unit-coverage'}
+    assert automatic['jobs']['verify-pr']['if'] == 'always()'
+    manual = workflow('verify-full.yml')
+    assert set(manual['on']) == {'workflow_dispatch'}
+    assert 'make verify-full' in str(manual['jobs']['verify-full']['steps'])
+    assert 'Quality' in workflow('project-status.yml')['on']['workflow_run']['workflows']
 
 
-@pytest.mark.parametrize('name,job',[('verify.yml','verify-pr'),('verify-full.yml','verify-full')])
-def test_verify_jobs_wait_for_quality_gate_instead_of_running_docker_again(name,job):
-    data=workflow(name)['jobs'][job]
-    assert data['env']['QUALITY_GATE_WAIT']=='1'
-    assert data['permissions'].get('checks')=='read'
-    makefile=(ROOT/'test/quality/Makefile').read_text()
-    assert 'QUALITY_GATE_WAIT' in makefile and 'wait_check.py --check quality-gate' in makefile
-    assert workflow('quality.yml')['jobs']['quality-gate']['name']=='quality-gate'
-
-
-def test_ci_reads_diff_guard_from_the_base_branch():
-    text=(WORKFLOWS/'verify.yml').read_text()
-    assert 'git show "$BASE_SHA:.agent-workflow/diff_guard.py"' in text
+def test_automatic_jobs_use_the_base_policy_and_never_select_full():
+    body = (WORKFLOWS/'quality.yml').read_text()
+    assert 'make qa-pr-check BASE="$BASE_SHA"' in body
+    assert 'pr_gate.py plan --base "$BASE_SHA"' in body
+    for forbidden in ('make verify-full','make qa-ci','QA_PATH=full','--path full'):
+        assert forbidden not in body
+    policy = (ROOT/'.agent-workflow/test_scope.py').read_text()
+    assert "git(root, 'show', ancestor + ':.agent-workflow/diff_guard.py')" in policy
 
 
 # ---- Risk levels ---------------------------------------------------------------

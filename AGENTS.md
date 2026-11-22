@@ -2,13 +2,13 @@
 
 Antes de crear un pull request del monorepo:
 
-1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; para cambios ejecutables, el gate selecciona las comprobaciones por impacto con la política de la rama base. Los cambios internos reconocidos ejecutan comprobaciones del componente y contratos Pact disponibles; los cambios de fronteras ejecutan contratos, integración, E2E, visual y rendimiento del recorrido seleccionado. Los cambios compartidos o desconocidos conservan la validación completa. Los cambios exclusivamente documentales que reconoce la política de la rama base registran las pruebas de aplicación como no aplicables y conservan los checks automáticos.
-2. Crea el PR mediante `make pr PR_ARGS="--draft --fill"` desde la raíz. No ejecutes directamente `gh pr create` para omitir el gate. La cobertura se amplía a `catalog` o `full` cuando cambian sus fronteras; las dependencias faltantes deben fallar.
+1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; para cambios ejecutables, el gate selecciona las comprobaciones por impacto con la política de la rama base. El plan enumera los componentes, contratos y casos afectados. Las rutas desconocidas bloquean la validación. Los cambios exclusivamente documentales conservan los checks automáticos.
+2. Crea el PR mediante `make pr PR_ARGS="--draft --fill"` desde la raíz. El wrapper comprueba la vigencia del recibo antes de crear el PR.
 3. Un resultado de otra revisión, un mock de un servicio propio, una referencia visual recién generada en CI o una prueba omitida no cuentan como aprobación. Las referencias visuales se actualizan únicamente con `make qa-baselines`, se inspeccionan y se guardan en el commit.
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
 5. No crees un PR si las fuentes cambiaron desde la validación. El recibo de `.local-quality/pr-receipt.json` es local, expira y se vincula a HEAD y al contenido del monorepo.
 
-El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full` como checks obligatorios; se explica en la documentación.
+El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90` y `verify-pr` como checks obligatorios; se explica en la documentación.
 
 ## Continuidad entre sesiones
 - Al iniciar: lee PROGRESS.md antes de hacer cualquier cosa.
@@ -48,9 +48,9 @@ Ejecuta todo desde la raíz. Estos comandos se suman al gate anterior y no lo su
 
 | Comando | Qué hace |
 |---|---|
-| `make verify-quick` | Comprobaciones rápidas de cada componente antes de terminar una tarea. |
-| `make verify-pr` | Elige por riesgo: low ejecuta comprobaciones de archivos, normal lint/tipos/pruebas, critical o desconocido `verify-full`. |
-| `make verify-full` | Suite completa de cada componente, incluido `make qa-pr-check` (Docker). En CI no repite Docker: espera el check `quality-gate` del mismo commit. |
+| `make verify-quick` | Comprobaciones rápidas de los componentes afectados antes de terminar una tarea. |
+| `make verify-pr` | Ejecuta el mismo plan de impacto que `make qa-pr-check`. |
+| `make verify-full` | Ejecuta manualmente los adaptadores, la cobertura global y el recorrido Docker completo. |
 | `make verify-smoke BASE_URL=<url>` | Comprobación de solo lectura de un entorno desplegado. |
 | `python3 .agent-workflow/risk.py classify --base origin/main` | Muestra el nivel de riesgo del cambio actual. |
 
@@ -62,7 +62,7 @@ Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VER
 - No leas `.env`, `.env.*`, `secrets/`, claves ni credenciales.
 - No despliegues, no ejecutes migraciones contra entornos compartidos y no toques producción (Railway incluido). Los targets `make prod-*` y `apps/monitoring/deploy-service.py` son solo para personas: exigen `CONFIRM_PRODUCTION=yes` y una terminal interactiva, y `.claude/settings.json` los deniega junto con las herramientas MCP de Railway que escriben.
 - No debilites, omitas ni borres pruebas, linters o checks de CI para que la verificación pase.
-- Las rutas `critical` de `agent-risk.yml` necesitan `verify-full`; lo no clasificado es crítico. Ante la duda, ejecuta la validación completa.
+- Las rutas críticas conservan su clasificación de riesgo. Las fronteras sin regla bloquean el gate de impacto.
 - Los agentes nunca fusionan ni despliegan y nunca añaden la etiqueta `agent-ready`.
 - Los cambios de base de datos siguen expand and contract; un rollback no revierte datos.
 - El inventario local no usa stock ficticio ni compras reales en producción.
@@ -75,7 +75,7 @@ Una sola regla por momento; los `AGENTS.md` de cada componente remiten aquí.
 |---|---|
 | Terminar cualquier tarea | `make verify-quick` |
 | Abrir un PR | Guardar en commits, `make qa-pr-check` y `make pr PR_ARGS="--draft --fill"` |
-| Habilitar la fusión | Automáticamente cuando `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full` pasan sobre el mismo SHA |
+| Habilitar la fusión | Automáticamente cuando `quality-gate`, `unit-coverage-90` y `verify-pr` pasan sobre el mismo SHA |
 
 1. Ejecuta `make verify-quick` y lee el resultado. La política de la rama base evita ejecutar pruebas de aplicación para cambios exclusivamente documentales; informa que no aplican sin presentarlas como ejecutadas.
 2. Informa de lo que cambió, lo que se ejecutó y el resultado exacto: aprobado, `VERIFY_FAIL` o `VERIFY_ENV`.

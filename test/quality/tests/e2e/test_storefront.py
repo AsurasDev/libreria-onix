@@ -85,3 +85,30 @@ def test_checkout_address_survives_abandoned_payment_and_retry(page,customer,fix
     expect(page).to_have_url(re.compile(r'/checkout\?step=delivery$'),timeout=20000)
     addresses=customer.json('/store/customers/me/addresses')['addresses']
     assert sum(a['address_1']=='Calle prueba persistente 18' for a in addresses)==1
+
+    # Select another saved address through the UI and verify the resulting order in Medusa.
+    street = 'Calle QA ' + cart['id']
+    customer.json('/store/customers/me/addresses', method='POST', json={
+        'first_name': 'Prueba', 'last_name': 'Selector', 'address_1': street,
+        'postal_code': '050001', 'city': 'Medellín', 'province': 'Antioquia', 'country_code': 'co',
+    })
+    saved = next(a for a in customer.json('/store/customers/me/addresses')['addresses'] if a['address_1'] == street)
+    try:
+        page.goto(BASE+'/checkout?step=address')
+        page.get_by_test_id('shipping-address-select').click()
+        page.get_by_test_id('shipping-address-option').filter(has_text=street).click()
+        page.get_by_test_id('submit-address-button').click()
+        expect(page).to_have_url(re.compile(r'/checkout\?step=delivery$'), timeout=20000)
+        cart_path = '/store/carts/' + cart['id']
+        assert customer.json(cart_path)['cart']['shipping_address']['address_1'] == street
+        options = customer.json('/store/shipping-options', params={'cart_id': cart['id']})['shipping_options']
+        customer.json(cart_path+'/shipping-methods', method='POST', json={'option_id': options[0]['id']})
+        payment = customer.json('/store/payment-collections', method='POST', json={'cart_id': cart['id']})['payment_collection']
+        customer.json('/store/payment-collections/'+payment['id']+'/payment-sessions', method='POST',
+                      json={'provider_id': 'pp_system_default'})
+        result = customer.json(cart_path+'/complete', method='POST')
+        assert result['type'] == 'order'
+        assert result['order']['shipping_address']['address_1'] == street
+        assert result['order']['shipping_address']['city'] == 'Medellín'
+    finally:
+        customer.json('/store/customers/me/addresses/'+saved['id'], method='DELETE')

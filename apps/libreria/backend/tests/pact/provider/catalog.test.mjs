@@ -19,7 +19,8 @@ test('Medusa satisfies the catalog contracts of all three storefronts', async ()
     resolve(root, 'test/quality/compose.yaml'), 'exec', '-T', 'medusa',
     'node', '/quality/export-pact-state.cjs',
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
-  const names = ['literaria', 'filosofica', 'segundazo'];
+  const names = (process.env.PACT_STORES ?? 'literaria,filosofica,segundazo').split(',');
+  if (!names.every(name => ['literaria', 'filosofica', 'segundazo'].includes(name))) throw new Error('Unknown Pact store');
   const files = await readdir(pactDirectory);
   const contracts = names.map((name) => {
     const filename = name + '-medusa-store.json';

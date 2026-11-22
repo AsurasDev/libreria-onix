@@ -75,7 +75,8 @@ def build_images(path='core'):
             run(['docker','build','--platform','linux/amd64','--label','org.literaria.source-hash='+ENV['QUALITY_SOURCE_HASH'],'-t','libreria-quality-backend-base:local','apps/libreria/backend'])
         compose('build',*(['tools','runner'] if path=='directus-akeneo' else ['tools','medusa','runner']))
 
-def start_services(path='core'):
+def start_services(path='core', services=None):
+    selected = set(PATHS[path]['services']) if services is None else set(services)
     (STATE/'tls').mkdir(exist_ok=True)
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
     with phase('directus'):
@@ -83,10 +84,13 @@ def start_services(path='core'):
         compose('run','--rm','-T','--no-deps','tools','npm','run','bootstrap')
         compose('run','--rm','-T','--no-deps','tools','node','/quality/install-content-index.mjs')
         compose('run','--rm','-T','--no-deps','tools','node','/quality/seed-directus.mjs')
-    if path in ('catalog','directus-akeneo','full'):
+    if 'akeneo' in selected:
         from extras import prepare_catalog
         with phase('catalog'):prepare_catalog(compose,ENV,STATE)
-        if path=='directus-akeneo':
+        if 'medusa' not in selected and 'storefront' not in selected and 'erpnext' not in selected:
+            if 'n8n' in selected:
+                from extras import prepare_orchestration
+                prepare_orchestration(compose, include_used=False)
             (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
             return
     medusa_start=time.monotonic()
@@ -98,13 +102,13 @@ def start_services(path='core'):
     elif probe.returncode:raise RuntimeError('No se pudo comprobar el usuario local de Medusa')
     compose('exec','-T','medusa','npx','medusa','exec','/quality/seed-medusa.cjs')
     print(f'Quality phase medusa: {time.monotonic()-medusa_start:.1f}s',flush=True)
-    if path in ('erp-medusa','full'):
+    if 'erpnext' in selected:
         from extras import prepare_erp
         with phase('erp'):prepare_erp(compose,ENV,STATE)
-    if path=='full':
+    if 'n8n' in selected:
         from extras import prepare_orchestration
         with phase('orchestration'):prepare_orchestration(compose)
-    if path not in ('directus-medusa','directus-akeneo','erp-medusa'):
+    if 'storefront' in selected:
         with phase('storefront'):
             if os.environ.get('QUALITY_PREBUILT')!='1':compose('build','storefront')
             compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
