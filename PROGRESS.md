@@ -10,7 +10,11 @@ Rama `codex/harness-mutation`, a partir de `develop` (`0bf0e02`). El usuario pre
 - **Validación:** 489 pruebas del gate; la cobertura del gate queda en 94,4 % de líneas, 90,7 % de ramas y 96,5 % de funciones; `make verify-quick BASE=origin/develop` terminó con código 0; el plan contra `develop` es `component` (gate).
 - **Mediciones reales:** medusa detecta sus 3 mutaciones de dominio con pruebas reales. erp detecta 3 de 4: sus 2 de dominio, más 1 de 2 genéricas; sobrevive `setup.py:108`, `update_modified=False → True`.
 
-Siguiente paso exacto: PR contra `develop`; después, medir el resto de apps, escribir catálogos de dominio para las demás y cubrir los supervivientes reales.
+- **Resto de apps (23 nov):** con 5 genéricas y semilla 1, payments detectó 5 de 5, filosofica 4, literaria, segundazo, n8n y gate 3, enrichment 2, y catalog y monitoring 1. Un superviviente de monitoring era falso: la herramienta mutaba un docstring de varias líneas. Ahora `string_block_lines` excluye las cadenas triples de Python.
+- **Supervivientes cubiertos (commit `995eae9`):** hay pruebas nuevas y catálogos de dominio para monitoring (guarda de despliegue sin terminal, sonda sintética con el botón deshabilitado), n8n (filtro de Segundazo, `safeStart`), enrichment (extractores activos, sinopsis sin origen, logo de Anagrama), catalog (`resource_url` obligatorio, campos genéricos visibles), gate (`with_unit` de `run.py`) y literaria (añadir sin variante). `MUTANTS=0` detecta las 11 de dominio.
+- **Sin cubrir a propósito:** cambios de estado de UI en filosofica y segundazo, `profile-phone` en su estado inicial, `seed-medusa.cjs` del gate, `is_indexed ?? false` y `sample-data` en catalog, `headless` del sintético y erp `setup.py:108`. Las copias de `AddToCart` en filosofica y segundazo son implementaciones distintas y no se evaluaron.
+
+Siguiente paso exacto: relanzar el CI de #54 cuando se resuelva la facturación de GitHub; después, catálogos para filosofica, segundazo y payments, y cubrir erp `setup.py:108`.
 
 ## Gate full manual y validación por impacto — 22 de noviembre de 2026
 
