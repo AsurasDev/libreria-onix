@@ -96,6 +96,10 @@ def test_unclassified_paths_block_without_running_anything(path):
 
 def test_known_harness_change_and_mixed_frontiers():
     assert policy.plan_paths(['Makefile'])['coverage'] == ['gate']
+    # The agents' permission rules run the gate's policy tests; other .claude files do not.
+    settings = policy.plan_paths(['.claude/settings.json'])
+    assert settings['mode'] == 'component' and settings['components'] == ['test/quality']
+    assert policy.plan_paths(['.claude/settings.local.json'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
     plan = policy.plan_paths(paths+paths)
     assert plan['routes'] == ['erp-channel','onix-event']
