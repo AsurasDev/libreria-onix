@@ -1,0 +1,23 @@
+[
+  {
+    "id": "snapshot-stock-negativo",
+    "path": "src/api/admin/erpnext/snapshot/route.ts",
+    "find": "b.stocked_quantity < 0",
+    "replace": "b.stocked_quantity < -1",
+    "why": "ERPNext podría publicar un stock negativo en Medusa."
+  },
+  {
+    "id": "snapshot-precio-cero",
+    "path": "src/api/admin/erpnext/snapshot/route.ts",
+    "find": "b.approved_price <= 0)",
+    "replace": "b.approved_price < 0)",
+    "why": "Se publicaría un libro con precio aprobado cero."
+  },
+  {
+    "id": "usado-con-dos-ejemplares",
+    "path": "src/api/admin/erpnext/snapshot/route.ts",
+    "find": "b.stocked_quantity > 1)",
+    "replace": "b.stocked_quantity > 2)",
+    "why": "Un ejemplar usado admitiría dos unidades de stock físico."
+  }
+]

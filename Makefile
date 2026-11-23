@@ -159,6 +159,21 @@ pr: ## Valida antes de crear PR; PR_ARGS permite elegir opciones
 
 .PHONY: qa-up qa-test qa qa-all qa-full qa-ci qa-contracts contract-coverage integration-coverage e2e-coverage visual-coverage performance-coverage qa-integration qa-e2e qa-visual qa-performance qa-baselines qa-down qa-hooks qa-pr-check pr
 
+# Mutación local del harness: manual, fuera de verify-*, del gate y del CI.
+APPS ?=
+MUTANTS ?= 5
+SEED ?= 1
+MIN_SCORE ?= 100
+MUTATION_TIMEOUT ?= 900
+
+harness-mutation: ## Daña las apps (APPS="erp medusa", MUTANTS=5) y exige que sus checks lo detecten
+	python3 .agent-workflow/mutation --apps $(APPS) --mutants "$(MUTANTS)" --seed "$(SEED)" --min-score "$(MIN_SCORE)" --timeout "$(MUTATION_TIMEOUT)"
+
+harness-mutation-list: ## Lista las apps que admite harness-mutation
+	python3 .agent-workflow/mutation --list
+
+.PHONY: harness-mutation harness-mutation-list
+
 # Entorno de pruebas reproducible en macOS Apple Silicon.
 COLIMA_CPU ?= 4
 COLIMA_MEMORY ?= 12
