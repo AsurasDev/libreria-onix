@@ -96,18 +96,6 @@
       "mcp__railway__update-service",
       "mcp__railway__update-volume",
       "mcp__railway__update-webhook"
-    ],
-    "ask": [
-      "Edit(./.github/**)",
-      "Edit(./Makefile)",
-      "Edit(./**/Makefile)",
-      "Edit(./AGENTS.md)",
-      "Edit(./CLAUDE.md)",
-      "Edit(./REVIEW.md)",
-      "Edit(./CODEOWNERS)",
-      "Edit(./agent-risk.yml)",
-      "Edit(./.agent-workflow/**)",
-      "Edit(./.claude/**)"
     ]
   }
 }
