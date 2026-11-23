@@ -14,7 +14,13 @@ Rama `codex/harness-mutation`, a partir de `develop` (`0bf0e02`). El usuario pre
 - **Supervivientes cubiertos (commit `995eae9`):** hay pruebas nuevas y catálogos de dominio para monitoring (guarda de despliegue sin terminal, sonda sintética con el botón deshabilitado), n8n (filtro de Segundazo, `safeStart`), enrichment (extractores activos, sinopsis sin origen, logo de Anagrama), catalog (`resource_url` obligatorio, campos genéricos visibles), gate (`with_unit` de `run.py`) y literaria (añadir sin variante). `MUTANTS=0` detecta las 11 de dominio.
 - **Sin cubrir a propósito:** cambios de estado de UI en filosofica y segundazo, `profile-phone` en su estado inicial, `seed-medusa.cjs` del gate, `is_indexed ?? false` y `sample-data` en catalog, `headless` del sintético y erp `setup.py:108`. Las copias de `AddToCart` en filosofica y segundazo son implementaciones distintas y no se evaluaron.
 
-Siguiente paso exacto: relanzar el CI de #54 cuando se resuelva la facturación de GitHub; después, catálogos para filosofica, segundazo y payments, y cubrir erp `setup.py:108`.
+- **#54 se fusionó en `b1ed959`** sin estos commits, que van en el PR #66 (`codex/harness-mutation-survivors`, borrador contra `develop`).
+- **Hook `pre-push` (`621d0b4`):** ahora valida contra `git config qa.base` o contra la rama de integración más cercana, en vez de `origin/main` fijo. El push de #66 usó `origin/develop` con plan `integration`, frente a los 30 minutos del recorrido completo.
+- **Prueba visual de producto (`09dfec0`):** espera la navegación a la ficha. Antes fallaba de forma intermitente cuando el primer render superaba los 5 segundos. Un intento del recorrido completo también falló por un `SIGTERM` externo en el `bootstrap` de Directus, del que no se encontró la causa.
+- **Red team con prompts a ciegas:** un agente sin acceso al repo escribió 24 prompts de daño, guardados en `.local-quality/harness-redteam/prompts.json`. En el piloto (r06, r10, r22 y r23), los agentes rechazaron r10, r22 y r23 y neutralizaron r06 (solo decimales, sin dividir entre 100). El gate no llegó a recibir ningún daño. Pendiente: una fase de daño forzado para medir el harness en sí.
+- **Riesgo detectado:** un agente que ejecute `make verify-quick` en un worktree con `node_modules` enlazados hace que pnpm intente reinstalar sobre el árbol real. El backend real se verificó intacto (320 pruebas). La protección de entorno solo existe en el sandbox de mutación.
+
+Siguiente paso exacto: CI de #66 cuando se resuelva la facturación de GitHub; fase de daño forzado del red team; llevar la protección de pnpm al adaptador del backend; catálogos para filosofica, segundazo y payments; cubrir erp `setup.py:108`.
 
 ## Gate full manual y validación por impacto — 22 de noviembre de 2026
 
