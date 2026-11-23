@@ -63,6 +63,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(data['synopsis'],'Texto sin párrafo.')
         self.assertEqual(data['translators'],[{'name':'Ana Pérez'}])
         self.assertEqual(data['collections'],['Panorama'])
+    def test_anagrama_logo_comes_only_from_its_own_organization(self):
+        book={'@type':'Book','isbn':'9788433980830','name':'Libro'}
+        logo='https://www.anagrama-ed.es/img/logo.png'
+        for organization,expected in [
+            ({'name':'Editorial Anagrama','logo':logo},logo),
+            ({'name':'Otra editorial','logo':'https://www.anagrama-ed.es/img/otra.png'},None),
+            ({'name':'Editorial Anagrama','logo':{'url':logo}},None),
+        ]:
+            with self.subTest(organization=organization['name']):
+                raw='<script type="application/ld+json">'+json.dumps({'@graph':[book,{'@type':'Organization',**organization}]})+'</script>'
+                response=HtmlResponse(url='https://www.anagrama-ed.es/libro/panorama/x/9788433980830/x',body=raw.encode(),encoding='utf-8')
+                self.assertEqual(parse_book(response,'9788433980830')['publisher_logo_url'],expected)
     def test_synopsis_keeps_inline_names_inside_real_paragraphs(self):
         raw='<script type="application/ld+json">'+json.dumps({'@type':'Book','isbn':'9788433980830','name':'Libro'})+'</script><h2>Sinopsis</h2><div><p>Escrito para <em>Open City</em>, una revista.</p><p>Segundo <strong>párrafo</strong>.</p></div>'
         response=HtmlResponse(url='https://www.anagrama-ed.es/libro/panorama/x/9788433980830/x',body=raw.encode(),encoding='utf-8')

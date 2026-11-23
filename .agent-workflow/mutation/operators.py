@@ -69,6 +69,32 @@ def outside_strings(line, position):
     return all(prefix.count(quote) % 2 == 0 for quote in ('"', "'", '`'))
 
 
+def string_block_lines(lines):
+    """Numbers of the lines that open, continue or close a Python triple-quoted string.
+
+    A docstring spans several lines, so the per-line quote check cannot see it.
+    """
+    skipped, delimiter = set(), None
+    for number, text in enumerate(lines, 1):
+        position, touched = 0, delimiter is not None
+        while True:
+            if delimiter is not None:
+                end = text.find(delimiter, position)
+                if end < 0:
+                    break
+                delimiter, position = None, end + 3
+            else:
+                opened = [(text.find(quote, position), quote) for quote in ('"""', "'''")
+                          if text.find(quote, position) >= 0]
+                if not opened:
+                    break
+                start, delimiter = min(opened)
+                position, touched = start + 3, True
+        if touched:
+            skipped.add(number)
+    return skipped
+
+
 def line_mutants(app, path, number, text):
     stripped = text.strip()
     if not stripped or stripped.startswith(SKIPPED_LINE):
@@ -101,8 +127,10 @@ def candidates(root, app, directory, exclude=()):
             lines = (root / path).read_text(encoding='utf-8').splitlines(keepends=True)
         except (OSError, UnicodeDecodeError):
             continue
+        strings = string_block_lines(lines) if language(path) == 'py' else set()
         for number, text in enumerate(lines, 1):
-            found.extend(line_mutants(app, path, number, text))
+            if number not in strings:
+                found.extend(line_mutants(app, path, number, text))
     return found
 
 

@@ -90,3 +90,17 @@ test('successful feedback schedules one bounded reset and cleans its timer', () 
     assert.match(JSON.stringify(x.tree), /Añadido a tu bolsa/)
   } finally { Object.assign(globalThis, previous) }
 })
+
+test('the add button needs a sellable identity and enough stock unless backorders are allowed', () => {
+  const addButton = x => findAll(x.tree, node => node.props.className === 'pdp__add')[0]
+  for (const [name, book, qty, enabled] of [
+    ['stocked local copy', { ...base, variantId: 'local', stock: 2, allowBackorder: false }, 2, true],
+    ['backorder without stock', { ...base, stock: 0, allowBackorder: true }, 5, true],
+    ['stock but no sellable variant', { ...base, variantId: undefined, stock: 2, allowBackorder: false }, 1, false],
+    ['more copies than stock', { ...base, variantId: 'local', stock: 2, allowBackorder: false }, 3, false],
+    ['sold out', { ...base, variantId: 'local', stock: 0, allowBackorder: false }, 1, false],
+  ]) {
+    const add = addButton(setup({ book, states: [book.variantId, qty, false, null] }))
+    assert.equal(add.props.disabled, !enabled, name)
+  }
+})

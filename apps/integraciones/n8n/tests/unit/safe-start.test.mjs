@@ -70,8 +70,23 @@ test('imports only the versioned workflow, disables retired workflows and duplic
   assert.equal(imported.id, 'keep');
   assert.equal(imported.active, true);
   for (const key of ['versionId', 'activeVersionId', 'versionCounter']) assert(!(key in imported));
+  assert.equal(run.result.safeStart, true);
   assert.equal(run.result.retiredDisabled, 1);
   assert.equal(run.result.duplicatesDisabled, 1);
+});
+
+test('the Segundazo workflow is retired unless it is enabled, and only it is spared', async () => {
+  const workflows = [{ id: 'keep', name }, { id: 'used', name: usedName }, { id: 'retired', name: 'Old workflow' }];
+  const env = { SEGUNDAZO_WORKFLOW_ENABLED: 'true', SEGUNDAZO_WEBHOOK_TOKEN: 'qa-token', SEGUNDAZO_MEDUSA_API_KEY: 'qa-key', MEDUSA_BASE_URL: 'http://medusa.invalid' };
+  const disabled = run => run.commands.filter(args => args.includes('--active=false')).map(args => args[1]);
+  const enabled = await boot({ env, workflows });
+  assert.equal(enabled.error, undefined);
+  assert.deepEqual(disabled(enabled), ['--id=retired']);
+  assert.equal(enabled.result.retiredDisabled, 1);
+  const off = await boot({ workflows });
+  assert.equal(off.error, undefined);
+  assert.deepEqual(disabled(off), ['--id=used', '--id=retired']);
+  assert.equal(off.result.retiredDisabled, 2);
 });
 
 test('first installation uses a stable workflow identity', async () => {
