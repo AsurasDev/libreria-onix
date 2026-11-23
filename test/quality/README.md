@@ -193,6 +193,56 @@ No se cambia la protección de las ramas ni se crea un PR durante la instalació
 
 Referencias: [Playwright Python en Docker](https://playwright.dev/python/docs/docker), [plugin pytest y trazas](https://playwright.dev/python/docs/test-runners), [checks obligatorios de GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
 
+## Mutación local del harness
+
+`make harness-mutation` comprueba que las pruebas de cada app detectan fallos reales. Para cada app elegida:
+
+1. Ejecuta su `make verify-quick` sin cambios. Si no pasa, la app queda como no verificada (`VERIFY_ENV`) y no se cuenta.
+2. Reúne sus mutaciones:
+   - **de dominio:** todas las declaradas en `.agent-workflow/mutation/catalog/<app>.json`, que siempre se ejecutan;
+   - **genéricas:** `MUTANTS` elegidas con la semilla `SEED`, cada una con un operador cambiado en el código de la app (comparaciones, `&&`/`||`, `and`/`or`, `true`/`false`, `not` y `± 1`).
+3. Ejecuta de nuevo los checks de la app con cada mutación. Un mutante queda **detectado** si los checks fallan o agotan el tiempo; si siguen pasando, **sobrevive** y señala un hueco en las pruebas.
+
+```bash
+make harness-mutation-list                               # apps disponibles
+make harness-mutation APPS="erp medusa"                  # catálogo + 5 genéricas por app
+make harness-mutation APPS=erp MUTANTS=10 SEED=7 MIN_SCORE=80
+make harness-mutation                                    # todas las apps (lento)
+```
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `APPS` | todas | nombres de `harness-mutation-list`, separados por espacio o coma |
+| `MUTANTS` | `5` | mutaciones genéricas por app; `0` deja solo las del catálogo |
+| `SEED` | `1` | cambia la selección de mutantes; con la misma semilla y el mismo HEAD el resultado es reproducible |
+| `MIN_SCORE` | `100` | porcentaje mínimo de mutantes detectados por app |
+| `MUTATION_TIMEOUT` | `900` | segundos por ejecución de checks |
+
+Salida: código 0 si todas las apps alcanzan `MIN_SCORE`, `VERIFY_FAIL: harness-mutation: <apps>` si alguna queda por debajo y `VERIFY_ENV` si alguna no pudo medirse. El informe con cada superviviente (archivo, línea, antes y después) queda en `.local-quality/mutation/report.json`, y los logs de cada ejecución en `.local-quality/mutation/logs/`.
+
+- **Qué se muta:** solo los commits de `HEAD`; los cambios sin guardar no se incluyen.
+- **Dónde:** en un worktree desechable, `.local-quality/mutation/worktree`, con las dependencias instaladas (`node_modules`, `.venv`) enlazadas, y se borra al terminar. El árbol de trabajo no se modifica.
+- **Qué no se muta:** pruebas, fixtures, migraciones, configuración y el propio ejecutor (`.agent-workflow/mutation/`).
+- **Mutantes equivalentes:** un superviviente puede no cambiar el comportamiento, así que conviene revisarlo antes de escribir una prueba.
+- **Alcance:** es una herramienta manual y local; no forma parte de `verify-*`, del gate ni del CI. `pim` queda fuera porque no sigue el contrato `verify-*`.
+- **Enlaces de workspace:** los paquetes enlazados apuntan al árbol real, así que una app que importe otra a través de `node_modules` prueba la versión sin mutar de esa otra.
+
+### Catálogo de mutaciones de dominio
+
+Cada entrada describe un fallo de negocio concreto. `path` es relativo al directorio del adaptador de la app (para `erp`, `apps/inventario/bookstore_imports`):
+
+```json
+{"id": "reservas-ignoradas", "path": "bookstore_imports/local_inventory.py",
+ "find": "elif row['quantity'] < reserved:", "replace": "elif row['quantity'] < 0:",
+ "why": "Una conciliación dejaría el stock por debajo de las reservas comprometidas."}
+```
+
+`find` tiene que aparecer exactamente una vez, en una sola línea. Si el código cambia y el texto deja de aparecer, la app queda en `VERIFY_ENV` con el motivo `Mutación de catálogo obsoleta`, nunca se omite en silencio; una prueba unitaria del gate comprueba que los catálogos versionados siguen coincidiendo con el código.
+
+### Dónde vive y qué evalúa el gate
+
+El ejecutor está en `.agent-workflow/mutation/` y sus pruebas en `test/quality/tests/unit/harness_mutation/`. La política de impacto ya clasifica ambas rutas como código del gate, así que un cambio allí solo ejecuta las pruebas unitarias del gate, su cobertura y la protección de la base. El gate revisa el código del ejecutor, pero nunca lanza la campaña de mutación.
+
 ## Artefactos y limpieza
 
 Los JUnit XML, capturas, diferencias, trazas y métricas quedan en `.local-quality/reports/`. Los tokens del comprador ficticio y credenciales OAuth locales se guardan fuera de Git en `.local-quality/fixture.json` y `runtime.json`; no se incluyen como artefactos de CI. `make qa-down` elimina únicamente contenedores, redes y volúmenes del proyecto `literaria-quality`, conservando referencias e informes.

@@ -1,5 +1,17 @@
 # PROGRESS
 
+## Mutación local del harness — 22 de noviembre de 2026
+
+Rama `codex/harness-mutation`, a partir de `develop` (`0bf0e02`). El usuario prefirió el monorepo a otro repo o a un submódulo, porque la política v2 bloquea los submódulos. El ejecutor es el paquete `.agent-workflow/mutation/` y sus pruebas están en `test/quality/tests/unit/harness_mutation/`. La política de la base ya clasifica esas dos rutas como código del gate; `test/quality/mutation.py` o `test/mutation/` habrían quedado `blocked`.
+
+- **Comandos:** `make harness-mutation APPS="erp medusa" MUTANTS=5 SEED=1 MIN_SCORE=100` y `make harness-mutation-list`. Es manual y local, fuera de `verify-*`, del gate, de los hooks y del CI.
+- **Mutaciones:** las de dominio del catálogo (`catalog/<app>.json`) se ejecutan siempre; las genéricas son `MUTANTS` operadores. Una entrada de catálogo obsoleta deja la app en `VERIFY_ENV`.
+- **Seguridad:** el worktree enlaza los `node_modules`/`.venv` reales. Por eso el entorno de los checks retira `CI` y desactiva `verify-deps-before-run` de pnpm: sin eso, pnpm intentó reinstalar y, con `CI=true`, habría vaciado el `node_modules` real. Se comprobó que no llegó a tocarlo.
+- **Validación:** 489 pruebas del gate; la cobertura del gate queda en 94,4 % de líneas, 90,7 % de ramas y 96,5 % de funciones; `make verify-quick BASE=origin/develop` terminó con código 0; el plan contra `develop` es `component` (gate).
+- **Mediciones reales:** medusa detecta sus 3 mutaciones de dominio con pruebas reales. erp detecta 3 de 4: sus 2 de dominio, más 1 de 2 genéricas; sobrevive `setup.py:108`, `update_modified=False → True`.
+
+Siguiente paso exacto: PR contra `develop`; después, medir el resto de apps, escribir catálogos de dominio para las demás y cubrir los supervivientes reales.
+
 ## Gate full manual y validación por impacto — 22 de noviembre de 2026
 
 La rama local separa la suite global manual del gate automático. La selección automática usa el ancestro común, reúne fronteras y bloquea los cambios sin regla. En el checkout de dirección, la imagen de Literaria limita su comprobación interna a esa tienda. El movimiento de stock de Segundazo se validó con ERPNext y las consultas públicas de ambos canales en Medusa (JUnit, 12,28 s). El ejemplo documental registró cero servicios y cero suites de aplicación.

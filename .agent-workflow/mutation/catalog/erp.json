@@ -1,0 +1,16 @@
+[
+  {
+    "id": "reservas-ignoradas",
+    "path": "bookstore_imports/local_inventory.py",
+    "find": "elif row['quantity'] < reserved:",
+    "replace": "elif row['quantity'] < 0:",
+    "why": "Una conciliación dejaría el stock por debajo de las reservas comprometidas de la bodega."
+  },
+  {
+    "id": "stock-sin-costo",
+    "path": "bookstore_imports/local_inventory.py",
+    "find": "if row['quantity'] > 0 and valuation <= 0:",
+    "replace": "if row['quantity'] > 0 and valuation < 0:",
+    "why": "Se aceptaría stock local con costo de valoración cero."
+  }
+]
