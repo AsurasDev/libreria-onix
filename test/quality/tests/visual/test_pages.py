@@ -14,7 +14,13 @@ def test_visual_page(page,request,fixture,viewport,name,path):
     page.set_viewport_size(viewport)
     if path is None:
         page.goto('https://storefront-tls:8443/busqueda?q='+fixture['books'][0]['isbn13'])
-        page.locator('.book-row').filter(has_text=fixture['books'][0]['title']).locator('.book-row__link').click()
+        link=page.locator('.book-row').filter(has_text=fixture['books'][0]['title']).locator('.book-row__link')
+        href=link.get_attribute('href')
+        assert href and href.startswith('/producto/')
+        link.click()
+        # A cold product render can exceed the 5 s assertion budget: wait for the
+        # client navigation itself, so the heading check never sees the search page.
+        page.wait_for_url('**'+href)
     elif name=='search':
         # The visual state must not race the analytics write triggered by the
         # initial query. The POST contract is covered separately; here the GET
