@@ -1,0 +1,60 @@
+/* ============================================
+   Filosófica — sistema visual (docs/design/filosofica/vrin.css)
+   Los tokens viven bajo .fi para no alterar las páginas que todavía
+   usan el estilo heredado de Literaria. Cada pieza nueva se monta dentro
+   de un elemento .fi (inicio, nav, pie).
+   ============================================ */
+
+.fi {
+  --paper: #E2DCCF;
+  --ink: #1B1814;
+  --spine: #A9A7A2;
+  --bg: #E2DCCF;
+  --fg: #1E1A16;
+  --fg-soft: #3D372F;
+  --fg-muted: #6E665A;
+  --accent: #C2914F;
+  --alt: #6B6458;
+  --gold: #C2914F;
+
+  --font-display: var(--font-dm-serif), "DM Serif Display", Georgia, serif;
+  --font-serif: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  --plate: url("./filosofica/plate.svg");
+  --plate-cover: url("./filosofica/plate-cover.svg");
+  --facets: url("./filosofica/facets.svg");
+
+  /* Sombreado facetado: tres planos sobre el color de fondo del bloque. */
+  --facet-shade:
+    linear-gradient(118deg, transparent 58%, color-mix(in oklab, var(--ink) 11%, transparent) 58%),
+    linear-gradient(62deg, color-mix(in oklab, #fff 14%, transparent) 0 24%, transparent 24%),
+    linear-gradient(160deg, transparent 70%, color-mix(in oklab, var(--ink) 7%, transparent) 70%);
+
+  /* Polígonos de los bloques facetados. */
+  --facet-clip: polygon(0 8%, 100% 0, 96% 100%, 3% 90%);
+  --facet-clip-tile: polygon(0 6%, 100% 0, 97% 100%, 3% 94%);
+
+  color: var(--fg);
+  font-family: var(--font-serif);
+}
+
+/* Bloque de acento facetado reutilizable. */
+.fi-facet {
+  background: var(--facet-shade), var(--facet-color, var(--accent));
+  clip-path: var(--facet-clip);
+}
+
+/* Superficie con textura de portada sobre un color (--surface). */
+.fi-plate {
+  background-color: var(--surface, var(--paper));
+  background-image: var(--plate-cover), var(--facets), linear-gradient(var(--paper), var(--paper));
+  background-size: cover, cover, auto;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.fi :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

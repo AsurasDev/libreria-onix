@@ -1,4 +1,4 @@
-import { storeName } from "@lib/store-brand"
+import { storeDescription, storeName } from "@lib/store-brand"
 import { Metadata } from "next"
 import { getFeaturedBooks } from "@modules/literaria/lib/featured-books"
 import Hero from "@modules/literaria/templates/home/Hero"
@@ -15,8 +15,7 @@ export const metadata: Metadata = {
   title: {
     absolute: `${storeName} — Librería · Bogotá`,
   },
-  description:
-    "Librería online de ficción, ensayo y poesía de distintas épocas y lugares. Envíos a toda Colombia.",
+  description: storeDescription,
 }
 
 export default async function Home(props: {
