@@ -26,7 +26,11 @@ def test_worktree_links_installed_dependencies_and_is_removed(repo):
 def test_checks_run_in_the_sandbox_without_the_outer_environment(repo, tmp_path, monkeypatch):
     monkeypatch.setenv('MAKEFLAGS', 'REPO_ROOT=/real')
     monkeypatch.setenv('PYTHONPATH', '/real')
-    assert not {'MAKEFLAGS', 'PYTHONPATH', 'REPO_ROOT'} & set(sandbox.clean_environment())
+    monkeypatch.setenv('CI', 'true')
+    env = sandbox.clean_environment()
+    assert not {'MAKEFLAGS', 'PYTHONPATH', 'REPO_ROOT', 'CI'} & set(env)
+    # Linked dependencies are the real tree's: no package manager may reinstall them.
+    assert env['npm_config_verify_deps_before_run'] == env['pnpm_config_verify_deps_before_run'] == 'false'
     log = tmp_path / 'logs/base.log'
     assert sandbox.run_checks(repo, 'apps/demo', log, 30) == 'passed' and log.is_file()
     (repo / 'apps/demo/src/rules.ts').write_text('broken\n')

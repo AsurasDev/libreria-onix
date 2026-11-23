@@ -43,8 +43,12 @@ def link_dependencies(root, sandbox):
 
 def clean_environment():
     # An outer make or the caller's PYTHONPATH must not point the checks at the real tree.
-    return {key: value for key, value in os.environ.items()
-            if key not in {'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'REPO_ROOT', 'PYTHONPATH'}}
+    env = {key: value for key, value in os.environ.items()
+           if key not in {'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'REPO_ROOT', 'PYTHONPATH', 'CI'}}
+    # The linked node_modules belong to the real tree. pnpm would see a different
+    # project path and reinstall, and with CI set it purges them without asking.
+    env.update(npm_config_verify_deps_before_run='false', pnpm_config_verify_deps_before_run='false')
+    return env
 
 
 def run_checks(sandbox, directory, log, timeout):
