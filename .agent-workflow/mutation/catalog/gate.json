@@ -1,0 +1,9 @@
+[
+  {
+    "id": "unitarias-fuera-de-lugar",
+    "path": "run.py",
+    "find": "(args.command=='all' and args.path!='directus-akeneo')",
+    "replace": "(args.command=='all' or args.path!='directus-akeneo')",
+    "why": "El runner lanzaría las pruebas unitarias en cada qa-up o suite suelta, y también en el recorrido del catálogo."
+  }
+]

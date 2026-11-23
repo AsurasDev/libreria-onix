@@ -51,6 +51,17 @@ def test_candidates_use_tracked_sources_and_honour_exclusions(repo):
     assert {m.path for m in candidates(repo, 'demo', 'apps/demo')} == sources
 
 
+def test_python_triple_quoted_strings_are_never_mutated(repo):
+    lines = ['"""Needs a project and a service.\n', 'Never reads secrets or keys.\n', '"""\n',
+             'x = a == 1\n', "y = '''one line and done'''\n", 'z = b == 2\n']
+    assert operators.string_block_lines(lines) == {1, 2, 3, 5}
+    assert operators.string_block_lines(['s = """a and b""" if c else d\n', 'e = f and g\n']) == {1}
+    (repo / 'apps/demo/src/deploy.py').write_text(''.join(lines))
+    subprocess.run(['git', '-C', str(repo), 'add', '.'], check=True)
+    found = [m for m in candidates(repo, 'demo', 'apps/demo') if m.path.endswith('deploy.py')]
+    assert {m.line for m in found} == {4, 6}
+
+
 def write_catalog(folder, entries):
     folder.mkdir(exist_ok=True)
     (folder / 'demo.json').write_text(json.dumps(entries))

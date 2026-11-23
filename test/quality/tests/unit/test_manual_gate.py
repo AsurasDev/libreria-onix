@@ -115,6 +115,45 @@ def test_explicit_full_is_only_accepted_by_the_manual_check(monkeypatch):
     assert called == [('full', True, 'origin/main')]
 
 
+def test_push_validates_against_the_branch_it_was_cut_from(monkeypatch):
+    import subprocess, tempfile
+    from quality import pr_gate
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_CONFIG_KEY_0', 'safe.directory')
+    monkeypatch.setenv('GIT_CONFIG_VALUE_0', '*')
+    (ROOT / '.local-quality').mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / '.local-quality') as folder:
+        repo = Path(folder)
+        git = lambda *args: subprocess.run(['git', '-C', str(repo), *args], check=True,
+                                           capture_output=True, text=True).stdout.strip()
+        git('init', '-q'); git('config', 'user.name', 'Gate'); git('config', 'user.email', 'gate@example.invalid')
+        commit = lambda message: git('commit', '-q', '--allow-empty', '-m', message) or git('rev-parse', 'HEAD')
+        main = commit('main')
+        assert pr_gate.push_base(repo) == 'origin/main'  # no remote-tracking branches yet
+        git('update-ref', 'refs/remotes/origin/main', main)
+        assert pr_gate.push_base(repo) == 'origin/main'  # develop is missing
+        develop = commit('develop')
+        git('update-ref', 'refs/remotes/origin/develop', develop)
+        commit('feature')
+        assert pr_gate.push_base(repo) == 'origin/develop'
+        git('checkout', '-q', '-b', 'release', main)
+        git('update-ref', 'refs/remotes/origin/main', commit('main moved'))
+        commit('hotfix')  # one commit ahead of main, two ahead of develop
+        assert pr_gate.push_base(repo) == 'origin/main'
+        git('config', 'qa.base', 'origin/develop')
+        assert pr_gate.push_base(repo) == 'origin/develop'
+
+    seen = []
+    monkeypatch.setattr(pr_gate, 'push_base', lambda repo: 'origin/develop')
+    monkeypatch.setattr(pr_gate, 'impact_plan', lambda base: seen.append(base) or {'version': 2, 'mode': 'blocked', 'reasons': ['x']})
+    for argv, expected in [(['pre-push'], 'origin/develop'), (['check'], 'origin/main'),
+                           (['pre-push', '--base', 'origin/main'], 'origin/main')]:
+        monkeypatch.setattr(sys, 'argv', ['pr_gate.py', *argv])
+        with pytest.raises(RuntimeError, match='Clasificación'):
+            pr_gate.main()
+        assert seen.pop() == expected
+
+
 def test_missing_base_stops_certification_before_any_runner(monkeypatch):
     from quality import pr_gate
     monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'check'])

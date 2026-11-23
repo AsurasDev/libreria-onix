@@ -724,6 +724,18 @@ def test_quality_runner_additional_branch_outcomes(tmp_path, monkeypatch):
     runner.main()
     assert ('prepare', True) in events
     assert [event[1] for event in events if event[0] == 'tests'] == ['unit', 'visual', 'all']
+    # Unit suites ride along with a full run only: never with a single suite, a bring-up
+    # or the catalog path, which has its own runner.
+    (state / 'source.json').write_text('{}')
+    for argv, expected in [
+        (['run.py', 'test', '--path', 'core'], [('tests', 'visual'), ('tests', 'all')]),
+        (['run.py', 'up', '--path', 'core'], [('prepare', False)]),
+        (['run.py', 'all', '--path', 'directus-akeneo'], [('prepare', False), ('tests', 'all')]),
+    ]:
+        events.clear()
+        monkeypatch.setattr(sys, 'argv', argv)
+        runner.main()
+        assert [event[:2] for event in events] == expected, argv
     (state / 'fixture.json').unlink()
     monkeypatch.setattr(sys, 'argv', ['run.py', 'test', '--path', 'core'])
     with pytest.raises(RuntimeError, match='qa-up'): runner.main()

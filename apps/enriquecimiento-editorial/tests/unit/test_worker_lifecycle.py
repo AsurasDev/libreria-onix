@@ -100,6 +100,8 @@ class WorkerLifecycleTests(unittest.TestCase):
              patch.object(worker, 'interrupted_records'), patch.object(worker, 'process_one', return_value=status) as process, \
              patch('builtins.print'):
             result = worker.main()
+        # A disabled extractor is never offered to the worker: Directus filters it out.
+        api.rows.assert_any_call('publisher_extractors', {'enabled': {'_eq': True}})
         return result, process
 
     def test_once_selects_only_supported_publishers_and_reports_the_processing_result(self):

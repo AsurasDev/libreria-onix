@@ -1,0 +1,16 @@
+[
+  {
+    "id": "recurso-sin-url",
+    "path": "src/schema.mjs",
+    "find": "str('resource_url', 'URL', { required: true",
+    "replace": "str('resource_url', 'URL', { required: false",
+    "why": "Un recurso de apoyo ONIX se podría guardar sin URL."
+  },
+  {
+    "id": "campo-generico-oculto",
+    "path": "src/schema.mjs",
+    "find": "{ hidden: false, ...overrides }",
+    "replace": "{ hidden: true, ...overrides }",
+    "why": "Los campos genéricos de los elementos descriptivos no aparecerían en los grupos que los usan."
+  }
+]

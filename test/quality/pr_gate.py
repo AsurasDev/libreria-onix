@@ -54,6 +54,29 @@ def bootstrap_plan(plan):
     return 'version' not in plan and plan.get('mode') == 'full' and plan.get('base_policy') == 1
 
 
+PUSH_BASES = ('origin/develop', 'origin/main')
+
+
+def push_base(repo):
+    """Base a push is validated against: `git config qa.base`, else the closest integration branch.
+
+    A push does not say where its PR will go. The branch it was cut from is the one with the
+    fewest commits ahead of it; on a tie develop wins. The plan still comes from that base's
+    trusted policy, so choosing the base never lets the change classify itself.
+    """
+    configured = subprocess.run(['git', '-C', str(repo), 'config', '--get', 'qa.base'],
+                                capture_output=True, text=True).stdout.strip()
+    if configured:
+        return configured
+    ahead = {}
+    for base in PUSH_BASES:
+        counted = subprocess.run(['git', '-C', str(repo), 'rev-list', '--count', base + '..HEAD'],
+                                 capture_output=True, text=True)
+        if counted.returncode == 0:
+            ahead[base] = int(counted.stdout)
+    return min(ahead, key=ahead.get) if ahead else 'origin/main'
+
+
 def clean(repo):
     if git(repo,'status','--porcelain','--untracked-files=all'):
         raise RuntimeError(f'Antes de crear un PR o hacer push, guarda los cambios en commits: {repo.name}')
@@ -208,7 +231,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash'])
     parser.add_argument('--repo',type=Path,default=ROOT)
-    parser.add_argument('--base',default='origin/main')
+    parser.add_argument('--base')
     parser.add_argument('--path',choices=['core','catalog','full'])
     parser.add_argument('--force',action='store_true')
     args,forward=parser.parse_known_args()
@@ -216,6 +239,9 @@ def main():
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
     if repo!=ROOT:raise RuntimeError('Crea el PR desde la raíz del monorepo')
+    if args.base is None:
+        args.base = push_base(repo) if args.command == 'pre-push' else 'origin/main'
+        if args.command == 'pre-push':print(f'Base del gate: {args.base} (fija otra con git config qa.base <rama>)',file=sys.stderr)
     if args.path:
         if args.command != 'check':
             raise RuntimeError('Un recorrido explícito solo se admite en una ejecución manual')
