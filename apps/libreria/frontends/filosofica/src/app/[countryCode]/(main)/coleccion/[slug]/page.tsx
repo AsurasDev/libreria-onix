@@ -16,23 +16,24 @@ type Props = {
   params: Promise<{ countryCode: string; slug: string }>
 }
 
+// Copy from the approved design (docs/design/filosofica/coleccion.jsx).
 const BLURBS: Record<string, string> = {
-  ficcion:
-    "Novelas, cuentos y formas a medio camino. La narrativa contemporánea en español, leída con cuidado.",
-  poesia:
-    "Lo que la prosa no puede decir. Poesía de distintas épocas y lugares, para descubrir otras formas de mirar y sentir.",
+  antigua:
+    "De los presocráticos a los estoicos. Los textos griegos y latinos con los que empezó la conversación.",
+  moderna:
+    "De Descartes a Nietzsche. El sujeto, la razón y la crítica en sus ediciones de referencia.",
+  contemporanea:
+    "Fenomenología, filosofía del lenguaje, existencialismo y lo que vino después. El siglo XX y lo que va del XXI.",
+  etica:
+    "Justicia, poder, violencia y comunidad. Textos para pensar cómo vivimos juntos.",
+  latinoamericana:
+    "Filosofía de la liberación, pedagogía crítica y pensamiento decolonial escrito desde América Latina.",
+  estetica:
+    "Arte, belleza y técnica. Ensayos sobre lo que vemos y cómo lo vemos.",
   ensayo:
-    "Pensamiento que se lee como literatura. Ensayos sobre política, género, ciudad y vida cotidiana.",
-  cronica:
-    "El periodismo narrativo en su mejor momento. Cronistas que entran en la realidad y la cuentan despacio.",
-  "editorial-indie":
-    "Catálogos pequeños, decisiones grandes. Editoriales que apostaron antes de que sea evidente.",
-  teatro:
-    "Texto dramático contemporáneo. Para leer en voz alta o en silencio.",
-  clasicos:
-    "Los libros que sostienen. Aquellos que el tiempo decidió y todavía cumplen.",
+    "Pensamiento en forma libre. Ensayos filosóficos breves para leer de una sentada y discutir largo.",
   nuevos:
-    "Lo que está pasando ahora. Voces que están armando el siglo.",
+    "Lo que acaba de llegar: traducciones recientes y autores que están pensando el presente.",
 }
 
 // Catálogo completo del bundle (coleccion.html?slug=todos): todos los libros + filtros

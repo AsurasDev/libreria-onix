@@ -75,15 +75,17 @@ export type Collection = {
 
 export type CollectionDefinition = Omit<Collection, "count">
 
+// Filosófica only sells philosophy: the eight collections of the approved design
+// (docs/design/filosofica/shared.jsx), in the order the home category bar shows them.
 export const COLLECTION_DEFINITIONS: CollectionDefinition[] = [
-  { slug: "ficcion", name: ["Ficción", " contemporánea"], short: "Ficción contemporánea", bg: "#E0563A", fg: "#0F0F10", className: "c1" },
-  { slug: "poesia", name: ["Poesía"], short: "Poesía", bg: "#D9C58A", fg: "#0F0F10", className: "c2" },
-  { slug: "ensayo", name: ["Ensayo"], short: "Ensayo", bg: "#A9B8A0", fg: "#0F0F10", className: "c3" },
-  { slug: "cronica", name: ["Crónica"], short: "Crónica", bg: "#1C1815", fg: "#F5F1E8", className: "c4" },
-  { slug: "editorial-indie", name: ["Editorial", " independiente"], short: "Editorial independiente", bg: "#F5F1E8", fg: "#0F0F10", className: "c5" },
-  { slug: "teatro", name: ["Teatro"], short: "Teatro", bg: "#7A5C3E", fg: "#F5F1E8", className: "c6" },
-  { slug: "clasicos", name: ["Clásicos", " del", " siglo XX"], short: "Clásicos del siglo XX", bg: "#3F5A4A", fg: "#F5F1E8", className: "c7" },
-  { slug: "nuevos", name: ["Nuevos", " autores"], short: "Nuevos autores", bg: "#E0563A", fg: "#F5F1E8", className: "c8" },
+  { slug: "antigua", name: ["Filosofía", " antigua"], short: "Filosofía antigua", bg: "#C2914F", fg: "#1E1A16", className: "c1" },
+  { slug: "moderna", name: ["Filosofía", " moderna"], short: "Filosofía moderna", bg: "#8FA3B0", fg: "#1E1A16", className: "c2" },
+  { slug: "contemporanea", name: ["Pensamiento", " contemporáneo"], short: "Pensamiento contemporáneo", bg: "#C8714A", fg: "#1E1A16", className: "c3" },
+  { slug: "etica", name: ["Ética", " y política"], short: "Ética y política", bg: "#A3A27A", fg: "#1E1A16", className: "c4" },
+  { slug: "latinoamericana", name: ["Pensamiento", " latinoamericano"], short: "Pensamiento latinoamericano", bg: "#C98F86", fg: "#1E1A16", className: "c5" },
+  { slug: "estetica", name: ["Estética"], short: "Estética", bg: "#A8A196", fg: "#1E1A16", className: "c6" },
+  { slug: "ensayo", name: ["Ensayo"], short: "Ensayo", bg: "#D9644E", fg: "#1E1A16", className: "c7" },
+  { slug: "nuevos", name: ["Novedades"], short: "Novedades", bg: "#93A48A", fg: "#1E1A16", className: "c8" },
 ]
 
 const DEFAULT_COLLECTION_COLORS = {
