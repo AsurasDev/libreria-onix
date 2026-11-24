@@ -91,3 +91,114 @@
   color: var(--paper);
   background: var(--facet-shade), var(--ink);
 }
+
+/* ---------- Tarjeta de libro (vitrina.css «Tarjeta», minimal.css) ---------- */
+.vt-card {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(140px, 14vw, 200px);
+  scroll-snap-align: start;
+  z-index: 1;
+  transition: transform var(--t-base, 480ms) var(--ease, ease), z-index 0s var(--t-base, 480ms);
+}
+.vt-card:hover,
+.vt-card:focus-within {
+  transform: scale(1.14);
+  z-index: 5;
+  transition: transform var(--t-base, 480ms) var(--ease, ease), z-index 0s;
+}
+.vt-card__cover {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  padding: 12px 10px;
+  overflow: hidden;
+  text-decoration: none;
+  font-family: var(--font-display);
+}
+.vt-card__cover .book-cover-image { object-fit: cover; }
+.vt-card__foot {
+  font-family: var(--font-serif);
+  font-size: 8px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  opacity: .7;
+}
+.vt-card__foot--end { text-align: right; }
+/* The cover stays paper under the textures; the book color lives in the
+   faceted title block (vrin.css: .cover>div:not([class]) inherits it). */
+.vt-card__body {
+  display: grid;
+  gap: 4px;
+  margin-inline: -4px;
+  padding: .45em .6em .55em;
+  background: var(--facet-shade), var(--surface, var(--accent));
+  clip-path: var(--facet-clip-tile);
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease);
+}
+.vt-card__title {
+  font-size: clamp(14px, 1.2vw, 17px);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.vt-card__author { font-style: italic; font-size: 11px; }
+.vt-card:hover .vt-card__body,
+.vt-card:focus-within .vt-card__body { opacity: 0; }
+.vt-card .save-btn--card { position: absolute; top: 6px; right: 6px; z-index: 4; width: 30px; height: 30px; }
+
+.vt-card__ficha {
+  position: absolute;
+  left: 6px; right: 6px; bottom: 6px;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  padding: 12px 12px 10px;
+  color: var(--ink);
+  background: var(--facet-shade), var(--paper);
+  clip-path: polygon(0 4%, 100% 0, 98% 100%, 2% 97%);
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--ink) 22%, transparent);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease), transform var(--t-fast, 240ms) var(--ease, ease);
+}
+.vt-card:hover .vt-card__ficha,
+.vt-card:focus-within .vt-card__ficha { opacity: 1; transform: none; pointer-events: auto; }
+.vt-card__ficha-title { font-family: var(--font-display); font-size: 15px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.vt-card__ficha-author { font-family: var(--font-display); font-style: italic; font-size: 12px; }
+.vt-card__ficha-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+.vt-card__price { font-family: var(--font-serif); font-size: 12px; font-weight: 600; }
+.vt-card__add {
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--facet-shade), var(--accent);
+  padding: 5px 9px 6px;
+  clip-path: polygon(0 8%, 100% 0, 95% 100%, 4% 92%);
+}
+.vt-card__add:hover,
+.vt-card__add:focus-visible { background: var(--ink); color: var(--paper); }
+.vt-card__add:disabled { cursor: progress; opacity: .7; }
+.vt-card__status { font-family: var(--font-serif); font-size: 10px; color: var(--fg-soft); }
+.vt-card__status:empty { display: none; }
+
+/* Solo crece: sin ficha, el título de la portada sigue visible. */
+.mn-hover-zoom .vt-card__ficha { display: none; }
+.mn-hover-zoom .vt-card:hover .vt-card__body,
+.mn-hover-zoom .vt-card:focus-within .vt-card__body { opacity: 1; }
+
+@media (max-width: 860px) {
+  .vt-card { width: clamp(128px, 36vw, 170px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-card, .vt-card:hover, .vt-card:focus-within,
+  .vt-card__ficha, .vt-card__body { transition: none; }
+  .vt-card:hover, .vt-card:focus-within { transform: none; }
+}
