@@ -198,7 +198,10 @@ def plan_paths(paths):
             routes.add('store-api')
         elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
-                                          'bookstore_imports/bookstore_imports/bookstores.py'}:
+                                          'bookstore_imports/bookstore_imports/bookstores.py',
+                                          # Celesa imports decide each item's bookstore before Medusa sees it.
+                                          'bookstore_imports/bookstore_imports/catalog.py',
+                                          'bookstore_imports/bookstore_imports/setup.py'}:
             apps.add('medusa')
             routes.add('erp-channel')
         elif owner == 'n8n' and rel == 'workflows/01-onix-a-akeneo.json':
@@ -212,7 +215,9 @@ def plan_paths(paths):
             apps.add('n8n')
             routes.add('onix-event')
             pacts.add('n8n')
-        elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py'}:
+        elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py',
+                                                 'enrichment/worker.py', 'enrichment/scrape.py',
+                                                 'enrichment/directus.py', 'enrichment/trotta.py'}:
             continue
         else:
             unknown.append(path)
