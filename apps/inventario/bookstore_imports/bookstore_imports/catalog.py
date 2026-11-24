@@ -3,7 +3,7 @@ import hashlib
 import json
 import unicodedata
 import frappe
-from .bookstores import import_bookstore
+from .bookstores import import_bookstore, enforce_publisher_bookstores
 
 
 def publisher_key(value):
@@ -19,6 +19,8 @@ def plan(doc,result):
             publisher=publishers.pop()
             from .publishers import ensure_publisher
             doc.catalog_publisher=ensure_publisher(publisher)
+    # Checked on analysis, review and the queued import, also for files without a selected publisher.
+    enforce_publisher_bookstores([publisher,*(publisher_key(r['source'].get('EDITORIAL')) for r in result['rows'])],import_bookstore(doc))
     activate=bool(doc.get('activate_commerce'))
     settings={'bookstore_id':import_bookstore(doc),'complete':complete,'publisher':publisher,'activate':activate,
               'use_catalog_pvp':bool(doc.get('use_catalog_pvp')),'lead_days':int(doc.get('lead_days') or 0)}

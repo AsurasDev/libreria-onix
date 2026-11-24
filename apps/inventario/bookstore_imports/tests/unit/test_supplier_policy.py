@@ -61,6 +61,16 @@ class SupplierPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.catalog.plan(doc, self.rows())
 
+    def test_exclusive_publisher_rows_are_rejected_for_another_bookstore(self):
+        self.frappe.db.get_value.side_effect = lambda doctype, key, field: 'filosofica' if key == 'TROTTA' else None
+        rows = {**self.rows(), 'rows': [{'isbn': ISBN, 'source': {'EDITORIAL': 'Trotta'}, 'retail_ex_vat_eur': 10}]}
+        partial = self.batch(); partial.catalog_publisher = None; partial.complete_catalog = False
+        with self.assertRaisesRegex(ValueError, 'exclusiva de Filosófica'):
+            self.catalog.plan(partial, rows)
+        self.frappe.get_all.assert_not_called()
+        partial.bookstore_id = 'filosofica'
+        self.assertEqual(self.catalog.plan(partial, rows)['catalog']['bookstore_id'], 'filosofica')
+
     def test_complete_catalog_scopes_missing_offers_and_hashes_the_reviewed_state(self):
         self.frappe.get_all.return_value = [
             Document(name='present', isbn=ISBN, availability='Disponible'),
