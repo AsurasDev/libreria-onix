@@ -103,8 +103,8 @@ El coste de agrupar es que las etiquetas de estos campos son fijas: Directus pue
 
 ## Infraestructura Railway
 
-- Proyecto: `directus-onix-books`
-- URL: <https://directus-production-2ff7.up.railway.app>
+- Proyecto: `libreria-medusa`, servicio `Directus`
+- URL: <https://directus-production-664a.up.railway.app>
 - Directus 12.1.1, fijado por la plantilla oficial
 - PostgreSQL/PostGIS 17 con volumen persistente
 - Redis
