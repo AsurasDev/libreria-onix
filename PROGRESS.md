@@ -1,5 +1,14 @@
 # PROGRESS
 
+## Akeneo de producción caído y arreglo del Dockerfile — 24 de noviembre de 2026
+
+`akeneo-production-8ce9.up.railway.app` devuelve el 404 de respaldo de Railway desde el 20 de noviembre, cuando se retiró el despliegue del 1 de noviembre (`ca5bc1fe`, todavía restaurable). Todos los builds posteriores fallan en `apps/pim/Dockerfile`: `packages.sury.org` (`/etc/apt/sources.list.d/php.list` de `akeneo/pim-php-dev:8.3`) anuncia `libmpdec3 2.5.1-2+0~20250509.7+debian11~1` pero responde 404 al descargarlo. En Railway hay además 18 cambios preparados sin aplicar que cambian la carpeta raíz a `/pim`, que no existe en el repo; conviene descartarlos.
+
+- **PR 1** (`codex/clasificar-pim-dockerfile`): la política solo clasificaba `apps/pim/tests/unit/**Test.php`. Ahora `apps/pim/Dockerfile` también es interno de `pim`: Railway lo despliega, la cobertura PHP construye su etapa `unit-test` y el Akeneo del gate usa `test/integracion/docker/akeneo-api.Dockerfile`. Prueba nueva en `test_impact_plan.py`.
+- **PR 2** (`codex/pim-dockerfile-sury`, worktree `.claude/worktrees/pim-sury`): aparta `php.list` solo mientras instala `nginx` y `supervisor` desde el snapshot de Debian. El paso aislado falla con código 100 antes del cambio y construye después (nginx 1.18.0, supervisor 4.2.2, libmpdec3 2.5.1-1).
+
+Siguiente paso exacto: fusionar el PR 1; después, `make qa-pr-check BASE=origin/develop` y `make pr` del PR 2. El despliegue en Railway lo hace una persona.
+
 ## URL de Directus en el README del catálogo — 24 de noviembre de 2026
 
 Rama `codex/directus-url-catalogo`, a partir de `develop`. `apps/catalogo-libros/README.md` apuntaba al dominio `directus-production-2ff7` del proyecto `directus-onix-books`, que ya no existe en Railway. Railway (consulta de solo lectura) indica que el dominio vigente es `directus-production-664a.up.railway.app`, en el servicio `Directus` del proyecto `libreria-medusa`. El código de las tiendas ya usaba ese host. `make verify-quick BASE=origin/develop`: código 0 (cambio documental). Contra `origin/main` (base del hook Stop), el diff incluye `develop` y selecciona todos los componentes: falló primero porque el worktree nuevo no tenía dependencias. Tras `make -C apps/catalogo-libros deps`, `make -C apps/enriquecimiento-editorial deps` y `selected_checks.py --install`, `make verify-quick` terminó con código 0. El `--install` falló en su último paso, `pip install -r test/quality/requirements.lock`, pero el pytest del host ejecutó el gate igualmente. Siguiente paso: commit y PR si el usuario lo pide.

@@ -94,7 +94,9 @@ INTERNAL = {
     'enrichment': ('tests/unit/test_*.py',),
     'payments': ('tests/unit/*.test.cjs',),
     'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs'),
-    'pim': ('tests/unit/**Test.php',),
+    # Railway deploys apps/pim/Dockerfile and PHP coverage builds its unit-test
+    # stage; the gate's Akeneo comes from test/integracion/docker/akeneo-api.Dockerfile.
+    'pim': ('tests/unit/**Test.php', 'Dockerfile'),
 }
 # This module is also executed from the base Git object via stdin. Keep the
 # inventory here so a PR cannot edit the policy used to classify itself.

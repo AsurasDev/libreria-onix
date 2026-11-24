@@ -45,6 +45,18 @@ def test_relocated_unit_suites_keep_the_isolated_app_plan(path):
     assert policy.plan_paths([path])['mode'] == 'component'
 
 
+def test_pim_dockerfile_selects_only_the_pim_component():
+    plan = policy.plan_paths(['apps/pim/Dockerfile'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == ['apps/pim']
+    assert plan['services'] == [] and plan['scenarios'] == []
+
+
+@pytest.mark.parametrize('path', ['apps/pim/docker/entrypoint.sh', 'apps/pim/src/Onix/Mapper.php'])
+def test_other_pim_sources_stay_unclassified(path):
+    assert policy.plan_paths([path])['mode'] == 'blocked'
+
+
 @pytest.mark.parametrize('path', [
     'apps/libreria/backend/tests/integration/http/mercadopago.spec.ts',
     'apps/catalogo-libros/tests/integration/sync-server.test.mjs',
