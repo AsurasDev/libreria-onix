@@ -7,8 +7,13 @@ const file = new URL('../../safe-start.mjs', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const name = 'ONIX allowed';
 const usedName = '03 · Segundazo · inventario ERPNext a Medusa';
+const themaName = '04 · Clasificación Thema con IA';
+const themaEnv = {
+  THEMA_WORKFLOW_ENABLED: 'true', ANTHROPIC_API_KEY: 'qa-anthropic',
+  ONIX_SYNC_URL: 'http://onix-sync.invalid', ONIX_SYNC_SECRET: 'qa-sync',
+};
 
-async function boot({ workflows = [], env = {}, desired = {}, verification, fail } = {}) {
+async function boot({ workflows = [], env = {}, desired = {}, verification, fail, themaArtifact } = {}) {
   const files = new Map();
   const commands = [];
   const writes = [];
@@ -20,6 +25,12 @@ async function boot({ workflows = [], env = {}, desired = {}, verification, fail
     name: usedName, nodes: [
       { id: 'segundazo-in', credentials: { httpHeaderAuth: {} } },
       { id: 'segundazo-out', credentials: { httpHeaderAuth: {} } },
+    ],
+  }));
+  files.set('/opt/libreria-onix/04-thema-clasificacion.json', JSON.stringify(themaArtifact ?? {
+    name: themaName, nodes: [
+      { id: 'thema-model', credentials: { anthropicApi: { id: 'CONFIGURE_ANTHROPIC' } } },
+      { id: 'thema-tool' },
     ],
   }));
   const implementations = {
@@ -138,4 +149,43 @@ test('Segundazo preserves one identity, binds headers and removes temporary cred
   const failed = await boot({ env, fail: args => args[0] === 'import:credentials' });
   assert.match(failed.error?.message ?? '', /fixture command failure/);
   assert(failed.deleted.includes('/tmp/segundazo-credentials.json'));
+});
+
+test('the Thema workflow stays retired unless enabled, and then binds its own credential', async () => {
+  const workflows = [{ id: 'keep', name }, { id: 'thema', name: themaName }, { id: 'thema-dup', name: themaName }];
+  const off = await boot({ workflows });
+  assert.equal(off.error, undefined);
+  assert(off.commands.some(args => args.includes('--id=thema') && args.includes('--active=false')));
+  assert(!off.writes.some(write => write.path.includes('thema')));
+
+  const on = await boot({ env: themaEnv, workflows });
+  assert.equal(on.error, undefined);
+  assert(!on.commands.some(args => args.includes('--id=thema') && args.includes('--active=false')));
+  assert(on.commands.some(args => args.includes('--id=thema-dup') && args.includes('--active=false')));
+  const credentials = on.writes.find(write => write.path === '/tmp/thema-credentials.json');
+  assert.equal(credentials.options.mode, 0o600);
+  assert.deepEqual(credentials.value, [{
+    id: 'LibreriaAnthropic', name: 'Anthropic Librería', type: 'anthropicApi', data: { apiKey: 'qa-anthropic' },
+  }]);
+  assert(on.deleted.includes('/tmp/thema-credentials.json'));
+  const imported = on.writes.find(write => write.path === '/tmp/thema-workflow.json').value;
+  assert.equal(imported.id, 'thema');
+  assert.equal(imported.nodes[0].credentials.anthropicApi.id, 'LibreriaAnthropic');
+  assert(on.commands.some(args => args.includes('--id=thema') && args.includes('--active=true')));
+
+  const fresh = await boot({ env: themaEnv });
+  assert.equal(fresh.writes.find(write => write.path === '/tmp/thema-workflow.json').value.id, 'LibreriaThemaClasificacion');
+});
+
+test('the Thema workflow fails closed without its variables or with an unexpected artifact', async () => {
+  for (const key of ['ANTHROPIC_API_KEY', 'ONIX_SYNC_URL', 'ONIX_SYNC_SECRET']) {
+    const run = await boot({ env: { ...themaEnv, [key]: '' } });
+    assert.match(run.error?.message ?? '', new RegExp(key));
+    assert(!run.writes.some(write => write.path === '/tmp/thema-credentials.json'));
+  }
+  const failed = await boot({ env: themaEnv, fail: args => args[0] === 'import:credentials' });
+  assert.match(failed.error?.message ?? '', /fixture command failure/);
+  assert(failed.deleted.includes('/tmp/thema-credentials.json'));
+  const renamed = await boot({ env: themaEnv, themaArtifact: { name: 'otro', nodes: [] } });
+  assert.match(renamed.error?.message ?? '', /no coincide con 04/);
 });

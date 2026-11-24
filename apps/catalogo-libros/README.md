@@ -58,6 +58,12 @@ El diagrama ER desplegado está en [`schema/onix-er.mmd`](schema/onix-er.mmd).
 - Directus almacena el código ONIX como valor, pero muestra la descripción oficial en los formularios y vistas mediante el display `labels`.
 - `book_subjects.subject_code` incluye las 9.187 categorías y calificadores de Thema 1.6 en español. Las opciones se filtran automáticamente según el esquema ONIX 93–99 y se muestra la descripción mientras se conserva el código.
 - `book_subjects.scheme_name` solo aparece para los esquemas propios 23 y 24; no se utiliza con Thema.
+- **Procedencia de las materias.** `book_subjects.origin` vale `manual` (el valor por defecto) o `ai`.
+  - Las filas `ai` las escribe el clasificador del flujo 04 de n8n, con `confidence`, `rationale`, `source_hash` y `classified_at`.
+  - Una fila corregida a mano debe pasar a `manual`; si sigue como `ai`, la siguiente reclasificación la sustituye.
+  - Si el libro tiene una principal manual, el clasificador ya no lo toca. Al marcar una principal manual, desmarca o borra la principal IA anterior: el clasificador no la limpia.
+  - La lógica está en `src/thema-classification.mjs` y en las rutas `/thema/*` de `server.mjs`.
+  - Para instalar el Flow de Directus que dispara la clasificación, ejecuta `node scripts/provision-thema-webhook-flow.mjs`. Ver [ADR 0001](../../docs/adr/0001-clasificacion-thema-con-claude.md).
 
 ### Obras: cómo se agrupan ediciones y traducciones
 

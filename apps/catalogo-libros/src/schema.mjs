@@ -343,6 +343,11 @@ const shownFor = (groups, label, overrides = {}) => [
   )
 ];
 
+const subjectOriginChoices = [
+  { value: 'manual', text: 'Manual' },
+  { value: 'ai', text: 'Clasificador IA' }
+];
+
 // Materias: Thema 1.6 filtrado por el esquema ONIX 93–99.
 const themaConditions = Object.entries(themaChoicesByScheme).map(([scheme, choices]) =>
   condition(`Thema ${themaVersion}: ${themaSchemeLabels[scheme]}`, rule(eq('scheme_identifier', scheme)), {
@@ -547,7 +552,32 @@ export const collections = [
       conditions: themaConditions
     }),
     str('heading_text', 'Materia', { indexed: true, width: 'full' }),
-    bool('is_main', 'Materia principal')
+    bool('is_main', 'Materia principal'),
+    // Clasificación asistida (n8n + Claude). Expand and contract: columnas
+    // aditivas; las filas existentes quedan como manuales.
+    choice('origin', 'Origen', subjectOriginChoices, 'Manual o propuesta por el clasificador IA.', {
+      defaultValue: 'manual',
+      indexed: true,
+      width: 'half'
+    }),
+    decimal('confidence', 'Confianza IA', {
+      precision: 4,
+      scale: 3,
+      readonly: true,
+      width: 'half',
+      note: 'Probabilidad estimada por el clasificador (0–1).',
+      conditions: [condition('Solo para propuestas IA', rule(eq('origin', 'manual')), { hidden: true })]
+    }),
+    text('rationale', 'Justificación IA', {
+      readonly: true,
+      conditions: [condition('Solo para propuestas IA', rule(eq('origin', 'manual')), { hidden: true })]
+    }),
+    str('source_hash', 'Huella del texto clasificado', { hidden: true, readonly: true, maxLength: 64 }),
+    field('classified_at', 'timestamp', 'Clasificado', {
+      interface: 'datetime',
+      readonly: true,
+      hidden: true
+    })
   ], { displayTemplate: '{{subject_code}} — {{heading_text}}' }),
 
   collection('text_contents', 'Textos descriptivos', 'notes', [

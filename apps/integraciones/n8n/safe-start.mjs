@@ -22,8 +22,11 @@ run(['export:workflow', '--all', `--output=${exportedPath}`]);
 const workflows = JSON.parse(readFileSync(exportedPath, 'utf8'));
 const segundazoEnabled = process.env.SEGUNDAZO_WORKFLOW_ENABLED === 'true';
 const segundazoName = '03 · Segundazo · inventario ERPNext a Medusa';
+const themaEnabled = process.env.THEMA_WORKFLOW_ENABLED === 'true';
+const themaName = '04 · Clasificación Thema con IA';
 const retired = workflows.filter((workflow) => workflow.name !== allowedName
-  && !(segundazoEnabled && workflow.name === segundazoName));
+  && !(segundazoEnabled && workflow.name === segundazoName)
+  && !(themaEnabled && workflow.name === themaName));
 const matches = workflows.filter((workflow) => workflow.name === allowedName);
 
 for (const workflow of retired) {
@@ -77,6 +80,33 @@ if (segundazoEnabled) {
   writeFileSync(secondhandPath, JSON.stringify(secondhand));
   run(['import:workflow', `--input=${secondhandPath}`]);
   run(['update:workflow', `--id=${secondhand.id}`, '--active=true']);
+}
+
+// La clasificación Thema llama a Claude. Solo se activa a propósito y con su
+// propia clave; la credencial se importa desde el entorno y no se versiona.
+if (themaEnabled) {
+  for (const key of ['ANTHROPIC_API_KEY', 'ONIX_SYNC_URL', 'ONIX_SYNC_SECRET']) {
+    if (!process.env[key]) throw new Error(`La clasificación Thema requiere ${key}.`);
+  }
+  const credentialPath = '/tmp/thema-credentials.json';
+  writeFileSync(credentialPath, JSON.stringify([
+    { id: 'LibreriaAnthropic', name: 'Anthropic Librería', type: 'anthropicApi',
+      data: { apiKey: process.env.ANTHROPIC_API_KEY } },
+  ]), { mode: 0o600 });
+  try { run(['import:credentials', `--input=${credentialPath}`]); }
+  finally { unlinkSync(credentialPath); }
+  const thema = JSON.parse(readFileSync('/opt/libreria-onix/04-thema-clasificacion.json', 'utf8'));
+  if (thema.name !== themaName) throw new Error(`El workflow versionado no coincide con ${themaName}.`);
+  const existing = workflows.filter(w => w.name === themaName);
+  for (const duplicate of existing.slice(1)) run(['update:workflow', `--id=${duplicate.id}`, '--active=false']);
+  thema.id = existing[0]?.id || 'LibreriaThemaClasificacion';
+  for (const node of thema.nodes) {
+    if (node.credentials?.anthropicApi) node.credentials.anthropicApi.id = 'LibreriaAnthropic';
+  }
+  const themaPath = '/tmp/thema-workflow.json';
+  writeFileSync(themaPath, JSON.stringify(thema));
+  run(['import:workflow', `--input=${themaPath}`]);
+  run(['update:workflow', `--id=${thema.id}`, '--active=true']);
 }
 
 process.stdout.write(JSON.stringify({

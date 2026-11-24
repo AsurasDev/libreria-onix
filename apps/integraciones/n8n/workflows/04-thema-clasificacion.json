@@ -1,0 +1,669 @@
+{
+  "name": "04 · Clasificación Thema con IA",
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onix-thema-v1",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000001",
+      "name": "Webhook sinopsis",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -660,
+        -120
+      ],
+      "webhookId": "a4b2b0f4-1e1d-4c0e-9f0e-7d3c2a9e0b41"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Acepta únicamente eventos firmados por el Flow de Directus de la sinopsis.\nconst headers = $json.headers ?? {};\nconst provided = headers['x-onix-webhook-secret'] ?? headers['X-Onix-Webhook-Secret'];\nconst expected = $env.DIRECTUS_WEBHOOK_SECRET;\n\nif (!expected || !provided || provided !== expected) {\n  throw new Error('Webhook Directus no autorizado.');\n}\n\nconst event = $json.body ?? {};\nconst prefix = `${event.collection}.`;\nconst normalized = String(event.event ?? '').startsWith(prefix)\n  ? String(event.event).slice(prefix.length)\n  : String(event.event ?? '');\nif (event.collection !== 'text_contents' || !['items.create', 'items.update'].includes(normalized)) {\n  throw new Error(`Evento no soportado: ${event.collection ?? 'sin-colección'} ${event.event ?? 'sin-evento'}.`);\n}\n\nreturn [{ json: { collection: event.collection, key: event.key ?? null, keys: event.keys ?? null } }];"
+      },
+      "id": "c4000000-0000-4000-8000-000000000002",
+      "name": "Validar evento Directus",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -440,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/events",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000003",
+      "name": "Resolver libros",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -220,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {},
+      "id": "c4000000-0000-4000-8000-000000000004",
+      "name": "Lote manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/pending",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000005",
+      "name": "Libros pendientes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -220,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Un item por libro, sin duplicados, venga del webhook o del lote manual.\nconst seen = new Set();\nconst books = [];\nfor (const item of $input.all()) {\n  for (const entry of item.json.items ?? []) {\n    if (!entry?.book_id || seen.has(entry.book_id)) continue;\n    seen.add(entry.book_id);\n    books.push({ json: { book_id: entry.book_id } });\n  }\n}\nreturn books;"
+      },
+      "id": "c4000000-0000-4000-8000-000000000006",
+      "name": "Separar libros",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/books/{{ encodeURIComponent($json.book_id) }}/context",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000007",
+      "name": "Pedir contexto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-needs",
+              "leftValue": "={{ $json.needs_classification }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c4000000-0000-4000-8000-000000000008",
+      "name": "¿Necesita clasificación?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.user_message }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ $json.system_prompt }}",
+          "maxIterations": 20
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000009",
+      "name": "Clasificador Thema",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        680,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-5"
+        },
+        "options": {
+          "maxTokensToSample": 4096
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000010",
+      "name": "Claude",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        560,
+        140
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "CONFIGURE_ANTHROPIC",
+          "name": "Anthropic Librería"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista los hijos directos de un código Thema. Sin \"parent\" devuelve las raíces del esquema indicado (93 materias; 94–99 calificadores). Cada resultado trae code, heading, scheme y has_children.",
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/children",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "parent",
+              "value": "={{ $fromAI('parent', 'Código Thema padre; vacío para las raíces', 'string') }}"
+            },
+            {
+              "name": "scheme",
+              "value": "={{ $fromAI('scheme', 'Esquema ONIX: 93, 94, 95, 96, 97, 98 o 99', 'string') }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000011",
+      "name": "thema_hijos",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Busca códigos Thema por palabras del encabezado en español o por código, sin distinguir tildes. Filtra opcionalmente por esquema (93–99).",
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $fromAI('q', 'Palabras a buscar, por ejemplo: novela policíaca', 'string') }}"
+            },
+            {
+              "name": "scheme",
+              "value": "={{ $fromAI('scheme', 'Esquema 93–99 o vacío para todos', 'string') }}"
+            },
+            {
+              "name": "limit",
+              "value": "25"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000012",
+      "name": "thema_buscar",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Valida una propuesta completa {main, qualifiers} contra Thema 1.6 y devuelve ok y la lista de errores que hay que corregir.",
+        "method": "POST",
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/validate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ classification: $fromAI('classification', 'Propuesta completa con main y qualifiers', 'json') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000013",
+      "name": "thema_validar",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\n    \"main\",\n    \"qualifiers\"\n  ],\n  \"properties\": {\n    \"main\": {\n      \"type\": \"object\",\n      \"additionalProperties\": false,\n      \"required\": [\n        \"code\",\n        \"confidence\",\n        \"rationale\"\n      ],\n      \"properties\": {\n        \"code\": {\n          \"type\": \"string\",\n          \"description\": \"Código Thema de materia (esquema 93).\"\n        },\n        \"confidence\": {\n          \"type\": \"number\",\n          \"minimum\": 0,\n          \"maximum\": 1\n        },\n        \"rationale\": {\n          \"type\": \"string\",\n          \"maxLength\": 500\n        }\n      }\n    },\n    \"qualifiers\": {\n      \"type\": \"array\",\n      \"maxItems\": 6,\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"required\": [\n          \"scheme\",\n          \"code\",\n          \"confidence\",\n          \"rationale\"\n        ],\n        \"properties\": {\n          \"scheme\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"94\",\n              \"95\",\n              \"96\",\n              \"97\",\n              \"98\",\n              \"99\"\n            ]\n          },\n          \"code\": {\n            \"type\": \"string\"\n          },\n          \"confidence\": {\n            \"type\": \"number\",\n            \"minimum\": 0,\n            \"maximum\": 1\n          },\n          \"rationale\": {\n            \"type\": \"string\",\n            \"maxLength\": 500\n          }\n        }\n      }\n    }\n  }\n}"
+      },
+      "id": "c4000000-0000-4000-8000-000000000014",
+      "name": "Salida Thema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/books/{{ encodeURIComponent($('Pedir contexto').item.json.book_id) }}/classification",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ONIX_SYNC_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source_hash: $('Pedir contexto').item.json.source_hash, classification: $json.output ?? null }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000015",
+      "name": "Guardar en Directus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resume cada libro: aplicado, rechazado por onix-sync o fallido en el agente.\nconst results = $input.all().map((item, index) => {\n  const context = $('Pedir contexto').itemMatching(index)?.json ?? {};\n  const status = item.json.statusCode ?? (item.json.error ? 0 : 200);\n  const body = item.json.body ?? item.json;\n  return {\n    book_id: context.book_id ?? body.book_id ?? null,\n    isbn13: context.isbn13 ?? null,\n    ok: status === 200,\n    status,\n    created: body.created?.map((row) => row.subject_code) ?? [],\n    errors: body.errors ?? (body.error ? [body.error] : [])\n  };\n});\nconst failed = results.filter((result) => !result.ok);\nreturn [{ json: { ok: failed.length === 0, total: results.length, failed: failed.length, results } }];"
+      },
+      "id": "c4000000-0000-4000-8000-000000000016",
+      "name": "Evaluar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ok",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c4000000-0000-4000-8000-000000000017",
+      "name": "¿Sin fallos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "console.log('[thema] OK', JSON.stringify($json));\nreturn $input.all();"
+      },
+      "id": "c4000000-0000-4000-8000-000000000018",
+      "name": "Registrar éxito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Clasificación Thema con fallos: {{ JSON.stringify($json.results.filter(r => !r.ok)) }}"
+      },
+      "id": "c4000000-0000-4000-8000-000000000019",
+      "name": "Detener con error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook sinopsis": {
+      "main": [
+        [
+          {
+            "node": "Validar evento Directus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar evento Directus": {
+      "main": [
+        [
+          {
+            "node": "Resolver libros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver libros": {
+      "main": [
+        [
+          {
+            "node": "Separar libros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lote manual": {
+      "main": [
+        [
+          {
+            "node": "Libros pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Libros pendientes": {
+      "main": [
+        [
+          {
+            "node": "Separar libros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar libros": {
+      "main": [
+        [
+          {
+            "node": "Pedir contexto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir contexto": {
+      "main": [
+        [
+          {
+            "node": "¿Necesita clasificación?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Necesita clasificación?": {
+      "main": [
+        [
+          {
+            "node": "Clasificador Thema",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Clasificador Thema": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Directus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Directus": {
+      "main": [
+        [
+          {
+            "node": "Evaluar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar resultado": {
+      "main": [
+        [
+          {
+            "node": "¿Sin fallos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Sin fallos?": {
+      "main": [
+        [
+          {
+            "node": "Registrar éxito",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Detener con error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Clasificador Thema",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "thema_hijos": {
+      "ai_tool": [
+        [
+          {
+            "node": "Clasificador Thema",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "thema_buscar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Clasificador Thema",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "thema_validar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Clasificador Thema",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salida Thema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Clasificador Thema",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
