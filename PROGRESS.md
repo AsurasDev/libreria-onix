@@ -1,5 +1,15 @@
 # PROGRESS
 
+## Extractor Abada para Filosófica — 24 de noviembre de 2026
+
+Worktree `.claude/worktrees/abada-scraper`, rama `feat/abada-extractor-filosofica` sobre `origin/develop` (`363d049`). Sin commits.
+
+- `abada_v1` (`enrichment/abada.py`): la web es PrestaShop y robots.txt prohíbe el buscador. Recorre `/2-inicio?page=N` (624 títulos, 7 páginas), propone candidatos por el título de Celesa y exige que la ficha técnica imprima el ISBN. Las páginas de autor no tienen biografía. La fecha se toma de `FECHA_EDICION` de Celesa, como en Impedimenta, y se descartan los años anteriores a 1900.
+- Registrado en scrape, worker, media_urls, onix y directus. `.agent-workflow/test_scope.py` clasifica `enrichment/abada.py`.
+- Validación: 129 pruebas del extractor y 42 de `test_impact_plan`. La CLI real extrajo 3 de 4 ISBN; el que falló («LA DIVINIDAD COMEDIA») tiene una errata en el título de Celesa. `make verify-quick BASE=origin/develop` → `VERIFY_FAIL: selected-components: Falta clasificar … abada.py`, porque la política es la de la base. `make verify-quick` con su base por defecto, `origin/main`, termina con código 0 tras instalar las dependencias npm del worktree (498 pruebas del gate y 320 del backend, entre otras). `selected_checks.py --install` falla para el gate porque el `python3` del sistema es 3.9 y `requirements.lock` exige 3.10 o superior.
+
+Siguiente paso exacto: PR 1 con solo `.agent-workflow/test_scope.py` y `test/quality/tests/unit/test_impact_plan.py` contra `develop` (como #70). Tras fusionarlo, PR 2 con el resto y `make qa-pr-check`. Después del despliegue, una persona debe poner ABADA en Filosófica en `/desk/celesa-publisher` y crear `ABADA → abada_v1` en `publisher_extractors`.
+
 ## Extractor Trotta y exclusividad de Filosófica — 23 de noviembre de 2026
 
 Worktree `.claude/worktrees/trotta-scraper`, rama `worktree-trotta-scraper` sobre `develop` (`0ebcf2d`). Sin commits todavía.
