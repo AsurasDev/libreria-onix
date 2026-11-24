@@ -5,10 +5,11 @@ import { createLoader, nextMocks, renderHtml } from '../support/load.mjs'
 const brand={ isFilosofica:true, isSegundazo:false, isSeparateBookstore:true, storeName:'Filosófica', storeSalesChannelId:'sc_filosofica' }
 test('Filosófica has its own storefront identity in navigation and checkout',async()=>{
  const load=createLoader({...nextMocks,'@lib/store-brand':brand})
- for(const path of ['modules/literaria/components/Nav.tsx','app/[countryCode]/(checkout)/layout.tsx']){
+ // The storefront nav is Filosófica's own (#57); the checkout layout keeps the brand name.
+ for(const path of ['modules/filosofica/components/Nav.tsx','app/[countryCode]/(checkout)/layout.tsx']){
   const Component=load(path).default
   const html=await renderHtml(React.createElement(Component,{cartCount:0,onSearch(){}},'Compra'))
-  assert.match(html,/Filosófica/);assert.doesNotMatch(html,/Literaria|Segundazo/)
+  assert.match(html,/Filosófica|filosófica\./);assert.doesNotMatch(html,/Literaria|Segundazo/)
  }
 })
 test('the same ISBN has distinct URLs in Literaria and Filosófica',()=>{

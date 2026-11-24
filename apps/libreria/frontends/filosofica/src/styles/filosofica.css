@@ -58,3 +58,36 @@
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+
+/* ---------- Navegación y logo (vrin.css: «Logo destacado») ---------- */
+.fi-nav {
+  align-items: center;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: .08em;
+  color: var(--fg);
+}
+.fi-nav .nav__account { font-family: var(--font-serif); color: var(--fg); }
+.fi-nav .nav__account:hover,
+.fi-nav .nav__cart:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.fi-nav .nav__brand {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(24px, 2.3vw, 34px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+.fi-nav .nav__brand .nav__brand-blk {
+  display: inline-block;
+  padding: .1em .42em .18em;
+  color: var(--ink);
+  background: var(--facet-shade), var(--accent);
+  clip-path: var(--facet-clip);
+  transition: background var(--t-fast, 240ms) var(--ease, ease), color var(--t-fast, 240ms) var(--ease, ease);
+}
+.fi-nav .nav__brand:hover .nav__brand-blk,
+.fi-nav .nav__brand:focus-visible .nav__brand-blk {
+  color: var(--paper);
+  background: var(--facet-shade), var(--ink);
+}
