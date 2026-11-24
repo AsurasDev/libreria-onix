@@ -90,6 +90,7 @@ def test_enrichment_runtime_stays_inside_its_component(path):
 
 @pytest.mark.parametrize('path,route', [
     ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json','onix-event'),
+    ('apps/integraciones/n8n/workflows/04-thema-clasificacion.json','onix-event'),
     ('apps/inventario/scripts/commerce_bridge.py','erp-channel'),
     ('apps/inventario/bookstore_imports/bookstore_imports/catalog.py','erp-channel'),
     ('apps/inventario/bookstore_imports/bookstore_imports/setup.py','erp-channel'),
@@ -100,6 +101,20 @@ def test_boundaries_select_their_observable_effect(path, route):
     assert plan['mode'] == 'integration' and plan['routes'] == [route]
     assert plan['scenarios'] == list(policy.CASES[route])
     assert 'storefront' not in plan['services']
+
+
+@pytest.mark.parametrize('path', [
+    'apps/integraciones/n8n/safe-start.mjs',
+    'apps/integraciones/n8n/Dockerfile',
+])
+def test_n8n_boot_selects_every_workflow_it_activates(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['onix-event', 'used-event']
+    assert plan['pacts'] == ['n8n']
+    assert set(plan['components']) == {
+        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend',
+    }
 
 
 @pytest.mark.parametrize('path', ['apps/libreria/package-lock.json', 'unknown.py',
