@@ -80,6 +80,7 @@ def test_backend_api_changes_include_all_consumers():
     'apps/enriquecimiento-editorial/enrichment/scrape.py',
     'apps/enriquecimiento-editorial/enrichment/directus.py',
     'apps/enriquecimiento-editorial/enrichment/trotta.py',
+    'apps/enriquecimiento-editorial/enrichment/abada.py',
 ])
 def test_enrichment_runtime_stays_inside_its_component(path):
     plan = policy.plan_paths([path])
