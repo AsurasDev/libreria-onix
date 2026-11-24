@@ -8,10 +8,11 @@ from .periferica import PerifericaSpider
 from .acantilado import AcantiladoSpider
 from .impedimenta import ImpedimentaSpider
 from .seix_barral import SeixBarralSpider
+from .trotta import TrottaSpider
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--publisher',required=True);p.add_argument('--isbn',required=True);p.add_argument('--output',required=True);p.add_argument('--profile-input');p.add_argument('--title');args=p.parse_args()
-    rows=[];process=CrawlerProcess({'LOG_ENABLED':False});spider={'LIBROS DEL ASTEROIDE':AsteroideSpider,'PERIFERICA':PerifericaSpider,'ACANTILADO -':AcantiladoSpider,'ACANTILADO':AcantiladoSpider,'IMPEDIMENTA':ImpedimentaSpider,'SEIX BARRAL':SeixBarralSpider}.get(normalize(args.publisher),AnagramaSpider); crawler=process.create_crawler(spider)
+    rows=[];process=CrawlerProcess({'LOG_ENABLED':False});spider={'LIBROS DEL ASTEROIDE':AsteroideSpider,'PERIFERICA':PerifericaSpider,'ACANTILADO -':AcantiladoSpider,'ACANTILADO':AcantiladoSpider,'IMPEDIMENTA':ImpedimentaSpider,'SEIX BARRAL':SeixBarralSpider,'TROTTA':TrottaSpider,'EDITORIAL TROTTA':TrottaSpider}.get(normalize(args.publisher),AnagramaSpider); crawler=process.create_crawler(spider)
     def collected(item,response,spider):rows.append(dict(item))
     crawler.signals.connect(collected,signal=signals.item_scraped)
     process.crawl(crawler,isbn=args.isbn,publisher=args.publisher,profile_input=args.profile_input,**({'title':args.title} if spider in (AsteroideSpider,PerifericaSpider,AcantiladoSpider,ImpedimentaSpider,SeixBarralSpider) else {}));process.start()

@@ -79,7 +79,8 @@ class DirectusTests(unittest.TestCase):
     def test_media_imports_reuse_files_validate_images_and_recover_lost_replies(self):
         api, _session = self.client()
         hosts = ['cms.anagrama-ed.es', 'www.impedimenta.es', 'www.acantilado.es',
-                 'www.editorialperiferica.com', 'www.librosdelasteroide.com', 'www.planetadelibros.com']
+                 'www.editorialperiferica.com', 'www.librosdelasteroide.com', 'www.planetadelibros.com',
+                 'www.trotta.es']
         image = {'id': 'image', 'type': 'image/jpeg'}
         for host in hosts:
             url = 'https://' + host + '/image.jpg'

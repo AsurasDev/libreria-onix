@@ -31,7 +31,7 @@ def apply_supplier_date(data,row):
 def matching_mapping(mappings,publisher):
     matches=[m for m in mappings if normalize(m['publisher_text'])==normalize(publisher)]
     if len(matches)!=1:raise ValueError('No hay un único extractor configurado para la editorial')
-    if matches[0]['script_key'] not in {'anagrama_v1','asteroide_v1','periferica_v1','acantilado_v1','impedimenta_v1','seix_barral_v1'}:raise ValueError('Extractor no instalado')
+    if matches[0]['script_key'] not in {'anagrama_v1','asteroide_v1','periferica_v1','acantilado_v1','impedimenta_v1','seix_barral_v1','trotta_v1'}:raise ValueError('Extractor no instalado')
     return matches[0]
 
 def interrupted_records(api):
@@ -103,7 +103,7 @@ def backfill_authors(api,row):
     data=row.get('extracted_data') or {}
     if not isinstance(data,dict) or not data.get('authors') or data.get('author_profiles_version'):return
     run_id=str(uuid.uuid4());started=now()
-    api.call('/items/book_extraction_runs','POST',{'id':run_id,'pending_id':row['id'],'isbn13':row['isbn13'],'publisher':row['publisher'],'script_key':{'LIBROS DEL ASTEROIDE':'asteroide_v1','PERIFERICA':'periferica_v1','ACANTILADO -':'acantilado_v1','ACANTILADO':'acantilado_v1','IMPEDIMENTA':'impedimenta_v1','SEIX BARRAL':'seix_barral_v1'}.get(normalize(row['publisher']),'anagrama_v1'),'status':'processing','started_at':started,'message':'Actualizando perfiles de autores.'})
+    api.call('/items/book_extraction_runs','POST',{'id':run_id,'pending_id':row['id'],'isbn13':row['isbn13'],'publisher':row['publisher'],'script_key':{'LIBROS DEL ASTEROIDE':'asteroide_v1','PERIFERICA':'periferica_v1','ACANTILADO -':'acantilado_v1','ACANTILADO':'acantilado_v1','IMPEDIMENTA':'impedimenta_v1','SEIX BARRAL':'seix_barral_v1','TROTTA':'trotta_v1','EDITORIAL TROTTA':'trotta_v1'}.get(normalize(row['publisher']),'anagrama_v1'),'status':'processing','started_at':started,'message':'Actualizando perfiles de autores.'})
     status='completed';message='Perfiles de autores actualizados.'
     try:
         with tempfile.TemporaryDirectory() as tmp:

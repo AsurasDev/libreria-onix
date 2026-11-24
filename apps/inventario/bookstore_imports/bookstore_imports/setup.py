@@ -21,7 +21,8 @@ def install():
         field('imported_at','Importado el','Datetime',read_only=1)]),
       'Celesa Publisher':dict(autoname='field:publisher_key',title_field='publisher_name',show_title_field_in_link=1,quick_entry=1,fields=[
         field('publisher_name','Nombre de la editorial',reqd=1,in_list_view=1,description='Nombre de EDITORIAL en el archivo de Celesa.'),
-        field('publisher_key','Identificador normalizado',unique=1,read_only=1,hidden=1)]),
+        field('publisher_key','Identificador normalizado',unique=1,read_only=1,hidden=1),
+        field('exclusive_bookstore_id','Librería exclusiva','Select',options='\nliteraria\nfilosofica',in_list_view=1,description='Vacío: cualquier librería. Si se indica, las cargas de Celesa con esta editorial solo se admiten en esa librería.')]),
       'Celesa Import Cost':dict(istable=1,fields=[
         field('isbn','ISBN',reqd=1,in_list_view=1),
         field('import_eur','Importación por ejemplar EUR','Float',precision='6',in_list_view=1,reqd=1),
