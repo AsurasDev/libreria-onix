@@ -211,6 +211,15 @@ def plan_paths(paths):
         elif owner == 'n8n' and rel == 'workflows/03-segundazo-inventory.json':
             apps.add('medusa')
             routes.add('used-event')
+        elif owner == 'n8n' and rel == 'workflows/04-thema-clasificacion.json':
+            # Writes subjects through onix-sync; flow 01 then carries them to Akeneo.
+            apps.add('catalog')
+            routes.add('onix-event')
+        elif owner == 'n8n' and rel in {'safe-start.mjs', 'Dockerfile'}:
+            # Decide which versioned workflows are imported and active on every boot.
+            apps.update(('catalog', 'medusa'))
+            pacts.add('n8n')
+            routes.update(('onix-event', 'used-event'))
         elif owner == 'catalog' and (rel == 'server.mjs' or rel.startswith(('src/', 'scripts/'))):
             apps.add('n8n')
             routes.add('onix-event')
