@@ -2,15 +2,24 @@
 
 ## Extractor Trotta y exclusividad de Filosófica — 23 de noviembre de 2026
 
-Worktree `.claude/worktrees/trotta-scraper`, rama `worktree-trotta-scraper` sobre `develop` (`0ebcf2d`). Sin commits todavía.
+Worktree `.claude/worktrees/trotta-scraper`. Dos PR contra `develop`:
+
+- **#70** (`feat/gate-rutas-trotta`, fusionado el 24 de noviembre): clasifica en `.agent-workflow/test_scope.py` las 6 rutas del extractor y de las cargas Celesa. Va aparte porque el gate usa la política de la base. `make qa-pr-check BASE=origin/develop`: código 0.
+- **#71** (`feat/trotta-extractor-filosofica`, borrador): extractor, exclusividad en ERPNext y documentación. `make qa-pr-check BASE=origin/develop`: código 0, ruta `erp-channel` con el escenario de integración en Docker; cobertura de líneas: extractor 94,95 %, inventario 96,79 %, backend 98,0 %.
+- **Entorno del worktree**: hubo que ejecutar `make coverage-deps`, porque sin `.local-quality/coverage-python` falla la cobertura del extractor.
 
 - **Extractor `trotta_v1`** (`apps/enriquecimiento-editorial/enrichment/trotta.py`): pide la ficha por ISBN en `/libros/ficha/<ISBN>/`; verifica el ISBN impreso y el formato papel; sigue la ficha de cada autor. La fecha solo vale con «1ª edición» sin reimpresiones. Registrado en worker, CLI, hosts de medios, ONIX y Directus. Prueba real: 2 extracciones correctas; 28 de 30 EAN del CSV tienen ficha.
 - **Exclusividad**: Celesa Publisher tiene ahora `exclusive_bookstore_id`. `validate_import` y `catalog.plan` rechazan cargas hacia otra librería.
-- **Bloqueo del gate**: `make verify-quick BASE=origin/develop` da `VERIFY_FAIL: selected-components: Falta clasificar` (6 rutas). Las reglas nuevas de `.agent-workflow/test_scope.py` ya están en el worktree, pero el gate usa la política de la base.
+- **Bloqueo del gate (resuelto con #70)**: antes de #70, `make verify-quick BASE=origin/develop` daba `Falta clasificar` en esas 6 rutas.
 - **Verificado**: el adaptador de enrichment (118 pruebas), el de ERPNext (62) y el de `test/quality` (497).
 - **`make verify-quick` (base por defecto `origin/main`, política v1 = todos los componentes)**: código 0, tras instalar las dependencias en el worktree con `selected_checks.py --install`. Esa instalación no pudo instalar el lock de `test/quality`, que pide Python ≥ 3.10 (el sistema tiene 3.9), pero el adaptador del gate pasó igualmente con las dependencias ya presentes.
 
-Siguiente paso exacto: PR 1 con solo `.agent-workflow/test_scope.py` y `test/quality/tests/unit/test_impact_plan.py` contra `develop`; cuando se fusione, PR 2 con el extractor, ERPNext y la documentación, y `make qa-pr-check`. Después del despliegue, una persona debe poner TROTTA en Filosófica en `/desk/celesa-publisher` y crear `TROTTA → trotta_v1` en `publisher_extractors`.
+Siguiente paso exacto: revisar y fusionar #71 (los agentes no fusionan). Después del despliegue, una persona debe:
+
+1. Poner TROTTA con Librería exclusiva = filosofica en `/desk/celesa-publisher`.
+2. Crear `TROTTA → trotta_v1`, habilitada, en `publisher_extractors` de Directus.
+3. Revisar si hay artículos de Trotta en Literaria.
+4. Cargar el CSV en un Celesa Import con destino Filosófica.
 
 ## Mutación local del harness — 22 de noviembre de 2026
 
