@@ -7,7 +7,9 @@
 - **PR 1** (`codex/clasificar-pim-dockerfile`): la política solo clasificaba `apps/pim/tests/unit/**Test.php`. Ahora `apps/pim/Dockerfile` también es interno de `pim`: Railway lo despliega, la cobertura PHP construye su etapa `unit-test` y el Akeneo del gate usa `test/integracion/docker/akeneo-api.Dockerfile`. Prueba nueva en `test_impact_plan.py`.
 - **PR 2** (`codex/pim-dockerfile-sury`, worktree `.claude/worktrees/pim-sury`): aparta `php.list` solo mientras instala `nginx` y `supervisor` desde el snapshot de Debian. El paso aislado falla con código 100 antes del cambio y construye después (nginx 1.18.0, supervisor 4.2.2, libmpdec3 2.5.1-1).
 
-Siguiente paso exacto: fusionar el PR 1; después, `make qa-pr-check BASE=origin/develop` y `make pr` del PR 2. El despliegue en Railway lo hace una persona.
+- **Estado:** el PR 1 es el #77, fusionado. El PR 2 es el #78, en borrador; `make qa-pr-check BASE=origin/develop` dio código 0 (cobertura PHP de `pim` al 100 % con la etapa `unit-test` del nuevo Dockerfile). El build completo de la imagen dio código 0 en local.
+
+Siguiente paso exacto: CI y fusión del #78. Después, una persona descarta en Railway los 18 cambios preparados de Akeneo y despliega.
 
 ## URL de Directus en el README del catálogo — 24 de noviembre de 2026
 
