@@ -217,7 +217,8 @@ def plan_paths(paths):
             pacts.add('n8n')
         elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py',
                                                  'enrichment/worker.py', 'enrichment/scrape.py',
-                                                 'enrichment/directus.py', 'enrichment/trotta.py'}:
+                                                 'enrichment/directus.py', 'enrichment/trotta.py',
+                                                 'enrichment/abada.py'}:
             continue
         else:
             unknown.append(path)
