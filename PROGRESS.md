@@ -1,5 +1,9 @@
 # PROGRESS
 
+## URL de Directus en el README del catálogo — 24 de noviembre de 2026
+
+Rama `codex/directus-url-catalogo`, a partir de `develop`. `apps/catalogo-libros/README.md` apuntaba al dominio `directus-production-2ff7` del proyecto `directus-onix-books`, que ya no existe en Railway. Railway (consulta de solo lectura) indica que el dominio vigente es `directus-production-664a.up.railway.app`, en el servicio `Directus` del proyecto `libreria-medusa`. El código de las tiendas ya usaba ese host. `make verify-quick BASE=origin/develop`: código 0 (cambio documental). Contra `origin/main` (base del hook Stop), el diff incluye `develop` y selecciona todos los componentes: falló primero porque el worktree nuevo no tenía dependencias. Tras `make -C apps/catalogo-libros deps`, `make -C apps/enriquecimiento-editorial deps` y `selected_checks.py --install`, `make verify-quick` terminó con código 0. El `--install` falló en su último paso, `pip install -r test/quality/requirements.lock`, pero el pytest del host ejecutó el gate igualmente. Siguiente paso: commit y PR si el usuario lo pide.
+
 ## Extractor Trotta y exclusividad de Filosófica — 23 de noviembre de 2026
 
 Worktree `.claude/worktrees/trotta-scraper`, rama `worktree-trotta-scraper` sobre `develop` (`0ebcf2d`). Sin commits todavía.
