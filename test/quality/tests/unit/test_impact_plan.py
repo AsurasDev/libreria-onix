@@ -75,9 +75,23 @@ def test_backend_api_changes_include_all_consumers():
     }
 
 
+@pytest.mark.parametrize('path', [
+    'apps/enriquecimiento-editorial/enrichment/worker.py',
+    'apps/enriquecimiento-editorial/enrichment/scrape.py',
+    'apps/enriquecimiento-editorial/enrichment/directus.py',
+    'apps/enriquecimiento-editorial/enrichment/trotta.py',
+])
+def test_enrichment_runtime_stays_inside_its_component(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == ['apps/enriquecimiento-editorial']
+
+
 @pytest.mark.parametrize('path,route', [
     ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json','onix-event'),
     ('apps/inventario/scripts/commerce_bridge.py','erp-channel'),
+    ('apps/inventario/bookstore_imports/bookstore_imports/catalog.py','erp-channel'),
+    ('apps/inventario/bookstore_imports/bookstore_imports/setup.py','erp-channel'),
     ('apps/catalogo-libros/server.mjs','onix-event'),
 ])
 def test_boundaries_select_their_observable_effect(path, route):
