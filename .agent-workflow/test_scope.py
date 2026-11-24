@@ -129,7 +129,8 @@ CASES = {
     'onix-event': (WEBHOOK,),
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
 }
-HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push',
+# .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
+HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
            '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml'}
 
