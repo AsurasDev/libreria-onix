@@ -116,7 +116,11 @@ SERVICES = {
     'catalog': ('directus', 'akeneo', 'onix-sync'),
     'onix-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
     'used-event': ('directus', 'akeneo', 'onix-sync', 'medusa', 'n8n'),
+    'visual': ('directus', 'medusa', 'storefront'),
 }
+VISUAL_BASELINES = 'test/quality/baselines/'
+VISUAL_PAGE = 'test/quality/tests/visual/test_pages.py::test_visual_page'
+VISUAL_PAGES = ('home-/', 'catalog-/coleccion/todos', 'search-/busqueda?q=Atlas', 'cart-/bolsa', 'product-None')
 CASES = {
     'checkout': (
         CHECKOUT, 'test/quality/tests/contracts/test_apis.py::test_cart_rejects_fractional_quantity_and_foreign_customer',
@@ -130,6 +134,9 @@ CASES = {
     'catalog': (CATALOG_TEST,),
     'onix-event': (WEBHOOK,),
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
+    # An approved reference only counts once every visual page is compared against it.
+    'visual': tuple(f'{VISUAL_PAGE}[chromium-{page}-{size}]'
+                    for page in VISUAL_PAGES for size in ('desktop', 'mobile')),
 }
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
 HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json',
@@ -170,6 +177,10 @@ def plan_paths(paths):
             if path.startswith('test/pact/'):
                 apps.update(('n8n', 'catalog'))
                 pacts.add('n8n')
+            continue
+        if path.startswith(VISUAL_BASELINES) and path.endswith('.png'):
+            apps.add('gate')
+            routes.add('visual')
             continue
         if path == 'test/quality/extras.py':
             apps.add('gate')
