@@ -294,3 +294,127 @@
   .vt-row__track { scroll-behavior: auto; }
   .vt-row__arrow, .vt-row__all { transition: none; }
 }
+
+/* ---------- Inicio (minimal.css) ---------- */
+.mn {
+  padding-top: clamp(84px, 11vh, 110px);
+  padding-bottom: clamp(40px, 7vh, 80px);
+  background: var(--bg);
+  min-height: 80vh;
+}
+.mn__sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Barra de categorías ---------- */
+/* El Nav de la tienda no es fijo: la barra se queda pegada arriba del todo. */
+.mn-cats {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in oklab, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+.mn-cats__track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 14px var(--pad-x, 20px) 16px;
+  scrollbar-width: none;
+}
+.mn-cats__track::-webkit-scrollbar { display: none; }
+.mn-cat {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(150px, 13vw, 190px);
+  height: clamp(78px, 7.5vw, 96px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+  cursor: pointer;
+  color: var(--ink);
+  text-align: left;
+  background-color: var(--cat, var(--paper));
+  background-image: var(--plate-cover), var(--facets), linear-gradient(var(--paper), var(--paper));
+  background-size: cover, cover, auto;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: transform var(--t-fast, 240ms) var(--ease, ease), box-shadow var(--t-fast, 240ms) var(--ease, ease);
+}
+.mn-cat:hover,
+.mn-cat:focus-visible { transform: translateY(-3px); }
+.mn-cat:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mn-cat.is-active { box-shadow: 0 0 0 2px var(--ink), 6px 6px 0 var(--accent); }
+.mn-cat__name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.05;
+  background: var(--facet-shade), var(--cat, var(--accent));
+  padding: .25em .45em .3em;
+  clip-path: polygon(0 6%, 100% 0, 97% 100%, 3% 94%);
+}
+.mn-cat__n { font-family: var(--font-serif); font-size: 12px; background: var(--paper); padding: 2px 6px; }
+.mn-cat--search { background-image: var(--facets), linear-gradient(var(--paper), var(--paper)); }
+.mn-cat--search .mn-cat__name {
+  display: inline-flex;
+  align-items: center;
+  gap: .35em;
+  font-size: 18px;
+  background: var(--facet-shade), var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.mn-cat__icon { flex: none; }
+.mn-cat--saved .mn-cat__icon { font-size: 18px; line-height: 1; }
+
+/* Dos líneas (home-config: categoryLines 2): rejilla con flujo por columnas. */
+.mn-cats-2 .mn-cats__track {
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: 10px 12px;
+}
+.mn-cats-2 .mn-cat { height: clamp(58px, 5.2vw, 70px); }
+
+/* Categorías como texto (home-config: categoryStyle «texto»). */
+.mn-cats-text .mn-cat { width: auto; height: auto; padding: 6px 2px; border: 0; background: none; align-items: baseline; gap: 6px; }
+.mn-cats-text .mn-cat:hover,
+.mn-cats-text .mn-cat:focus-visible { transform: none; }
+.mn-cats-text .mn-cat__name { background: none; clip-path: none; padding: 0; font-size: 18px; border-bottom: 2px solid transparent; box-shadow: none; }
+.mn-cats-text .mn-cat.is-active { box-shadow: none; }
+.mn-cats-text .mn-cat.is-active .mn-cat__name { border-color: var(--ink); }
+.mn-cats-text .mn-cat__n { background: none; padding: 0; color: var(--fg-muted); }
+.mn-cats-text .mn-cats__track { gap: 22px; }
+.mn-cats-2.mn-cats-text .mn-cat { height: auto; }
+.mn-cats-2.mn-cats-text .mn-cats__track { gap: 6px 22px; }
+
+/* ---------- Cuadrícula de una categoría ---------- */
+.mn-grid { padding-top: 22px; }
+.mn-grid__books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 14vw, 200px), 1fr));
+  gap: 34px 22px;
+  padding: 26px var(--pad-x, 20px) 20px;
+}
+.mn-grid__books .vt-card { width: auto; }
+.mn-grid__empty {
+  padding: 26px var(--pad-x, 20px);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 20px;
+  color: var(--fg-soft);
+}
+
+@media (max-width: 860px) {
+  .mn-grid__books { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-cat, .mn-cat:hover, .mn-cat:focus-visible { transition: none; transform: none; }
+}
