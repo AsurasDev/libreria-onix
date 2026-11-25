@@ -20,7 +20,7 @@ const walk = (node, visit) => {
 const ORDER = ['buscar', 'antigua', 'moderna', 'contemporanea', 'etica', 'latinoamericana', 'estetica', 'ensayo', 'nuevos', 'autores', 'editoriales', 'guardados']
 
 test('#60: the tabs follow the design order, without «Todo», with collection colors and counts', () => {
-  const { categoryTabs, savedInCatalog } = load('modules/filosofica/lib/categories.ts')
+  const { categoryTabs } = load('modules/filosofica/lib/categories.ts')
   const books = [
     book('1'), book('2', { author: 'Aristóteles' }), book('3', { collection: 'etica', publisher: 'Akal', author: ' Platón ' }),
     book('4', { collection: 'otra', author: '', publisher: '' }),
@@ -37,8 +37,7 @@ test('#60: the tabs follow the design order, without «Todo», with collection c
   assert.deepEqual([byKey.autores.count, byKey.editoriales.count], [2, 2])
   assert.equal(byKey.guardados.count, undefined)
   assert.equal(categoryTabs(books, 3).at(-1).count, 3)
-  assert.equal(savedInCatalog(books, new Set(['1', '3', 'de-otra-tienda'])), 2)
-  assert.equal(savedInCatalog([], new Set(['1'])), 0)
+  assert.equal(categoryTabs(books, 0).at(-1).count, undefined)
 })
 
 test('#60: picking toggles the category and the active one goes back to the rows', () => {
@@ -133,17 +132,21 @@ test('#60: the collection view shows its covers and «Ver colección →»', asy
   assert.match(empty, /class="mn-grid__empty"/)
 })
 
-test('#60: Buscar, Autores, Editoriales and Guardados go through one switch; the pending ones keep a placeholder', async () => {
+test('#60: Buscar, Autores, Editoriales and Guardados go through one switch', async () => {
   const { default: HomeViews } = createLoader({
     ...nextMocks,
     './SearchView': { __esModule: true, default: ({ books, countryCode }) => h('section', { 'data-search': books.length, 'data-country': countryCode }) },
     './GroupsView': { __esModule: true, default: ({ kind, books, pages, countryCode }) => h('section', { 'data-groups': kind, 'data-books': books.length, 'data-pages': pages.map(p => p.slug).join(','), 'data-country': countryCode }) },
+    './SavedView': { __esModule: true, default: ({ books, catalog, countryCode }) => h('section', { 'data-saved': books === null ? 'null' : books.map(b => b.id).join(','), 'data-catalog': catalog.length, 'data-country': countryCode }) },
   })('modules/filosofica/components/home/HomeViews.tsx')
-  const labels = { guardados: 'Mis guardados' }
-  for (const [view, label] of Object.entries(labels)) {
-    const html = await renderHtml(h(HomeViews, { view, books: [book('1')], countryCode: 'co' }))
-    assert.match(html, new RegExp(`aria-label="${label}"><div class="vt-row__head"><h2 class="mn-row__title">${label}</h2>`), view)
-  }
+  // #63: Guardados es SavedView con los guardados del servidor y el catálogo del inicio.
+  const savedBooks = [{ ...book('2'), savedAt: '2026-11-22T10:00:00Z' }]
+  const saved = await renderHtml(h(HomeViews, { view: 'guardados', books: [book('1'), book('2')], countryCode: 'co', savedBooks }))
+  assert.equal(saved, '<section data-saved="2" data-catalog="2" data-country="co"></section>')
+  // Sin sesión llega null y la vista decide qué mostrar.
+  const guestSaved = await renderHtml(h(HomeViews, { view: 'guardados', books: [book('1')], countryCode: 'co' }))
+  assert.equal(guestSaved, '<section data-saved="null" data-catalog="1" data-country="co"></section>')
+  assert.doesNotMatch(readFileSync(src('modules/filosofica/components/home/HomeViews.tsx'), 'utf8'), /Pending|mn-pending/)
   // #61: Buscar es la búsqueda en línea, con el catálogo y el país de la bolsa.
   const search = await renderHtml(h(HomeViews, { view: 'buscar', books: [book('1'), book('2')], countryCode: 'co' }))
   assert.equal(search, '<section data-search="2" data-country="co"></section>')
@@ -166,18 +169,25 @@ const homeLoader = (wishlist, react = React) => createLoader({
   '@modules/literaria/lib/wishlist-store': { useWishlist: () => wishlist },
   '../HomeRows': { __esModule: true, default: ({ books, demand, showTop10 }) => h('div', { 'data-rows': books.length, 'data-demand': JSON.stringify(demand), 'data-top': String(showTop10) }) },
   './CollectionView': { __esModule: true, default: ({ slug, title, books }) => h('div', { 'data-collection': slug, 'data-title': title, 'data-books': books.length }) },
-  './HomeViews': { __esModule: true, default: ({ view, books, countryCode, groupPages }) => h('div', { 'data-view': view, 'data-books': books.length, 'data-country': countryCode, 'data-pages': groupPages ? JSON.stringify(groupPages) : undefined }) },
+  './HomeViews': { __esModule: true, default: ({ view, books, countryCode, groupPages, savedBooks }) => h('div', { 'data-view': view, 'data-books': books.length, 'data-country': countryCode, 'data-pages': groupPages ? JSON.stringify(groupPages) : undefined, 'data-saved': savedBooks ? savedBooks.map(b => b.id).join(',') : String(savedBooks) }) },
 })('modules/filosofica/components/home/FilosoficaHome.tsx')
 
 test('#60: the home starts on the rows, under the config classes, and counts saved books when signed in', async () => {
   const books = [book('1'), book('2', { collection: 'etica' })]
-  const { default: FilosoficaHome } = homeLoader({ signedIn: true, state: { saved: new Set(['2', 'x']) } })
+  // #63: 'x' no se vende en esta tienda; la ficha cuenta lo que muestra Guardados.
+  const { default: FilosoficaHome } = homeLoader({ signedIn: true, state: { saved: new Set(['2', 'x']), known: true } })
   const html = await renderHtml(h(FilosoficaHome, { books, demand: { 1: 2 }, countryCode: 'co' }))
   assert.match(html, /^<div class="fi mn mn-cats-2"><h1 class="mn__sr">Filosófica — libros de filosofía<\/h1><nav class="mn-cats"/)
   assert.match(html, /<div id="mn-panel" role="tabpanel" aria-label="Portadas destacadas"><div data-rows="2" data-demand="\{&quot;1&quot;:2\}" data-top="true"><\/div><\/div>/)
   assert.match(html, /Guardados<\/span><span class="mn-cat__n">1<\/span>/)
   assert.doesNotMatch(html, /aria-selected="true"/)
-  const guest = homeLoader({ signedIn: false, state: { saved: new Set(['2']) } }).default
+  const savedBooks = [{ ...book('1'), savedAt: '2026-11-22T10:00:00Z' }]
+  const both = await renderHtml(h(FilosoficaHome, { books, demand: {}, countryCode: 'co', savedBooks: [...savedBooks, { ...book('2'), savedAt: '2026-11-01T10:00:00Z' }] }))
+  // '1' was removed (optimistic state): only '2' is counted.
+  assert.match(both, /Guardados<\/span><span class="mn-cat__n">1<\/span>/)
+  const none = homeLoader({ signedIn: true, state: { saved: new Set(['x']), known: true } }).default
+  assert.doesNotMatch(await renderHtml(h(none, { books, demand: {}, countryCode: 'co', savedBooks })), /Guardados<\/span><span class="mn-cat__n">/)
+  const guest = homeLoader({ signedIn: false, state: { saved: new Set(['2']), known: true } }).default
   assert.doesNotMatch(await renderHtml(h(guest, { books, demand: {}, countryCode: 'co' })), /Guardados<\/span><span class="mn-cat__n">/)
 })
 
@@ -185,15 +195,16 @@ test('#60: a category shows its view and picking it again returns to the rows', 
   const books = [book('1'), book('2', { collection: 'etica' })]
   for (const [active, expected] of [
     ['etica', /aria-labelledby="mn-tab-etica"><div data-collection="etica" data-title="Ética y política" data-books="1">/],
-    ['guardados', /aria-labelledby="mn-tab-guardados"><div data-view="guardados" data-books="2" data-country="co" data-pages="\{&quot;autores&quot;/],
+    ['guardados', /aria-labelledby="mn-tab-guardados"><div data-view="guardados" data-books="2" data-country="co" data-pages="\{&quot;autores&quot;[^>]*data-saved="2"/],
     ['buscar', /<div data-view="buscar"/],
     ['autores', /aria-labelledby="mn-tab-autores"><div data-view="autores" data-books="2" data-country="co" data-pages="\{&quot;autores&quot;:\[\{&quot;slug&quot;:&quot;kant&quot;/],
   ]) {
     const writes = []
     const mockReact = { ...React, useState: () => [active, fn => writes.push(fn)], useMemo: fn => fn() }
-    const { default: FilosoficaHome } = homeLoader({ signedIn: false, state: { saved: new Set() } }, mockReact)
+    const { default: FilosoficaHome } = homeLoader({ signedIn: false, state: { saved: new Set(), known: true } }, mockReact)
     const groupPages = { autores: [{ slug: 'kant', name: 'Kant' }], editoriales: [] }
-    const html = await renderHtml(h(FilosoficaHome, { books, demand: {}, countryCode: 'co', groupPages }))
+    const savedBooks = [{ ...book('2'), savedAt: '2026-11-22T10:00:00Z' }]
+    const html = await renderHtml(h(FilosoficaHome, { books, demand: {}, countryCode: 'co', groupPages, savedBooks }))
     assert.match(html, expected)
     assert.match(html, new RegExp(`id="mn-tab-${active}"[^>]*aria-selected="true"`))
     let bar
@@ -218,19 +229,22 @@ test('#60: / renders the new home with card fields and demand, without the Liter
       getAllPublishers: async () => [{ slug: 'gredos', name: 'Gredos', blurb: 'larga', logo: '/g.svg' }],
     },
     '@modules/filosofica/data/demand': { getDemandCounts: async ids => { asked.push(ids); return { 1: 4 } } },
+    '@modules/filosofica/lib/saved-data': { loadSavedBooks: async code => { asked.push(`saved:${code}`); return [{ id: '1', savedAt: '2026-11-22T10:00:00Z' }] } },
     '@modules/filosofica/components/home/FilosoficaHome': { __esModule: true, default: props => h('pre', null, JSON.stringify(props)) },
   })('app/[countryCode]/(main)/page.tsx')
   assert.match(metadata.description, /filosofía/)
   assert.match(metadata.title.absolute, / — Librería · Bogotá$/)
   const tree = await Home({ params: Promise.resolve({ countryCode: 'co' }) })
   const props = JSON.parse((await renderHtml(tree)).replace(/^<pre>|<\/pre>$/g, '').replace(/&quot;/g, '"'))
-  assert.deepEqual(asked, ['co', ['1']])
+  assert.deepEqual(asked, ['co', ['1'], 'saved:co'])
   assert.equal(props.countryCode, 'co')
   assert.deepEqual(props.demand, { 1: 4 })
   assert.equal(props.books[0].description, undefined)
   assert.equal(props.books[0].collection, 'antigua')
   // #62: solo viajan el slug y el nombre de las páginas de autor y editorial.
   assert.deepEqual(props.groupPages, { autores: [{ slug: 'kant', name: 'Immanuel Kant' }], editoriales: [{ slug: 'gredos', name: 'Gredos' }] })
+  // #63: los guardados del lector se cargan en el servidor.
+  assert.deepEqual(props.savedBooks, [{ id: '1', savedAt: '2026-11-22T10:00:00Z' }])
 
   // A catalog or demand failure still renders the home.
   const { default: Failing } = createLoader({
@@ -241,11 +255,12 @@ test('#60: / renders the new home with card fields and demand, without the Liter
       getAllPublishers: async () => null,
     },
     '@modules/filosofica/data/demand': { getDemandCounts: async () => { throw new Error('down') } },
+    '@modules/filosofica/lib/saved-data': { loadSavedBooks: async () => { throw new Error('down') } },
     '@modules/filosofica/components/home/FilosoficaHome': { __esModule: true, default: props => h('pre', null, JSON.stringify(props)) },
   })('app/[countryCode]/(main)/page.tsx')
   const failed = await renderHtml(await Failing({ params: Promise.resolve({ countryCode: 'co' }) }))
   assert.match(failed, /&quot;books&quot;:\[\],&quot;demand&quot;:\{\}/)
-  assert.match(failed, /&quot;groupPages&quot;:\{&quot;autores&quot;:\[\],&quot;editoriales&quot;:\[\]\}/)
+  assert.match(failed, /&quot;groupPages&quot;:\{&quot;autores&quot;:\[\],&quot;editoriales&quot;:\[\]\},&quot;savedBooks&quot;:null/)
 })
 
 test('#60: the bar is sticky, flows in two lines by columns and can be plain text', () => {

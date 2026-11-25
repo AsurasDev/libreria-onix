@@ -2,14 +2,15 @@
 
 import { useMemo, useState } from "react"
 import { collectionDefinition } from "@modules/literaria/data/books"
-import { useWishlist } from "@modules/literaria/lib/wishlist-store"
 import { HOME_CONFIG, homeConfigClasses } from "../../home-config"
 import type { CardBook } from "../../lib/card"
 import {
-  HOME_PANEL_ID, categoryTabs, collectionBooks, homeViewFor, savedInCatalog, tabId, toggleCategory,
+  HOME_PANEL_ID, categoryTabs, collectionBooks, homeViewFor, tabId, toggleCategory,
 } from "../../lib/categories"
 import type { GroupPages } from "../../lib/groups"
+import type { SavedBook } from "../../lib/saved"
 import type { DemandCounts } from "../../lib/top10"
+import { useSavedCount } from "../../lib/use-saved-count"
 import HomeRows from "../HomeRows"
 import CategoryBar from "./CategoryBar"
 import CollectionView from "./CollectionView"
@@ -21,16 +22,18 @@ type Props = {
   countryCode: string
   /** Páginas de autor y de editorial que existen (getAllAuthors / getAllPublishers). */
   groupPages?: GroupPages
+  /** Guardados del lector (loadSavedBooks); null sin sesión. */
+  savedBooks?: SavedBook[] | null
 }
 
 /**
  * Inicio de Filosófica (docs/design/filosofica/minimal.jsx, Home): barra de
  * categorías y, debajo, las filas, una colección o una de las vistas en línea.
  */
-const FilosoficaHome = ({ books, demand, countryCode, groupPages }: Props) => {
+const FilosoficaHome = ({ books, demand, countryCode, groupPages, savedBooks = null }: Props) => {
   const [active, setActive] = useState<string | null>(null)
-  const { signedIn, state } = useWishlist()
-  const saved = signedIn ? savedInCatalog(books, state.saved) : 0
+  // El número de la ficha es el de libros que muestra la vista Guardados.
+  const saved = useSavedCount(savedBooks, books)
   const tabs = useMemo(() => categoryTabs(books, saved), [books, saved])
   const view = homeViewFor(active)
   const classes = ["fi", "mn", ...homeConfigClasses(HOME_CONFIG)].join(" ")
@@ -46,7 +49,7 @@ const FilosoficaHome = ({ books, demand, countryCode, groupPages }: Props) => {
         aria-label={view.kind === "rows" ? "Portadas destacadas" : undefined}
       >
         {view.kind === "special" ? (
-          <HomeViews view={view.view} books={books} countryCode={countryCode} groupPages={groupPages} />
+          <HomeViews view={view.view} books={books} countryCode={countryCode} groupPages={groupPages} savedBooks={savedBooks} />
         ) : view.kind === "collection" ? (
           <CollectionView
             slug={view.slug}

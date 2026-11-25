@@ -45,10 +45,6 @@ export function categoryTabs(books: readonly TabBook[], savedCount = 0): Categor
   ]
 }
 
-/** Guardados de este catálogo: los ids de la lista que la tienda vende. */
-export const savedInCatalog = (books: readonly { id: string }[], saved: ReadonlySet<string>) =>
-  books.reduce((n, book) => n + (saved.has(book.id) ? 1 : 0), 0)
-
 /** Tocar la categoría activa vuelve a las filas; otra, la selecciona. */
 export const toggleCategory = (active: string | null, key: string): string | null =>
   active === key ? null : key

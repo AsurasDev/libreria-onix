@@ -1,7 +1,9 @@
 import type { CardBook } from "../../lib/card"
 import type { SpecialView } from "../../lib/categories"
 import { NO_GROUP_PAGES, type GroupPages } from "../../lib/groups"
+import type { SavedBook } from "../../lib/saved"
 import GroupsView from "./GroupsView"
+import SavedView from "./SavedView"
 import SearchView from "./SearchView"
 
 /** Lo que recibe cada vista del inicio: el catálogo listado y el país del carrito. */
@@ -11,21 +13,13 @@ export type HomeViewProps = {
   countryCode: string
   /** Páginas de autor y de editorial que existen, para «Ver autor →» / «Ver editorial →». */
   groupPages?: GroupPages
+  /** Guardados del lector (loadSavedBooks), del más reciente; null sin sesión. */
+  savedBooks?: SavedBook[] | null
 }
 
-/** Marcador mínimo hasta que la parte correspondiente sustituya su rama. */
-const Pending = ({ label }: { label: string }) => (
-  <section className="mn-grid mn-pending" aria-label={label}>
-    <div className="vt-row__head">
-      <h2 className="mn-row__title">{label}</h2>
-    </div>
-  </section>
-)
-
 /**
- * Las vistas de la barra que no son una colección. Cada parte de la épica #55
- * sustituye solo su rama: Buscar (parte 6, #61), Autores y Editoriales
- * (parte 7, #62) y Guardados (parte 8, #63).
+ * Las vistas de la barra que no son una colección: Buscar (parte 6, #61),
+ * Autores y Editoriales (parte 7, #62) y Guardados (parte 8, #63).
  */
 export default function HomeViews(props: HomeViewProps & { view: SpecialView }) {
   switch (props.view) {
@@ -45,6 +39,7 @@ export default function HomeViews(props: HomeViewProps & { view: SpecialView }) 
       )
     }
     case "guardados":
-      return <Pending label="Mis guardados" />
+      // El catálogo deja ver al instante un ♡ marcado en el inicio.
+      return <SavedView books={props.savedBooks ?? null} catalog={props.books} countryCode={props.countryCode} />
   }
 }

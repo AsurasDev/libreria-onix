@@ -562,3 +562,32 @@
   .mn-chips--line { scroll-behavior: auto; }
   .mn-author__img, .mn-chipbar__arrow { transition: none; }
 }
+
+/* ---------- ♡ Guardados (minimal.css, .mn-saved) ----------
+   La cabecera y la cuadrícula son las de las filas y categorías
+   (.vt-row__head, .mn-grid__books); aquí solo los estados vacíos. */
+.mn-saved__empty {
+  padding: 26px var(--pad-x, 20px) 10px;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.mn-saved__empty p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(20px, 2vw, 26px);
+  color: var(--fg-soft);
+  max-width: 40ch;
+}
+.mn-saved__cta {
+  font-family: var(--font-display);
+  font-size: 17px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--facet-shade), var(--accent);
+  padding: 10px 16px 12px;
+  clip-path: polygon(0 8%, 100% 0, 96% 100%, 3% 92%);
+}
+.mn-saved__cta:hover,
+.mn-saved__cta:focus-visible { background: var(--ink); color: var(--paper); }

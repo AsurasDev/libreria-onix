@@ -5,6 +5,7 @@ import FilosoficaHome from "@modules/filosofica/components/home/FilosoficaHome"
 import { getDemandCounts } from "@modules/filosofica/data/demand"
 import { toCardBook } from "@modules/filosofica/lib/card"
 import { toGroupPages, type GroupPage } from "@modules/filosofica/lib/groups"
+import { loadSavedBooks } from "@modules/filosofica/lib/saved-data"
 
 export const metadata: Metadata = {
   title: {
@@ -24,17 +25,26 @@ async function loadGroupPages(load: () => Promise<GroupPage[]>): Promise<GroupPa
 
 // Inicio de Filosófica (épica #55): barra de categorías, filas y Top 10. Solo
 // viajan al cliente los campos de la tarjeta y el slug y el nombre de las
-// páginas de autor y editorial.
+// páginas de autor y editorial y los guardados del lector (#63).
 export default async function Home(props: {
   params: Promise<{ countryCode: string }>
 }) {
   const { countryCode } = await props.params
   const books = (await listAllBooks(countryCode).catch(() => [])).map(toCardBook)
-  const [demand, autores, editoriales] = await Promise.all([
+  const [demand, autores, editoriales, savedBooks] = await Promise.all([
     getDemandCounts(books.map((book) => book.id)).catch(() => ({})),
     loadGroupPages(getAllAuthors),
     loadGroupPages(getAllPublishers),
+    loadSavedBooks(countryCode).catch(() => null),
   ])
 
-  return <FilosoficaHome books={books} demand={demand} countryCode={countryCode} groupPages={{ autores, editoriales }} />
+  return (
+    <FilosoficaHome
+      books={books}
+      demand={demand}
+      countryCode={countryCode}
+      groupPages={{ autores, editoriales }}
+      savedBooks={savedBooks}
+    />
+  )
 }
