@@ -445,3 +445,120 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+
+/* ---------- Autores y Editoriales (minimal.css, #62) ---------- */
+.mn-groups { padding-top: 22px; }
+.mn-groups__head { margin-top: 22px; }
+.mn-groups__books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 14vw, 200px), 1fr));
+  gap: 34px 22px;
+  padding: 26px var(--pad-x, 20px) 20px;
+}
+.mn-groups__books .vt-card { width: auto; }
+
+/* Barra de una sola línea con desvanecido en los bordes. */
+.mn-chipbar { display: flex; align-items: center; gap: 8px; padding: 0 var(--pad-x, 20px); }
+.mn-chips--line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 0;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.mn-chips--line::-webkit-scrollbar { display: none; }
+.mn-chipbar__arrow {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease), background var(--t-fast, 240ms) var(--ease, ease);
+}
+.mn-chipbar__arrow:hover,
+.mn-chipbar__arrow:focus-visible { background: var(--facet-shade), var(--accent); }
+.mn-chipbar__arrow:disabled { opacity: .25; cursor: default; background: var(--paper); }
+@media (hover: none) {
+  .mn-chipbar__arrow { display: none; }
+}
+
+/* Autor: monograma facetado en el color de su obra. */
+.mn-author {
+  flex: 0 0 auto;
+  width: 118px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 4px 8px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  text-align: center;
+  scroll-snap-align: start;
+}
+.mn-author:first-child { margin-left: 20px; }
+.mn-author:last-child { margin-right: 20px; }
+.mn-author__img {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 104px;
+  background-color: var(--a, var(--accent));
+  background-image: var(--plate-cover), var(--facets), var(--facet-shade);
+  background-size: cover, cover, auto;
+  background-position: center;
+  clip-path: polygon(4% 0, 100% 5%, 96% 100%, 0 95%);
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform var(--t-fast, 240ms) var(--ease, ease);
+}
+.mn-author__ini {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  background: var(--facet-shade), var(--paper);
+  padding: .12em .28em .18em;
+  clip-path: polygon(0 6%, 100% 0, 95% 100%, 4% 94%);
+}
+.mn-author__mark { position: absolute; left: 8px; bottom: 4px; font-family: var(--font-display); font-size: 20px; opacity: .55; }
+.mn-author__name { font-family: var(--font-display); font-size: 13px; line-height: 1.1; max-width: 110px; text-wrap: balance; }
+.mn-author__n { font-family: var(--font-serif); font-size: 10px; letter-spacing: .06em; color: var(--fg-soft); }
+.mn-author:hover .mn-author__img,
+.mn-author:focus-visible .mn-author__img { transform: rotate(0deg) scale(1.06); }
+.mn-author.is-active .mn-author__img { transform: rotate(0deg) scale(1.08); }
+.mn-author.is-active .mn-author__ini { background: var(--facet-shade), var(--accent); }
+.mn-author.is-active .mn-author__name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* Editorial: sello circular facetado. */
+.mn-author--seal .mn-author__img {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  clip-path: none;
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px color-mix(in oklab, var(--ink) 40%, transparent);
+}
+.mn-author--seal .mn-author__ini { font-size: 26px; letter-spacing: -0.02em; }
+.mn-author--seal .mn-author__mark { left: 50%; bottom: 6px; transform: translateX(-50%); font-size: 14px; }
+
+@media (max-width: 860px) {
+  .mn-groups__books { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-chips--line { scroll-behavior: auto; }
+  .mn-author__img, .mn-chipbar__arrow { transition: none; }
+}

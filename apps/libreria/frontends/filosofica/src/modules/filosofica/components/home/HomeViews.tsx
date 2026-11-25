@@ -1,5 +1,7 @@
 import type { CardBook } from "../../lib/card"
 import type { SpecialView } from "../../lib/categories"
+import { NO_GROUP_PAGES, type GroupPages } from "../../lib/groups"
+import GroupsView from "./GroupsView"
 import SearchView from "./SearchView"
 
 /** Lo que recibe cada vista del inicio: el catálogo listado y el país del carrito. */
@@ -7,6 +9,8 @@ export type HomeViewProps = {
   books: CardBook[]
   /** BookCard lo usa para añadir a la bolsa de Medusa. */
   countryCode: string
+  /** Páginas de autor y de editorial que existen, para «Ver autor →» / «Ver editorial →». */
+  groupPages?: GroupPages
 }
 
 /** Marcador mínimo hasta que la parte correspondiente sustituya su rama. */
@@ -28,9 +32,18 @@ export default function HomeViews(props: HomeViewProps & { view: SpecialView }) 
     case "buscar":
       return <SearchView books={props.books} countryCode={props.countryCode} />
     case "autores":
-      return <Pending label="Autores" />
-    case "editoriales":
-      return <Pending label="Editoriales" />
+    case "editoriales": {
+      const pages = props.groupPages ?? NO_GROUP_PAGES
+      return (
+        <GroupsView
+          key={props.view}
+          kind={props.view}
+          books={props.books}
+          pages={pages[props.view]}
+          countryCode={props.countryCode}
+        />
+      )
+    }
     case "guardados":
       return <Pending label="Mis guardados" />
   }

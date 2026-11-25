@@ -8,6 +8,7 @@ import type { CardBook } from "../../lib/card"
 import {
   HOME_PANEL_ID, categoryTabs, collectionBooks, homeViewFor, savedInCatalog, tabId, toggleCategory,
 } from "../../lib/categories"
+import type { GroupPages } from "../../lib/groups"
 import type { DemandCounts } from "../../lib/top10"
 import HomeRows from "../HomeRows"
 import CategoryBar from "./CategoryBar"
@@ -18,13 +19,15 @@ type Props = {
   books: CardBook[]
   demand: DemandCounts
   countryCode: string
+  /** Páginas de autor y de editorial que existen (getAllAuthors / getAllPublishers). */
+  groupPages?: GroupPages
 }
 
 /**
  * Inicio de Filosófica (docs/design/filosofica/minimal.jsx, Home): barra de
  * categorías y, debajo, las filas, una colección o una de las vistas en línea.
  */
-const FilosoficaHome = ({ books, demand, countryCode }: Props) => {
+const FilosoficaHome = ({ books, demand, countryCode, groupPages }: Props) => {
   const [active, setActive] = useState<string | null>(null)
   const { signedIn, state } = useWishlist()
   const saved = signedIn ? savedInCatalog(books, state.saved) : 0
@@ -43,7 +46,7 @@ const FilosoficaHome = ({ books, demand, countryCode }: Props) => {
         aria-label={view.kind === "rows" ? "Portadas destacadas" : undefined}
       >
         {view.kind === "special" ? (
-          <HomeViews view={view.view} books={books} countryCode={countryCode} />
+          <HomeViews view={view.view} books={books} countryCode={countryCode} groupPages={groupPages} />
         ) : view.kind === "collection" ? (
           <CollectionView
             slug={view.slug}

@@ -137,8 +137,9 @@ test('#60: Buscar, Autores, Editoriales and Guardados go through one switch; the
   const { default: HomeViews } = createLoader({
     ...nextMocks,
     './SearchView': { __esModule: true, default: ({ books, countryCode }) => h('section', { 'data-search': books.length, 'data-country': countryCode }) },
+    './GroupsView': { __esModule: true, default: ({ kind, books, pages, countryCode }) => h('section', { 'data-groups': kind, 'data-books': books.length, 'data-pages': pages.map(p => p.slug).join(','), 'data-country': countryCode }) },
   })('modules/filosofica/components/home/HomeViews.tsx')
-  const labels = { autores: 'Autores', editoriales: 'Editoriales', guardados: 'Mis guardados' }
+  const labels = { guardados: 'Mis guardados' }
   for (const [view, label] of Object.entries(labels)) {
     const html = await renderHtml(h(HomeViews, { view, books: [book('1')], countryCode: 'co' }))
     assert.match(html, new RegExp(`aria-label="${label}"><div class="vt-row__head"><h2 class="mn-row__title">${label}</h2>`), view)
@@ -146,6 +147,17 @@ test('#60: Buscar, Autores, Editoriales and Guardados go through one switch; the
   // #61: Buscar es la búsqueda en línea, con el catálogo y el país de la bolsa.
   const search = await renderHtml(h(HomeViews, { view: 'buscar', books: [book('1'), book('2')], countryCode: 'co' }))
   assert.equal(search, '<section data-search="2" data-country="co"></section>')
+  // #62: Autores y Editoriales son GroupsView, cada una con sus páginas y una key propia.
+  const groupPages = { autores: [{ slug: 'kant', name: 'Kant' }], editoriales: [{ slug: 'gredos', name: 'Gredos' }, { slug: 'fce', name: 'FCE' }] }
+  for (const [view, pages] of [['autores', 'kant'], ['editoriales', 'gredos,fce']]) {
+    const html = await renderHtml(h(HomeViews, { view, books: [book('1'), book('2')], countryCode: 'co', groupPages }))
+    assert.equal(html, `<section data-groups="${view}" data-books="2" data-pages="${pages}" data-country="co"></section>`)
+    assert.equal(HomeViews({ view, books: [], countryCode: 'co', groupPages }).key, view)
+    // Sin páginas no hay enlaces, pero la vista se muestra.
+    const bare = await renderHtml(h(HomeViews, { view, books: [book('1')], countryCode: 'co' }))
+    assert.equal(bare, `<section data-groups="${view}" data-books="1" data-pages="" data-country="co"></section>`)
+    assert.doesNotMatch(bare, /mn-pending/)
+  }
 })
 
 const homeLoader = (wishlist, react = React) => createLoader({
@@ -154,7 +166,7 @@ const homeLoader = (wishlist, react = React) => createLoader({
   '@modules/literaria/lib/wishlist-store': { useWishlist: () => wishlist },
   '../HomeRows': { __esModule: true, default: ({ books, demand, showTop10 }) => h('div', { 'data-rows': books.length, 'data-demand': JSON.stringify(demand), 'data-top': String(showTop10) }) },
   './CollectionView': { __esModule: true, default: ({ slug, title, books }) => h('div', { 'data-collection': slug, 'data-title': title, 'data-books': books.length }) },
-  './HomeViews': { __esModule: true, default: ({ view, books, countryCode }) => h('div', { 'data-view': view, 'data-books': books.length, 'data-country': countryCode }) },
+  './HomeViews': { __esModule: true, default: ({ view, books, countryCode, groupPages }) => h('div', { 'data-view': view, 'data-books': books.length, 'data-country': countryCode, 'data-pages': groupPages ? JSON.stringify(groupPages) : undefined }) },
 })('modules/filosofica/components/home/FilosoficaHome.tsx')
 
 test('#60: the home starts on the rows, under the config classes, and counts saved books when signed in', async () => {
@@ -173,13 +185,15 @@ test('#60: a category shows its view and picking it again returns to the rows', 
   const books = [book('1'), book('2', { collection: 'etica' })]
   for (const [active, expected] of [
     ['etica', /aria-labelledby="mn-tab-etica"><div data-collection="etica" data-title="Ética y política" data-books="1">/],
-    ['guardados', /aria-labelledby="mn-tab-guardados"><div data-view="guardados" data-books="2" data-country="co">/],
+    ['guardados', /aria-labelledby="mn-tab-guardados"><div data-view="guardados" data-books="2" data-country="co" data-pages="\{&quot;autores&quot;/],
     ['buscar', /<div data-view="buscar"/],
+    ['autores', /aria-labelledby="mn-tab-autores"><div data-view="autores" data-books="2" data-country="co" data-pages="\{&quot;autores&quot;:\[\{&quot;slug&quot;:&quot;kant&quot;/],
   ]) {
     const writes = []
     const mockReact = { ...React, useState: () => [active, fn => writes.push(fn)], useMemo: fn => fn() }
     const { default: FilosoficaHome } = homeLoader({ signedIn: false, state: { saved: new Set() } }, mockReact)
-    const html = await renderHtml(h(FilosoficaHome, { books, demand: {}, countryCode: 'co' }))
+    const groupPages = { autores: [{ slug: 'kant', name: 'Kant' }], editoriales: [] }
+    const html = await renderHtml(h(FilosoficaHome, { books, demand: {}, countryCode: 'co', groupPages }))
     assert.match(html, expected)
     assert.match(html, new RegExp(`id="mn-tab-${active}"[^>]*aria-selected="true"`))
     let bar
@@ -198,7 +212,11 @@ test('#60: / renders the new home with card fields and demand, without the Liter
   const asked = []
   const { default: Home, metadata } = createLoader({
     ...nextMocks,
-    '@modules/literaria/lib/data': { listAllBooks: async code => { asked.push(code); return [{ ...book('1'), description: 'larga', isbn: '978' }] } },
+    '@modules/literaria/lib/data': {
+      listAllBooks: async code => { asked.push(code); return [{ ...book('1'), description: 'larga', isbn: '978' }] },
+      getAllAuthors: async () => [{ slug: 'kant', name: 'Immanuel Kant', bio: 'larga', image: '/kant.jpg' }],
+      getAllPublishers: async () => [{ slug: 'gredos', name: 'Gredos', blurb: 'larga', logo: '/g.svg' }],
+    },
     '@modules/filosofica/data/demand': { getDemandCounts: async ids => { asked.push(ids); return { 1: 4 } } },
     '@modules/filosofica/components/home/FilosoficaHome': { __esModule: true, default: props => h('pre', null, JSON.stringify(props)) },
   })('app/[countryCode]/(main)/page.tsx')
@@ -211,16 +229,23 @@ test('#60: / renders the new home with card fields and demand, without the Liter
   assert.deepEqual(props.demand, { 1: 4 })
   assert.equal(props.books[0].description, undefined)
   assert.equal(props.books[0].collection, 'antigua')
+  // #62: solo viajan el slug y el nombre de las páginas de autor y editorial.
+  assert.deepEqual(props.groupPages, { autores: [{ slug: 'kant', name: 'Immanuel Kant' }], editoriales: [{ slug: 'gredos', name: 'Gredos' }] })
 
   // A catalog or demand failure still renders the home.
   const { default: Failing } = createLoader({
     ...nextMocks,
-    '@modules/literaria/lib/data': { listAllBooks: async () => { throw new Error('down') } },
+    '@modules/literaria/lib/data': {
+      listAllBooks: async () => { throw new Error('down') },
+      getAllAuthors: async () => { throw new Error('down') },
+      getAllPublishers: async () => null,
+    },
     '@modules/filosofica/data/demand': { getDemandCounts: async () => { throw new Error('down') } },
     '@modules/filosofica/components/home/FilosoficaHome': { __esModule: true, default: props => h('pre', null, JSON.stringify(props)) },
   })('app/[countryCode]/(main)/page.tsx')
   const failed = await renderHtml(await Failing({ params: Promise.resolve({ countryCode: 'co' }) }))
   assert.match(failed, /&quot;books&quot;:\[\],&quot;demand&quot;:\{\}/)
+  assert.match(failed, /&quot;groupPages&quot;:\{&quot;autores&quot;:\[\],&quot;editoriales&quot;:\[\]\}/)
 })
 
 test('#60: the bar is sticky, flows in two lines by columns and can be plain text', () => {
