@@ -21,6 +21,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "./secondhand"
+import { filosoficaCollectionSlug } from "./philosophy-collections"
 import { shouldWriteCatalogSyncError } from "./isbn"
 import {
   determineCatalogStatus,
@@ -620,7 +621,9 @@ async function executeReconcileInventoryBook(
     directus_assets: directus.assets.map((asset) => asset.url),
     subjects: akeneo.subjects,
     genre: akeneo.genre,
-    collection_slug: akeneo.collectionSlug,
+    collection_slug: identity.bookstoreId === "filosofica"
+      ? filosoficaCollectionSlug(placeholder.metadata.collection_slug, akeneo.subjects)
+      : akeneo.collectionSlug,
     pvp_eur: akeneo.pvpEur,
     pvp_currency: "EUR",
     currency_equivalence_id: equivalence?.id ?? null,
