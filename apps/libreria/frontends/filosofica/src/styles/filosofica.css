@@ -418,3 +418,30 @@
 @media (prefers-reduced-motion: reduce) {
   .mn-cat, .mn-cat:hover, .mn-cat:focus-visible { transition: none; transform: none; }
 }
+
+/* ============================================
+   Buscador universal y categoría «Buscar» (minimal.css, mn-search)
+   El campo usa las clases footer-find del buscador heredado; .fi-find solo
+   ajusta la tipografía y el color al sistema de Filosófica. La cuadrícula
+   de resultados es la de las categorías (.mn-grid__books).
+   ============================================ */
+.fi-find .footer-find__input,
+.fi-find .footer-find__ghost { font-family: var(--font-display); }
+.fi-find .footer-find__go .dot { color: var(--accent); }
+.fi-find .footer-find__chips button { font-family: var(--font-serif); }
+.mn-search__find { padding: 0 var(--pad-x, 20px); }
+.mn-search__empty {
+  padding: 32px var(--pad-x, 20px);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 22px;
+  color: var(--fg-soft);
+}
+.mn-search__more {
+  display: inline-block;
+  margin: 0 var(--pad-x, 20px) 32px;
+  font-family: var(--font-serif);
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

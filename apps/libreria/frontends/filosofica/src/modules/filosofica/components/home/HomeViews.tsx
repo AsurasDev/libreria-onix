@@ -1,5 +1,6 @@
 import type { CardBook } from "../../lib/card"
 import type { SpecialView } from "../../lib/categories"
+import SearchView from "./SearchView"
 
 /** Lo que recibe cada vista del inicio: el catálogo listado y el país del carrito. */
 export type HomeViewProps = {
@@ -25,7 +26,7 @@ const Pending = ({ label }: { label: string }) => (
 export default function HomeViews(props: HomeViewProps & { view: SpecialView }) {
   switch (props.view) {
     case "buscar":
-      return <Pending label="Buscar" />
+      return <SearchView books={props.books} countryCode={props.countryCode} />
     case "autores":
       return <Pending label="Autores" />
     case "editoriales":

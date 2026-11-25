@@ -133,13 +133,19 @@ test('#60: the collection view shows its covers and «Ver colección →»', asy
   assert.match(empty, /class="mn-grid__empty"/)
 })
 
-test('#60: Buscar, Autores, Editoriales and Guardados go through one switch with a placeholder each', async () => {
-  const { default: HomeViews } = load('modules/filosofica/components/home/HomeViews.tsx')
-  const labels = { buscar: 'Buscar', autores: 'Autores', editoriales: 'Editoriales', guardados: 'Mis guardados' }
+test('#60: Buscar, Autores, Editoriales and Guardados go through one switch; the pending ones keep a placeholder', async () => {
+  const { default: HomeViews } = createLoader({
+    ...nextMocks,
+    './SearchView': { __esModule: true, default: ({ books, countryCode }) => h('section', { 'data-search': books.length, 'data-country': countryCode }) },
+  })('modules/filosofica/components/home/HomeViews.tsx')
+  const labels = { autores: 'Autores', editoriales: 'Editoriales', guardados: 'Mis guardados' }
   for (const [view, label] of Object.entries(labels)) {
     const html = await renderHtml(h(HomeViews, { view, books: [book('1')], countryCode: 'co' }))
     assert.match(html, new RegExp(`aria-label="${label}"><div class="vt-row__head"><h2 class="mn-row__title">${label}</h2>`), view)
   }
+  // #61: Buscar es la búsqueda en línea, con el catálogo y el país de la bolsa.
+  const search = await renderHtml(h(HomeViews, { view: 'buscar', books: [book('1'), book('2')], countryCode: 'co' }))
+  assert.equal(search, '<section data-search="2" data-country="co"></section>')
 })
 
 const homeLoader = (wishlist, react = React) => createLoader({
