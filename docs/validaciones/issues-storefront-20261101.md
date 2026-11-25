@@ -21,7 +21,7 @@ El usuario autorizó corregir los bugs de GitHub por prioridad, delegar a Claude
 | #14 | Hallazgo durante Playwright: el formulario de edición desbordaba sobre Agregar dirección. La tarjeta editada ocupa la fila y campos/botones se ajustan al ancho. |
 | #2 · B1/B2 | La introducción se revela desde el primer encuadre. Las fuentes incluyen el eje óptico `opsz` del original. |
 
-Los ajustes editoriales/visuales A1–A4 y las features F1/F2 de #2 quedan separados de los bugs. No se retiran Guardados ni el menú móvil, ni se cambian silueta SVG, copy o énfasis editorial para forzar igualdad con un prototipo de contenido distinto.
+Los ajustes editoriales/visuales A1–A4 y las features F1/F2 de #2 quedan separados de los bugs. No se retiran Guardados ni el menú móvil, ni se cambian silueta SVG, copy o énfasis editorial para forzar igualdad con un prototipo de contenido distinto. Su resolución posterior está en [literaria-ajustes-visuales-20261125.md](literaria-ajustes-visuales-20261125.md).
 
 ## Verificación previa al commit final
 

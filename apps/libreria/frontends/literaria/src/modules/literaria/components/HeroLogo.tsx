@@ -196,15 +196,113 @@ const HeroLogo = ({
     )
   }
 
-  if (variant === "liquido" || variant === "tinta") {
-    const uid = variant === "tinta" ? "hl-ink" : "hl-goo"
+  if (variant === "tinta") {
+    // Gota de tinta del original de Claude Design (#2 · A1): lágrima colgante
+    // con un satélite que sube y vuelve, unidos por un filamento con filtro goo.
+    const uid = "hl-ink"
     return (
       <span
-        className={`hero-logo hero-logo--liquido ${
-          variant === "tinta" ? "hero-logo--tinta" : ""
-        }`}
+        className="hero-logo hero-logo--liquido hero-logo--tinta"
         aria-hidden="true"
       >
+        <svg
+          viewBox="0 0 200 200"
+          className="hero-logo__svg hero-logo__svg--noSpin"
+        >
+          <defs>
+            <filter
+              id={uid}
+              x="-50%"
+              y="-50%"
+              width="200%"
+              height="200%"
+            >
+              <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+              <feColorMatrix
+                in="blur"
+                type="matrix"
+                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -12"
+              />
+            </filter>
+            <radialGradient id="hl-ink-grad" cx="40%" cy="32%" r="70%">
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.65" />
+              <stop offset="60%" stopColor="currentColor" stopOpacity="1" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="1" />
+            </radialGradient>
+          </defs>
+          <g filter={`url(#${uid})`} fill="currentColor">
+            <path>
+              <animate
+                attributeName="d"
+                dur={dur}
+                repeatCount="indefinite"
+                values="
+                  M100,40 C140,40 158,72 158,104 C158,138 132,168 100,168 C68,168 42,138 42,104 C42,72 60,40 100,40 Z;
+                  M100,30 C146,38 162,78 156,114 C150,148 126,172 96,168 C64,164 40,134 44,100 C48,68 64,28 100,30 Z;
+                  M100,46 C138,42 162,72 160,108 C158,142 132,166 98,164 C66,162 42,136 44,104 C46,72 64,50 100,46 Z;
+                  M100,40 C140,40 158,72 158,104 C158,138 132,168 100,168 C68,168 42,138 42,104 C42,72 60,40 100,40 Z"
+              />
+            </path>
+            <circle r="9" cx="100" cy="22">
+              <animate
+                attributeName="cy"
+                dur={dur}
+                repeatCount="indefinite"
+                values="22; 8; 40; 22"
+                keyTimes="0; 0.4; 0.75; 1"
+              />
+              <animate
+                attributeName="r"
+                dur={dur}
+                repeatCount="indefinite"
+                values="9; 5; 12; 9"
+                keyTimes="0; 0.4; 0.75; 1"
+              />
+            </circle>
+            <ellipse cx="100" ry="14" rx="3">
+              <animate
+                attributeName="cy"
+                dur={dur}
+                repeatCount="indefinite"
+                values="36; 24; 48; 36"
+                keyTimes="0; 0.4; 0.75; 1"
+              />
+              <animate
+                attributeName="ry"
+                dur={dur}
+                repeatCount="indefinite"
+                values="14; 22; 8; 14"
+                keyTimes="0; 0.4; 0.75; 1"
+              />
+              <animate
+                attributeName="rx"
+                dur={dur}
+                repeatCount="indefinite"
+                values="3; 1.5; 4; 3"
+                keyTimes="0; 0.4; 0.75; 1"
+              />
+            </ellipse>
+          </g>
+          <ellipse
+            cx="82"
+            cy="78"
+            rx="20"
+            ry="10"
+            fill="var(--bg)"
+            opacity="0.32"
+            transform="rotate(-22 82 78)"
+          />
+          <circle cx="118" cy="68" r="3" fill="var(--bg)" opacity="0.55" />
+        </svg>
+      </span>
+    )
+  }
+
+  if (variant === "liquido") {
+    // Mancha líquida del original: núcleo que cambia de forma y tres gotas en órbita.
+    const uid = "hl-goo"
+    return (
+      <span className="hero-logo hero-logo--liquido" aria-hidden="true">
         <svg
           viewBox="0 0 200 200"
           className="hero-logo__svg hero-logo__svg--noSpin"
@@ -228,7 +326,7 @@ const HeroLogo = ({
             </filter>
           </defs>
           <g filter={`url(#${uid})`} fill="currentColor">
-            <path>
+            <path className="hl-liq__core">
               <animate
                 attributeName="d"
                 dur={dur}
@@ -249,6 +347,12 @@ const HeroLogo = ({
                 dur={dur}
                 repeatCount="indefinite"
               />
+              <animate
+                attributeName="r"
+                values="14;22;14"
+                dur={`${speed * 0.5}s`}
+                repeatCount="indefinite"
+              />
             </circle>
             <circle r="10" cx="100" cy="178">
               <animateTransform
@@ -257,6 +361,22 @@ const HeroLogo = ({
                 from="0 100 100"
                 to="-360 100 100"
                 dur={`${speed * 0.85}s`}
+                repeatCount="indefinite"
+              />
+              <animate
+                attributeName="r"
+                values="8;14;8"
+                dur={`${speed * 0.7}s`}
+                repeatCount="indefinite"
+              />
+            </circle>
+            <circle r="6" cx="22" cy="100">
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                from="0 100 100"
+                to="360 100 100"
+                dur={`${speed * 1.4}s`}
                 repeatCount="indefinite"
               />
             </circle>
