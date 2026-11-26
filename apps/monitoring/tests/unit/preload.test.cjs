@@ -124,3 +124,17 @@ test('outbound metrics categorize only the configured Medusa host and record fai
   assert.equal(rows[1].attrs.destination, 'other');
   assert.equal(rows[3].attrs.status, 'error');
 });
+
+test('the service label follows OTEL_SERVICE_NAME and a per-bookstore backend keeps Medusa routes', () => {
+  const backend = fixture({ env: { OTEL_SERVICE_NAME: 'medusa-filosofica', HOSTNAME: 'qa' } });
+  const done = backend.request('/store/products/prod_1', { method: 'GET' });
+  done.statusCode = 200; done.emit('finish');
+  const row = backend.measurements.find(item => item.name === 'store_http_requests');
+  assert.equal(row.attrs.service, 'medusa-filosofica');
+  assert.equal(row.attrs.route, labels.route('/store/products/prod_1', 'medusa'));
+  assert(backend.measurements.some(item => item.name === 'store_process_uptime_seconds' && item.attrs.service === 'medusa-filosofica'));
+  // A backend never serves the browser telemetry endpoints.
+  assert.notEqual(backend.request('/api/telemetry/client.js', { method: 'GET' }).body, 'browser code');
+  const unnamed = fixture();
+  assert(unnamed.measurements.some(item => item.name === 'store_process_uptime_seconds' && item.attrs.service === 'storefront'));
+});
