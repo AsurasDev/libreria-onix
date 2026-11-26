@@ -44,6 +44,33 @@ Comprobación manual de una tienda:
 make verify-smoke BASE_URL=https://<dominio-de-la-tienda> EXPECTED_COMMIT=<sha>
 ```
 
+## Backend por tienda
+
+Decisión en [ADR 0001](../adr/0001-un-backend-por-tienda.md). Mientras el backend actual no tenga `BOOKSTORE_ID`, funciona en modo compartido: las tres tiendas y `FILOSOFICA_/SEGUNDAZO_*` siguen como hoy.
+
+| Variable | Dónde | Uso |
+|---|---|---|
+| `BOOKSTORE_ID` | backend dedicado | `literaria`, `filosofica` o `segundazo-libros`. Activa el modo tienda única. Otro valor no impide arrancar, pero hace fallar cada ruta, job o script que consulta la tienda. |
+| `STOREFRONT_URL` | backend dedicado | Origen HTTPS de su tienda: retorno de MercadoPago, `bookstore-auth` y enlaces de correo. |
+| `OTEL_SERVICE_NAME` | backend dedicado | Etiqueta `service` de la telemetría, por ejemplo `medusa-filosofica`. |
+| `MEDUSA_BASE_URL_<LITERARIA\|FILOSOFICA\|SEGUNDAZO>` | ERPNext (worker de comercio) | Backend de cada tienda. Si falta, se usa `MEDUSA_BASE_URL`. |
+| `MEDUSA_ADMIN_EMAIL_<TIENDA>`, `MEDUSA_ADMIN_PASSWORD_<TIENDA>` | ERPNext | Cuenta de administración de ese backend. Solo se leen junto a su `MEDUSA_BASE_URL_<TIENDA>`. |
+| `MEDUSA_BASE_URL` | n8n | El flujo 03 (Segundazo) llama a `/admin/erpnext/snapshot` de esta URL. En el corte se apunta al backend de Segundazo; no hay cambio de código. |
+
+**Bootstrap de una base nueva** (lo hace una persona; nunca contra la base del backend compartido):
+
+1. Crear el Postgres y el Redis propios y el servicio desde `AsurasDev/libreria-onix@develop`, raíz `apps/libreria/backend`, con `BOOKSTORE_ID`, `STOREFRONT_URL`, `OTEL_SERVICE_NAME`, su `GOOGLE_CALLBACK_URL` y sus `MERCADOPAGO_*_URL`.
+2. `npx medusa db:migrate`. También ejecuta `src/migration-scripts`:
+   - `initial-data-seed` y `colombia-only-commerce` dejan el Store, la región y `warehouse-co`;
+   - con `BOOKSTORE_ID`, `filosofica-store` y `segundazo-store` no crean canales;
+   - `store-ui-texts-seed` solo siembra textos en el backend de Literaria.
+
+   Revisa el log. Si un script falló, por ejemplo porque aún no existía `warehouse-co`, vuelve a ejecutarlo con `npx medusa exec ./src/migration-scripts/<script>.ts`.
+3. Comprobar que la clave publicable está ligada al canal por defecto del Store, en Administración > Ajustes > Claves API, y llevar su token a la tienda (`NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY`, variable de build).
+4. Smoke: `make verify-smoke BASE_URL=<backend>` y `GET /store/ui-texts` con la clave publicable.
+
+Los pasos de migración de datos, corte y contract están en el ADR.
+
 ## Entornos de PR
 
 Si se activan entornos de PR en Railway, cada uno usa **sus propios datos**: bases nuevas con datos ficticios, nunca copia de producción ni credenciales productivas. Sin stock ficticio ni compras reales en producción.

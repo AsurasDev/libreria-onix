@@ -28,6 +28,19 @@
 | `**/AGENTS.md` | @AsurasDev | critical |
 | `**/CLAUDE.md` | @AsurasDev | critical |
 
+## Backends por tienda
+
+[ADR 0001](adr/0001-un-backend-por-tienda.md): todos los backends ejecutan el mismo código de `apps/libreria/backend`, y cada tienda puede tener el suyo, con Postgres y Redis propios.
+
+- **Modo compartido (sin `BOOKSTORE_ID`):** es el estado actual. Literaria es el canal por defecto; Filosófica y Segundazo usan `FILOSOFICA_/SEGUNDAZO_SALES_CHANNEL_ID` y `*_STOREFRONT_URL`.
+- **Modo tienda única:** `BOOKSTORE_ID` vale `literaria`, `filosofica` o `segundazo-libros`, y `STOREFRONT_URL` es su tienda. El canal por defecto es el de la tienda y el backend rechaza datos de otras tiendas (`409 bookstore_mismatch` en los snapshots de ERPNext). Lo decide únicamente `src/lib/bookstore.ts`.
+- **ERPNext:** envía cada Item al backend de su `custom_bookstore_id`, según `MEDUSA_BASE_URL_<TIENDA>`; si falta, usa `MEDUSA_BASE_URL`.
+- **n8n:** el flujo 03 sigue usando `MEDUSA_BASE_URL`.
+- **Monitorización:** distingue los backends por `OTEL_SERVICE_NAME`.
+- **Textos de la tienda:** el storefront los lee de `GET /store/ui-texts`.
+
+Variables y bootstrap: [runbook](runbooks/production.md#backend-por-tienda).
+
 ## Confirmed critical paths
 
 - `test/quality/**` (@AsurasDev)
