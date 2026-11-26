@@ -1,5 +1,16 @@
 # PROGRESS
 
+## Colecciones de filosofía en el catálogo (#65) — 25 de noviembre de 2026
+
+Worktree `.claude/worktrees/fil-65-colecciones`, rama `feat/filosofica-colecciones-catalogo` sobre `origin/develop` (`73dc1f6`).
+
+- **Origen documentado** en `docs/colecciones-catalogo.md`: materias Thema en Directus → `onix_thema` en Akeneo → `metadata.subjects` y `metadata.collection_slug` en Medusa al reconciliar. Lo asigna el reconciliador; una persona solo corrige Thema en Directus.
+- **Regla determinista** (`apps/libreria/backend/src/workflows/inventory-book/philosophy-collections.ts`): siete reglas por prefijo Thema con prioridad fija. `nuevos` nunca se deriva y se conserva si una persona lo puso. Lo que no encaja queda `null`. Solo para `bookstore_id = filosofica`; Literaria y Segundazo siguen con el género.
+- **Carga para una persona** (`assign-philosophy-collections.ts`, `medusa exec`): simulación por defecto, `apply` para escribir. No se ejecutó contra ningún entorno.
+- **Ruta elegida por el gate:** `src/scripts/` del backend no tiene regla y bloquearía el plan; `src/workflows/inventory-book/` sí la tiene (ruta `erp-channel`).
+
+Siguiente paso exacto: PR en borrador con `make qa-pr-check BASE=origin/develop`. Tras el despliegue, una persona ejecuta la simulación de la carga, revisa los totales y la aplica. Pendiente: regla por fecha para `nuevos` y revisar en el catálogo real qué libros quedan sin colección (sobre todo `QDHR` sin subcódigo).
+
 ## Akeneo de producción caído y arreglo del Dockerfile — 24 de noviembre de 2026
 
 `akeneo-production-8ce9.up.railway.app` devuelve el 404 de respaldo de Railway desde el 20 de noviembre, cuando se retiró el despliegue del 1 de noviembre (`ca5bc1fe`, todavía restaurable). Todos los builds posteriores fallan en `apps/pim/Dockerfile`: `packages.sury.org` (`/etc/apt/sources.list.d/php.list` de `akeneo/pim-php-dev:8.3`) anuncia `libmpdec3 2.5.1-2+0~20250509.7+debian11~1` pero responde 404 al descargarlo. En Railway hay además 18 cambios preparados sin aplicar que cambian la carpeta raíz a `/pim`, que no existe en el repo; conviene descartarlos.
