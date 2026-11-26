@@ -4,6 +4,7 @@ import type { ILockingModule, IInventoryService, IStockLocationService } from "@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { localSupplyIdentity, type LocalSupplySnapshot } from "../../../../workflows/inventory-book/local-supply-policy"
 import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-book"
+import { acceptsBookstore } from "../../../../lib/bookstore"
 
 class SnapshotConflict extends Error {}
 
@@ -28,6 +29,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   let identity: ReturnType<typeof localSupplyIdentity>
   try { identity = localSupplyIdentity(body ?? {} as LocalSupplySnapshot) }
   catch (error) { res.status(422).json({ message: error instanceof Error ? error.message : "Snapshot local inválido." }); return }
+  // Local stock (literaria-local-*) belongs to Literaria only.
+  if (!acceptsBookstore("literaria")) {
+    res.status(409).json({ code: "bookstore_mismatch", message: "Este backend no recibe existencias locales de Literaria." }); return
+  }
   if (body.acknowledged_fulfilled_quantity === undefined) {
     res.status(422).json({ message: "Falta confirmación acumulada de entregas locales ERP." }); return
   }

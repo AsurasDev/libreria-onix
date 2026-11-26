@@ -261,6 +261,49 @@ test("bookstore provisioning creates missing resources and reconciles an existin
   expect(linkKey.run).toHaveBeenLastCalledWith({ input: { id: "key", add: [], remove: ["old"] } })
 })
 
+test("a dedicated backend provisions no extra bookstore channel", async () => {
+  const logger = { info: jest.fn() }
+  const graph = jest.fn()
+  const container = containerFixture({
+    [ContainerRegistrationKeys.QUERY]: { graph },
+    [ContainerRegistrationKeys.LOGGER]: logger,
+  })
+  const previous = process.env.BOOKSTORE_ID
+  process.env.BOOKSTORE_ID = "filosofica"
+  try {
+    await provisionFilosofica({ container })
+    await provisionSegundazo({ container })
+  } finally {
+    if (previous === undefined) delete process.env.BOOKSTORE_ID
+    else process.env.BOOKSTORE_ID = previous
+  }
+  expect(graph).not.toHaveBeenCalled()
+  expect(logger.info).toHaveBeenCalledTimes(2)
+  expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("no se crea el canal Filosófica"))
+})
+
+test("Literaria's UI texts are seeded only on the shared or Literaria backend", async () => {
+  const logger = { info: jest.fn(), error: jest.fn() }
+  const graph = jest.fn()
+  const container = containerFixture({
+    [ContainerRegistrationKeys.QUERY]: { graph },
+    [ContainerRegistrationKeys.LOGGER]: logger,
+  })
+  const previous = process.env.BOOKSTORE_ID
+  try {
+    process.env.BOOKSTORE_ID = "segundazo-libros"
+    await storeUiTextsSeed({ container })
+    expect(graph).not.toHaveBeenCalled()
+    process.env.BOOKSTORE_ID = "literaria"
+    graph.mockResolvedValueOnce({ data: [] })
+    await storeUiTextsSeed({ container })
+    expect(graph).toHaveBeenCalledTimes(1)
+  } finally {
+    if (previous === undefined) delete process.env.BOOKSTORE_ID
+    else process.env.BOOKSTORE_ID = previous
+  }
+})
+
 test("local inventory guard installs both functions and both triggers in one transaction", async () => {
   const raw = jest.fn().mockResolvedValue(undefined)
   const db = { transaction: jest.fn(async (callback) => callback({ raw })) }

@@ -4,6 +4,7 @@ import { WISHLIST_MODULE } from "../modules/wishlist"
 import type WishlistModuleService from "../modules/wishlist/service"
 import type { ImportStage } from "../modules/wishlist/models/book-import-stage"
 import { approvedLocalOffer } from "../workflows/inventory-book/local-availability"
+import { bookstoreForChannel } from "./bookstore"
 
 export type BookOrigin = "local" | "import"
 /** `interest` says whether "Me interesa que lo traigan" may be offered for the book. */
@@ -66,7 +67,7 @@ async function localOffers(scope: MedusaContainer, products: Array<{ id: string;
 export async function resolveBookOrigins(scope: MedusaContainer, channelId: string, products: OriginProduct[]): Promise<Map<string, BookOriginInfo>> {
   const result = new Map<string, BookOriginInfo>()
   if (!products.length) return result
-  const segundazo = Boolean(process.env.SEGUNDAZO_SALES_CHANNEL_ID) && channelId === process.env.SEGUNDAZO_SALES_CHANNEL_ID
+  const segundazo = bookstoreForChannel(channelId)?.id === "segundazo-libros"
   const service: WishlistModuleService = scope.resolve(WISHLIST_MODULE)
   const ids = [...new Set(products.map(p => p.id))]
   const stages = new Map((await service.listBookImportStages({ product_id: ids }, { take: ids.length })).map(s => [s.product_id, s.stage as ImportStage]))

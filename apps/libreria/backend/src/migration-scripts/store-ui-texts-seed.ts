@@ -1,6 +1,7 @@
 import { MedusaContainer } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { updateStoresWorkflow } from "@medusajs/medusa/core-flows"
+import { singleBookstore } from "../lib/bookstore"
 
 // ============================================================
 // Feature 005 — Store metadata UI texts.
@@ -35,6 +36,13 @@ export default async function store_ui_texts_seed({
 }) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
+
+  // These are Literaria's texts: another bookstore's dedicated backend keeps its own.
+  const single = singleBookstore()
+  if (single && single !== "literaria") {
+    logger.info(`BOOKSTORE_ID=${single}: los textos de Literaria no se siembran en este backend.`)
+    return
+  }
 
   logger.info("Seeding store UI texts (metadata.ui_texts)...")
 

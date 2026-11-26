@@ -1,10 +1,13 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Modules } from "@medusajs/framework/utils"
+import { singleBookstore } from "../../../lib/bookstore"
 
 /** Reuse the registered Google callback, remembering the originating sales channel. */
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const channels = req.publishable_key_context?.sales_channel_ids ?? []
-  const origin = process.env.SEGUNDAZO_SALES_CHANNEL_ID && channels.includes(process.env.SEGUNDAZO_SALES_CHANNEL_ID)
+  // A dedicated backend has its own Google callback and only one storefront to return to.
+  const origin = singleBookstore() ? process.env.STOREFRONT_URL
+    : process.env.SEGUNDAZO_SALES_CHANNEL_ID && channels.includes(process.env.SEGUNDAZO_SALES_CHANNEL_ID)
     ? process.env.SEGUNDAZO_STOREFRONT_URL : process.env.FILOSOFICA_SALES_CHANNEL_ID && channels.includes(process.env.FILOSOFICA_SALES_CHANNEL_ID)
     ? process.env.FILOSOFICA_STOREFRONT_URL : undefined
   if (!origin || channels.length !== 1) { res.status(400).json({ message: "Librería sin configurar." }); return }
