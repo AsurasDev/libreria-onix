@@ -1,15 +1,11 @@
 import { storeDescription, storeName } from "@lib/store-brand"
 import { Metadata } from "next"
-import { getFeaturedBooks } from "@modules/literaria/lib/featured-books"
-import Hero from "@modules/literaria/templates/home/Hero"
-import Featured from "@modules/literaria/templates/home/Featured"
-import Catalog from "@modules/literaria/templates/home/Catalog"
-import Manifesto from "@modules/literaria/templates/home/Manifesto"
-import Collections from "@modules/literaria/templates/home/Collections"
-import Marquee from "@modules/literaria/components/Marquee"
-import { listAllBooks } from "@modules/literaria/lib/data"
-import { collectionsWithKnown } from "@modules/literaria/data/books"
-import { getStoreTexts } from "@modules/literaria/data/store-texts"
+import { getAllAuthors, getAllPublishers, listAllBooks } from "@modules/literaria/lib/data"
+import FilosoficaHome from "@modules/filosofica/components/home/FilosoficaHome"
+import { getDemandCounts } from "@modules/filosofica/data/demand"
+import { toCardBook } from "@modules/filosofica/lib/card"
+import { toGroupPages, type GroupPage } from "@modules/filosofica/lib/groups"
+import { loadSavedBooks } from "@modules/filosofica/lib/saved-data"
 
 export const metadata: Metadata = {
   title: {
@@ -18,39 +14,37 @@ export const metadata: Metadata = {
   description: storeDescription,
 }
 
+/** Slug y nombre de las páginas de autor o editorial; un fallo deja la lista vacía. */
+async function loadGroupPages(load: () => Promise<GroupPage[]>): Promise<GroupPage[]> {
+  try {
+    return toGroupPages(await load())
+  } catch {
+    return []
+  }
+}
+
+// Inicio de Filosófica (épica #55): barra de categorías, filas y Top 10. Solo
+// viajan al cliente los campos de la tarjeta y el slug y el nombre de las
+// páginas de autor y editorial y los guardados del lector (#63).
 export default async function Home(props: {
   params: Promise<{ countryCode: string }>
 }) {
   const { countryCode } = await props.params
-
-  const [texts, real, editorial] = await Promise.all([
-    getStoreTexts(),
-    listAllBooks(countryCode).catch(() => []),
-    getFeaturedBooks(),
+  const books = (await listAllBooks(countryCode).catch(() => [])).map(toCardBook)
+  const [demand, autores, editoriales, savedBooks] = await Promise.all([
+    getDemandCounts(books.map((book) => book.id)).catch(() => ({})),
+    loadGroupPages(getAllAuthors),
+    loadGroupPages(getAllPublishers),
+    loadSavedBooks(countryCode).catch(() => null),
   ])
-  const books = real
-  const featured = editorial.flatMap((item) => {
-    const book = books.find((candidate) => candidate.id === item.product_id)
-    return book ? [{ book, quotes: item.quotes }] : []
-  })
-  const collections = collectionsWithKnown(books)
-  // Send only the rows each home filter can display, keeping full catalog counts.
-  const counts: Record<string, number> = { Todo: books.length }
-  const unclassified = { shown: 0 }
-  const preview = books.filter(book => {
-    if (!book.genre) return ++unclassified.shown <= 8
-    counts[book.genre] = (counts[book.genre] ?? 0) + 1
-    return counts[book.genre] <= 8
-  }).map(({ description: _description, subjects: _subjects, territories: _territories, ...book }) => book)
 
   return (
-    <div className="page-home">
-      <Hero texts={texts} catalogCount={books.length} />
-      <Marquee />
-      {featured.map(({ book, quotes }) => <Featured key={book.id} book={book} quotes={quotes} countryCode={countryCode} />)}
-      <Catalog books={preview} counts={counts} density="comfy" />
-      <Manifesto text={texts.manifesto_text} />
-      <Collections countryCode={countryCode} collections={collections} catalogCount={books.length} />
-    </div>
+    <FilosoficaHome
+      books={books}
+      demand={demand}
+      countryCode={countryCode}
+      groupPages={{ autores, editoriales }}
+      savedBooks={savedBooks}
+    />
   )
 }

@@ -3,7 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { createOpenerTracker, restoreOnClose } from "../lib/opener-tracker"
 import { usePathname } from "next/navigation"
-import Nav from "./Nav"
+import Nav from "@modules/filosofica/components/Nav"
 import { SearchBoundary, SearchNotice } from "./SearchNotice"
 import CustomCursor from "./CustomCursor"
 import { WishlistProvider } from "../lib/wishlist-store"
@@ -100,7 +100,7 @@ const Shell = ({ cartCount, customer = null, wishlistIds = null, children }: Pro
   // The wishlist provider also hosts its dialog and toast region, like the search here.
   return (
     <WishlistProvider customer={customer} ids={wishlistIds}>
-      <Nav cartCount={cartCount} onSearch={(opener) => openSearch("", opener)} />
+      <Nav cartCount={cartCount} accountName={customer?.firstName ?? null} />
       {open && (
         <SearchBoundary onClose={closeSearch}>
           <Suspense

@@ -7,8 +7,10 @@ export async function GET() {
     ])
     return Response.json({
       // origin, importStage and interestAllowed let the ♡ in a result ask the model C question.
-      books: books.map(({id, slug, title, author, publisher, genre, isbn, year, price, color, fg, coverUrl, origin, importStage, interestAllowed}) =>
-        ({id, slug, title, author, publisher, genre, isbn, year, price, color, fg, coverUrl, origin, importStage, interestAllowed})),
+      // collection es el tema por el que filtra «Buscar» en el inicio; stock, variantId y
+      // allowBackorder deciden si su tarjeta ofrece «+ Añadir» o enlaza a la ficha.
+      books: books.map(({id, slug, title, author, publisher, genre, collection, isbn, year, price, color, fg, coverUrl, origin, importStage, interestAllowed, stock, variantId, allowBackorder}) =>
+        ({id, slug, title, author, publisher, genre, collection, isbn, year, price, color, fg, coverUrl, origin, importStage, interestAllowed, stock, variantId, allowBackorder})),
       authors: authors.map(({slug, name, country, born, died}) => ({slug, name, country, born, died})),
       publishers: publishers.map(({slug, name, city}) => ({slug, name, city})),
     }, {headers: {"Cache-Control": "private, max-age=30"}})
