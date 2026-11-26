@@ -216,3 +216,25 @@ def test_hook_installation_migrates_only_known_worktree_paths(monkeypatch):
                         str(repo/'custom-hooks')], check=True)
         with pytest.raises(RuntimeError, match='hooks propios'):
             pr_gate.install_hooks()
+
+
+@pytest.mark.parametrize('path', ['test/quality/baselines/home-1280x900.png',
+                                  'test/quality/baselines/product-390x844.png'])
+def test_visual_baselines_run_every_visual_page_against_the_new_reference(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration' and plan['routes'] == ['visual']
+    assert plan['scenarios'] == sorted(policy.CASES['visual']) and len(plan['scenarios']) == 10
+    assert {'storefront', 'medusa'} <= set(plan['services'])
+    assert plan['components'] == ['test/quality']
+
+
+def test_visual_cases_match_the_parametrized_pages():
+    source = (ROOT/'test/quality/tests/visual/test_pages.py').read_text()
+    for page in policy.VISUAL_PAGES:
+        name, _, path = page.partition('-')
+        assert f"('{name}','{path}')" in source or (path == 'None' and f"('{name}',None)" in source)
+
+
+def test_other_baseline_files_stay_unclassified():
+    plan = policy.plan_paths(['test/quality/baselines/notes.txt'])
+    assert plan['mode'] == 'blocked'
