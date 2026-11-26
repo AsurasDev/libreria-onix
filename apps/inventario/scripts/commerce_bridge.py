@@ -137,6 +137,36 @@ def local_snapshot(item,locations):
       'approved_price_cop':float(price),'approval':approval.name,'acknowledged_fulfilled_quantity':acknowledged}
 
 
+# Bookstore id (Item.custom_bookstore_id) and the suffix of its optional variables.
+BOOKSTORES=(('literaria','LITERARIA'),('filosofica','FILOSOFICA'),('segundazo-libros','SEGUNDAZO'))
+
+
+def medusa_targets(env=None):
+    """Backend of each bookstore (ADR 0001): MEDUSA_BASE_URL_<STORE> with its own
+    MEDUSA_ADMIN_EMAIL/PASSWORD_<STORE>; a store without them uses the shared backend."""
+    env=os.environ if env is None else env
+    targets={}
+    for store,suffix in BOOKSTORES:
+        own=env.get('MEDUSA_BASE_URL_'+suffix)
+        url=own or env.get('MEDUSA_BASE_URL')
+        if not url: raise KeyError('Falta MEDUSA_BASE_URL o MEDUSA_BASE_URL_'+suffix)
+        email=(own and env.get('MEDUSA_ADMIN_EMAIL_'+suffix)) or env['MEDUSA_ADMIN_EMAIL']
+        password=(own and env.get('MEDUSA_ADMIN_PASSWORD_'+suffix)) or env['MEDUSA_ADMIN_PASSWORD']
+        targets[store]=(url.rstrip('/'),email,password)
+    return targets
+
+
+def medusa_sessions(targets):
+    """One login per distinct backend and account, shared by the stores it serves."""
+    sessions={}
+    for store,(url,email,password) in targets.items():
+        if (url,email) not in sessions:
+            api=API(url);api.login('/auth/user/emailpass',email,password)
+            sessions[(url,email)]={'api':api,'stores':[]}
+        sessions[(url,email)]['stores'].append(store)
+    return list(sessions.values())
+
+
 _next_fx_attempt=0
 
 def cycle():
@@ -155,22 +185,29 @@ def cycle():
     except Exception as error:
         frappe.db.rollback()
         print(json.dumps({'status':'pending_books_retry','message':str(error)[:160]}),flush=True)
-    medusa=API(os.environ['MEDUSA_BASE_URL']);medusa.login('/auth/user/emailpass',os.environ['MEDUSA_ADMIN_EMAIL'],os.environ['MEDUSA_ADMIN_PASSWORD'])
-    order_failures=sync_orders(medusa)
+    sessions=medusa_sessions(medusa_targets())
+    order_failures=0
+    for session in sessions: order_failures+=sync_orders(session['api'])
     # Publish acknowledgments only after native deliveries are durable. Otherwise
     # a later HTTP failure rolls back ERP stock after Medusa accepted its balance.
     frappe.db.commit()
-    locations=medusa.call('/admin/stock-locations')['stock_locations']
-    location=next(x['id'] for x in locations if x['name']=='warehouse-co')
+    for session in sessions:
+        session['locations']=session['api'].call('/admin/stock-locations')['stock_locations']
+        session['location']=next(x['id'] for x in session['locations'] if x['name']=='warehouse-co')
+    by_store={store:session for session in sessions for store in session['stores']}
     codes=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},pluck='name')
     for processed,code in enumerate(codes,1):
         try:
             item=frappe.get_doc('Item',code)
-            payload=snapshot(item,location)
+            store=item.get('custom_bookstore_id')
+            if not isinstance(store,str) or not store: store='literaria'
+            if store not in by_store: raise ValueError('Librería desconocida: '+str(store))
+            session=by_store[store];medusa=session['api']
+            payload=snapshot(item,session['location'])
             ensure_book(directus,payload['isbn'])
             result=medusa.call('/admin/erpnext/snapshot','POST',payload)
             if result['result']['status']=='error': raise RuntimeError('Medusa rechazó reconciliación de '+code)
-            local=local_snapshot(item,locations)
+            local=local_snapshot(item,session['locations'])
             if local:
                 local_result=medusa.call('/admin/erpnext/local-snapshot','POST',local)
                 if local_result['result']['status']=='error': raise RuntimeError('Medusa rechazó variante local de '+code)
