@@ -90,10 +90,13 @@ INTERNAL = {
     'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts'),
     'catalog': ('tests/unit/*.test.mjs',),
     'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs'),
-    'erp': ('bookstore_imports/tests/unit/test_*.py',),
+    'erp': ('bookstore_imports/tests/unit/test_*.py', 'scripts/tests/unit/test_*.py'),
     'enrichment': ('tests/unit/test_*.py',),
     'payments': ('tests/unit/*.test.cjs',),
-    'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs'),
+    # promtool checks and tests the rules in verify-full; sync-check compares the
+    # agent with its copies, and tests/integration runs it against a real process.
+    'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs', 'agent/*.cjs',
+                   'prometheus/alerts.yml', 'prometheus/alerts.test.yml'),
     # Railway deploys apps/pim/Dockerfile and PHP coverage builds its unit-test
     # stage; the gate's Akeneo comes from test/integracion/docker/akeneo-api.Dockerfile.
     'pim': ('tests/unit/**Test.php', 'Dockerfile'),
@@ -192,6 +195,10 @@ def plan_paths(paths):
             continue
         rel = path[len(COMPONENTS[owner])+1:]
         apps.add(owner)
+        if owner in {'medusa', *STORES} and rel == 'telemetry/preload.cjs':
+            # Copy of apps/monitoring/agent; the gate's images do not load it.
+            apps.add('monitoring')
+            continue
         if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py'}:
             continue
         if any(fnmatch.fnmatchcase(rel, pattern) for pattern in INTERNAL.get(owner, ())):
@@ -205,10 +212,25 @@ def plan_paths(paths):
         elif owner == 'medusa' and rel.startswith(('src/api/admin/erpnext/', 'src/workflows/inventory-book/')):
             apps.add('erp')
             routes.add('erp-channel')
-        elif owner == 'medusa' and rel.startswith(('src/api/store/products/', 'src/api/store/featured-books/')):
+        elif owner == 'medusa' and rel.startswith(('src/api/store/products/', 'src/api/store/featured-books/',
+                                                    'src/api/store/ui-texts/', 'src/api/store/bookstore-auth/',
+                                                    'src/api/hooks/bookstore-auth/', 'src/lib/book-origin.ts')):
             apps.update(STORES)
             pacts.update(STORES)
             routes.add('store-api')
+        elif owner == 'medusa' and rel.startswith(('src/jobs/reconcile-pending-books.ts',
+                                                    'src/subscribers/import-stage-arrived.ts')):
+            apps.add('erp')
+            routes.add('erp-channel')
+        elif owner == 'medusa' and rel.startswith('src/api/hooks/mercadopago/'):
+            apps.update(('payments', *STORES))
+            routes.add('checkout')
+        elif owner == 'medusa' and (rel == 'src/lib/bookstore.ts' or rel.startswith('src/migration-scripts/')):
+            # Every store's channel, auth, payment return and ERP snapshot depend on
+            # them, and the gate's Medusa runs the migration scripts on boot.
+            apps.update(('erp', 'payments', *STORES))
+            pacts.update(STORES)
+            routes.update(('checkout', 'store-api', 'erp-channel', 'used-event'))
         elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
                                           'bookstore_imports/bookstore_imports/bookstores.py',

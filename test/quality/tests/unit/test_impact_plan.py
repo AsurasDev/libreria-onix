@@ -40,6 +40,10 @@ def test_two_isolated_apps_do_not_trigger_full_stack():
     'apps/enriquecimiento-editorial/tests/unit/test_directus.py',
     'apps/libreria/mercadopago/tests/unit/client.test.cjs',
     'apps/monitoring/tests/unit/preload.test.cjs',
+    'apps/inventario/scripts/tests/unit/test_commerce_bridge.py',
+    'apps/monitoring/agent/preload.cjs',
+    'apps/monitoring/prometheus/alerts.yml',
+    'apps/monitoring/prometheus/alerts.test.yml',
 ])
 def test_relocated_unit_suites_keep_the_isolated_app_plan(path):
     assert policy.plan_paths([path])['mode'] == 'component'
@@ -238,3 +242,37 @@ def test_visual_cases_match_the_parametrized_pages():
 def test_other_baseline_files_stay_unclassified():
     plan = policy.plan_paths(['test/quality/baselines/notes.txt'])
     assert plan['mode'] == 'blocked'
+
+
+@pytest.mark.parametrize('owner', ['backend', *(f'frontends/{name}' for name in policy.STORES)])
+def test_telemetry_copies_select_their_app_and_monitoring(owner):
+    plan = policy.plan_paths([f'apps/libreria/{owner}/telemetry/preload.cjs'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == sorted([f'apps/libreria/{owner}', 'apps/monitoring'])
+
+
+@pytest.mark.parametrize('path', [
+    'src/api/store/ui-texts/route.ts', 'src/api/store/bookstore-auth/route.ts',
+    'src/api/hooks/bookstore-auth/destination/route.ts', 'src/lib/book-origin.ts',
+])
+def test_store_facing_backend_changes_include_every_storefront(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['routes'] == ['store-api'] and plan['pacts'] == sorted(policy.STORES)
+
+
+@pytest.mark.parametrize('path', ['src/jobs/reconcile-pending-books.ts', 'src/subscribers/import-stage-arrived.ts'])
+def test_backend_inventory_reactions_select_the_erp_channel(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['routes'] == ['erp-channel'] and 'apps/inventario' in plan['components']
+
+
+def test_payment_return_selects_checkout():
+    plan = policy.plan_paths(['apps/libreria/backend/src/api/hooks/mercadopago/return/route.ts'])
+    assert plan['routes'] == ['checkout'] and 'apps/libreria/mercadopago' in plan['components']
+
+
+@pytest.mark.parametrize('path', ['src/lib/bookstore.ts', 'src/migration-scripts/segundazo-store.ts'])
+def test_bookstore_identity_and_seeds_select_every_route_they_feed(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['routes'] == ['checkout', 'erp-channel', 'store-api', 'used-event']
+    assert plan['pacts'] == sorted(policy.STORES)
