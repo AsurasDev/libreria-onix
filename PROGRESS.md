@@ -22,7 +22,9 @@ Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.cla
   - Literaria: `store-texts-branches`.
 - **Pendiente, aparte:** la home de Literaria pide los textos en runtime (`cache: "force-cache"` en un render dinámico), no en build como se pretendía. No se toca en este PR.
 
-Siguiente paso exacto: revisión humana del PR en borrador, que toca rutas críticas (`bookstore-auth`, MercadoPago, `apps/inventario`, `apps/monitoring`). Tras el merge, la fase 2 del ADR, con una persona y con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract.
+Bloqueo del gate (2026-11-27): la política de `develop` no clasificaba 18 rutas de esta rama, así que `make verify-quick BASE=origin/develop` daba `VERIFY_FAIL: selected-components: Falta clasificar` y `make qa-pr-check` quedaba bloqueado. Las reglas están en el PR #91 (`codex/clasificar-backend-por-tienda`, borrador), con `verify-quick` y `qa-pr-check BASE=origin/develop` aprobados. Con esa política, esta rama queda en modo `integration` (checkout, erp-channel, store-api y used-event).
+
+Siguiente paso exacto: una persona revisa y fusiona el #91; luego rebasar esta rama sobre `develop`, `make verify-quick BASE=origin/develop`, `make qa-pr-check BASE=origin/develop` (necesita Docker), confirmar con el usuario el push y `make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"`. Después, revisión humana del PR en borrador, que toca rutas críticas (`bookstore-auth`, MercadoPago, `apps/inventario`, `apps/monitoring`). Tras el merge, la fase 2 del ADR, con una persona y con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract.
 
 ## Clasificación Thema con IA (flujo 04 de n8n) — 24 de noviembre de 2026
 
