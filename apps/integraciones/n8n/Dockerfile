@@ -11,6 +11,7 @@ COPY entrypoint.sh /usr/local/bin/railway-entrypoint.sh
 COPY safe-start.mjs /usr/local/bin/n8n-safe-start.mjs
 COPY workflows/01-onix-a-akeneo.json /opt/libreria-onix/01-onix-a-akeneo.json
 COPY workflows/03-segundazo-inventory.json /opt/libreria-onix/03-segundazo-inventory.json
+COPY workflows/04-thema-clasificacion.json /opt/libreria-onix/04-thema-clasificacion.json
 RUN chmod +x /usr/local/bin/railway-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/railway-entrypoint.sh"]

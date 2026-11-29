@@ -42,4 +42,4 @@ Record decisions that change modules, APIs, schemas, data, public contracts, imp
 
 | # | Title | Status |
 |---|---|---|
-| | | |
+| [0001](0001-clasificacion-thema-con-claude.md) | Clasificación Thema asistida por Claude desde n8n | proposed |

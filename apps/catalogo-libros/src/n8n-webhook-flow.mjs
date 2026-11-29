@@ -49,7 +49,7 @@ export const n8nWebhookOperation = Object.freeze({
   })
 });
 
-const upsert = async (client, endpoint, id, definition) => {
+export const upsert = async (client, endpoint, id, definition) => {
   const current = await client.exists(`${endpoint}/${id}`, { forbiddenAsMissing: true });
   if (!current) {
     await client.request(endpoint, { method: 'POST', body: definition });

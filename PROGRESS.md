@@ -1,5 +1,53 @@
 # PROGRESS
 
+## Clasificación Thema con IA (flujo 04 de n8n) — 24 de noviembre de 2026
+
+Worktree `.claude/worktrees/thema-clasificacion`. El PR del gate (#76) ya se fusionó en `develop` (`08d407b`), con sus checks de CI en rojo. La rama de la funcionalidad se rebasó sobre `develop` el 29 de noviembre.
+
+**`feat/gate-rutas-thema` (`a30219d`)**
+- Clasifica en `.agent-workflow/test_scope.py`:
+  - `workflows/04-thema-clasificacion.json`, que selecciona `onix-event`;
+  - `safe-start.mjs` y `Dockerfile` de n8n, que seleccionan `onix-event`, `used-event` y el Pact de n8n.
+- Va en un PR propio porque el gate clasifica con la política de la base.
+- `make verify-quick BASE=origin/develop`: código 0 (501 pruebas del gate).
+
+**`feat/thema-clasificacion-ia` (sobre `develop`)**
+- **Catálogo:**
+  - `src/thema-tree.mjs` reconstruye la jerarquía Thema por prefijo;
+  - `src/thema-classification.mjs` valida y aplica la clasificación;
+  - `src/thema-prompt.mjs` guarda el prompt versionado y el esquema de salida;
+  - rutas `/thema/*` en `server.mjs`;
+  - Flow de Directus `src/thema-webhook-flow.mjs` sobre `text_contents`;
+  - columnas aditivas en `book_subjects`: `origin`, `confidence`, `rationale`, `source_hash` y `classified_at`.
+- **n8n:**
+  - `workflows/04-thema-clasificacion.json`: AI Agent 3.1 con `lmChatAnthropic` (`claude-sonnet-5-5`), tres `httpRequestTool` y un `outputParserStructured`;
+  - `safe-start.mjs` activa el flujo con `THEMA_WORKFLOW_ENABLED=true` e importa la credencial desde `ANTHROPIC_API_KEY`.
+- **Documentación:** ADR 0001 y los README.
+- **Verificación:**
+  - `make verify-quick BASE=feat/gate-rutas-thema`: código 0 (catálogo 97, n8n 24, backend 320).
+  - Contra `origin/develop` da `VERIFY_FAIL: selected-components` (rutas sin clasificar) hasta que se fusione el PR del gate.
+  - `make verify-quick` con la base por defecto, `origin/main`: código 0. Antes hubo que ejecutar `make -C apps/enriquecimiento-editorial deps` y `selected_checks.py --install`; este último falló en su paso `pip install -r test/quality/requirements.lock`, igual que en sesiones anteriores.
+- **Revisión independiente:** encontró 5 defectos y se corrigieron 4:
+  - un candado por libro en onix-sync, que relee las filas IA antes de escribir;
+  - un `409` si la principal propuesta ya existe como fila manual no principal;
+  - un libro sin principal deja de contar como `sin-cambios`;
+  - el lote filtra sinopsis vacías y acepta `offset`;
+  - `fetchBook` trata el `403` de Directus como libro inexistente.
+- **Defecto documentado sin corregir:** al marcar una principal manual, la principal IA anterior no se limpia sola.
+- **Pendiente operativo:** `test/quality/compose.yaml` y `test/integracion/run-local.sh` no incluyen `N8N_THEMA_WEBHOOK_URL` en `FLOWS_ENV_ALLOW_LIST`. No hace falta mientras esos entornos no instalen el Flow Thema.
+
+**Decisiones:**
+- El usuario eligió escribir directamente en Directus (`book_subjects`), no en una tabla de sugerencias.
+- La temperatura no se fija: Sonnet 5 la ignora.
+- El nodo `toolHttpRequest` está oculto en n8n 2.35, así que se usa `httpRequestTool` con `$fromAI`.
+- En lugar de reintentar tras un `422`, el agente valida antes con la herramienta `thema_validar`.
+- No se creó la ruta de integración `thema-event` porque no hay escenario E2E con LLM. Hay prueba de contrato del JSON del flujo, pero no Pact.
+- `.env.example` del catálogo no se tocó, porque la regla del repo impide leer `.env.*`. `N8N_THEMA_WEBHOOK_URL` y `FLOWS_ENV_ALLOW_LIST` se documentan en el README de n8n.
+
+**Siguiente paso exacto:**
+1. Ejecutar `make qa-pr-check BASE=origin/develop` y abrir el PR de la funcionalidad.
+2. Prueba manual de punta a punta en local con una clave de Anthropic de desarrollo, sin tocar Railway.
+
 ## Colecciones de filosofía en el catálogo (#65) — 25 de noviembre de 2026
 
 Worktree `.claude/worktrees/fil-65-colecciones`, rama `feat/filosofica-colecciones-catalogo` sobre `origin/develop` (`73dc1f6`).

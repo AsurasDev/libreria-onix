@@ -5,6 +5,13 @@ import test from 'node:test';
 import { createCoalescingSyncQueue } from '../../src/sync-queue.mjs';
 import { executeModule } from '../support/module.mjs';
 
+const themaCalls = [];
+async function handleThemaRequest(input) {
+  themaCalls.push(input);
+  if (input.url.pathname === '/thema/explota') throw new Error('fixture thema failed');
+  return { status: 200, body: { path: input.url.pathname, body: input.body ?? null } };
+}
+
 async function fixture({ cli = false, secret } = {}) {
   let handler, port;
   const server = { listen(value, callback) { port = value; callback(); } };
@@ -13,6 +20,7 @@ async function fixture({ cli = false, secret } = {}) {
       'node:http': { createServer(callback) { handler = callback; return server; } },
       'node:path': { resolve }, 'node:url': { fileURLToPath },
       './src/sync-queue.mjs': { createCoalescingSyncQueue },
+      './src/thema-routes.mjs': { handleThemaRequest },
     },
   });
   const requests = [];
@@ -63,6 +71,23 @@ test('async requests acknowledge acceptance and capture queue failures without u
   assert.equal((await state.request('/sync/products/async')).status, 202);
   await new Promise(resolve => setImmediate(resolve));
   assert(state.run.errors.some(message => message.includes('asíncrona')));
+});
+
+test('thema routes authenticate, pass POST bodies and map failures to 502', async () => {
+  const state = await fixture({ secret: 'qa-secret' });
+  const authorization = 'Bearer qa-secret';
+  themaCalls.length = 0;
+  assert.equal((await state.request('/thema/children', { method: 'GET' })).status, 401);
+  assert.equal(themaCalls.length, 0);
+  const read = await state.request('/thema/children?scheme=93', { method: 'GET', authorization });
+  assert.equal(read.status, 200);
+  assert.equal(read.body.body, null);
+  const posted = await state.request('/thema/events', { authorization, body: JSON.stringify({ key: 't1' }) });
+  assert.deepEqual(posted.body.body, { key: 't1' });
+  const failed = await state.request('/thema/explota', { method: 'GET', authorization });
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.error, 'fixture thema failed');
+  assert.equal(state.requests.length, 0);
 });
 
 test('CLI starts the server on the configured default port', async () => {
