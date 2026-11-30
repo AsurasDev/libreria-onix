@@ -142,7 +142,7 @@ BOOKSTORES=(('literaria','LITERARIA'),('filosofica','FILOSOFICA'),('segundazo-li
 
 
 def medusa_targets(env=None):
-    """Backend of each bookstore (ADR 0001): MEDUSA_BASE_URL_<STORE> with its own
+    """Backend of each bookstore (ADR 0002): MEDUSA_BASE_URL_<STORE> with its own
     MEDUSA_ADMIN_EMAIL/PASSWORD_<STORE>; a store without them uses the shared backend."""
     env=os.environ if env is None else env
     targets={}

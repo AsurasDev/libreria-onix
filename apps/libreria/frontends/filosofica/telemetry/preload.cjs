@@ -8,7 +8,7 @@ if (process.env.STORE_TELEMETRY_ENABLED === 'true' && !globalThis.__literariaTel
   const { MeterProvider, PeriodicExportingMetricReader } = require('@opentelemetry/sdk-metrics');
   const { resourceFromAttributes } = require('@opentelemetry/resources');
   const { OTLPMetricExporter } = require('@opentelemetry/exporter-metrics-otlp-http');
-  // The service label names the process (ADR 0001: medusa, medusa-filosofica…);
+  // The service label names the process (ADR 0002: medusa, medusa-filosofica…);
   // kind picks the route table and the browser endpoints.
   const service = process.env.OTEL_SERVICE_NAME || 'storefront';
   const kind = service === 'medusa' || service.startsWith('medusa-') ? 'medusa' : 'storefront';

@@ -7,7 +7,7 @@ import { createSalesChannelsWorkflow, createApiKeysWorkflow, linkSalesChannelsTo
 export async function provisionBookstore(container: MedusaContainer, name: string, environmentKey: string) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
-  // A dedicated backend (ADR 0001) sells in its store's default channel only:
+  // A dedicated backend (ADR 0002) sells in its store's default channel only:
   // an extra channel and key here would belong to no storefront.
   const single = singleBookstore()
   if (single) {

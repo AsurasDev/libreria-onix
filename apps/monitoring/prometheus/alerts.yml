@@ -29,7 +29,7 @@ groups:
           description: 'Comparar por ruta, solicitudes activas y tiempo de dependencia Medusa.'
       - alert: StoreTelemetryMissing
         # One alert per service: the two original ones even before their first
-        # sample, plus any service (medusa-<tienda>, ADR 0001) seen in the last 6h.
+        # sample, plus any service (medusa-<tienda>, ADR 0002) seen in the last 6h.
         expr: |
           absent(store_process_uptime_seconds{service="storefront"})
           or absent(store_process_uptime_seconds{service="medusa"})

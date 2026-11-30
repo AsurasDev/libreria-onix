@@ -1,5 +1,5 @@
 /**
- * Which bookstore a backend serves (ADR 0001).
+ * Which bookstore a backend serves (ADR 0002).
  *
  * BOOKSTORE_ID set: the backend belongs to one bookstore. Its store's default
  * sales channel is that bookstore's channel, STOREFRONT_URL is its storefront,

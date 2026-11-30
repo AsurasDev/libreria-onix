@@ -2,7 +2,7 @@
 
 ## Un backend Medusa por tienda, fase 1 — 26 de noviembre de 2026
 
-Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.claude/worktrees/backend-por-tienda`. El trabajo se empezó en una copia del scratchpad de otra sesión y se trasladó tal cual, verificado archivo por archivo. Decisión y plan en `docs/adr/0001-un-backend-por-tienda.md` (estado `proposed`).
+Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.claude/worktrees/backend-por-tienda`. El trabajo se empezó en una copia del scratchpad de otra sesión y se trasladó tal cual, verificado archivo por archivo. Decisión y plan en `docs/adr/0002-un-backend-por-tienda.md` (estado `proposed`).
 
 - **Modo tienda única:** `BOOKSTORE_ID` (`literaria` | `filosofica` | `segundazo-libros`) más `STOREFRONT_URL`. Sin `BOOKSTORE_ID`, el backend se comporta como hoy; el merge a `develop` despliega el backend actual y no cambia nada. El único punto que conoce el modo es `src/lib/bookstore.ts`.
 - **Puntos que dependen del modo:**
@@ -14,7 +14,7 @@ Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.cla
 - **Store API 404:** la tienda llamaba a `GET /store?fields=+metadata`, que no existe en Medusa v2. Ahora usa `GET /store/ui-texts`, que devuelve solo `ui_texts`. En el backend compartido solo responde con contenido al canal por defecto. Literaria y Segundazo pasan a llamarla.
 - **ERPNext:** `commerce_bridge.py` lee `MEDUSA_BASE_URL_<TIENDA>`, con su cuenta, y usa `MEDUSA_BASE_URL` como respaldo. Abre una sesión por backend, trae pedidos de cada uno y envía cada Item a su tienda; una librería desconocida aborta la pasada.
 - **Monitorización:** `service` sale de `OTEL_SERVICE_NAME` (`medusa-<tienda>` conserva las rutas de Medusa). `StoreTelemetryMissing` alerta por servicio. No hay targets nuevos.
-- **Docs:** ADR 0001 en el índice; variables y bootstrap en `docs/runbooks/production.md#backend-por-tienda` y `docs/system-map.md`. `docs/railway-componentes.json` no se toca hasta la fase 2.
+- **Docs:** ADR 0002 en el índice (el 0001 ya era el de Thema); variables y bootstrap en `docs/runbooks/production.md#backend-por-tienda` y `docs/system-map.md`. `docs/railway-componentes.json` no se toca hasta la fase 2.
 - **Validación:**
   - backend: 50 suites y 336 pruebas (la base tenía 48 y 320), lint y typecheck;
   - inventario: 77 pruebas, con `PYTHONPATH=scripts:bookstore_imports`;

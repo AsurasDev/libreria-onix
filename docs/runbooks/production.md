@@ -46,7 +46,7 @@ make verify-smoke BASE_URL=https://<dominio-de-la-tienda> EXPECTED_COMMIT=<sha>
 
 ## Backend por tienda
 
-Decisión en [ADR 0001](../adr/0001-un-backend-por-tienda.md). Mientras el backend actual no tenga `BOOKSTORE_ID`, funciona en modo compartido: las tres tiendas y `FILOSOFICA_/SEGUNDAZO_*` siguen como hoy.
+Decisión en [ADR 0002](../adr/0002-un-backend-por-tienda.md). Mientras el backend actual no tenga `BOOKSTORE_ID`, funciona en modo compartido: las tres tiendas y `FILOSOFICA_/SEGUNDAZO_*` siguen como hoy.
 
 | Variable | Dónde | Uso |
 |---|---|---|
