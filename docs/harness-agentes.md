@@ -104,7 +104,7 @@ flowchart LR
   - levanta [compose.yaml](../test/quality/compose.yaml) por recorrido ([paths.json](../test/quality/paths.json): `core`, `catalog`, `erp-medusa`, `full`…);
   - ejecuta las unitarias en paralelo con el arranque de servicios;
   - ejecuta pytest por marcadores.
-- [pr_gate.py](../test/quality/pr_gate.py) calcula una huella SHA-256 de HEAD más todos los archivos (versionados y no ignorados). También clasifica el recorrido según las fronteras tocadas ([:36](../test/quality/pr_gate.py#L36)). Emite un recibo válido 24 h ([:80](../test/quality/pr_gate.py#L80)) y envuelve `gh pr create`.
+- [pr_gate.py](../test/quality/pr_gate.py) calcula una huella SHA-256 de HEAD más todos los archivos (versionados y no ignorados). Los commits que solo cambian documentos de registro (`RECORD_DOCUMENTS`) no invalidan el recibo. También clasifica el recorrido según las fronteras tocadas ([:36](../test/quality/pr_gate.py#L36)). Emite un recibo válido 24 h ([:80](../test/quality/pr_gate.py#L80)) y envuelve `gh pr create`.
 - Suites en [tests/](../test/quality/tests):
   - unit: guardrails del propio gate, DORA y n8n;
   - contracts;
@@ -194,7 +194,7 @@ Los workflows que usan `PROJECT_TOKEN` hacen checkout de la rama por defecto y n
 |---|---|---|---|
 | Por defecto, crítico | Ningún cambio nuevo escapa sin revisión | Con `normal: []` todo es crítico: coste de CI y fatiga de revisión | Mantener el «por defecto crítico», pero poblar `normal` |
 | Gate Docker completo antes del PR (pre-push y `make pr`) | Los fallos se detectan antes de gastar CI | 20-60 min locales; requiere Colima y 12 GB; se repite en CI | Dejarlo opcional para personas; para agentes en la nube, que CI sea la única fuente |
-| Recibo ligado al hash de todos los archivos | Imposible reutilizar una validación antigua | Cualquier cambio de un archivo no ignorado (incluso docs) lo invalida | Excluir del hash `docs/**` y `*.md` cuando el riesgo es bajo |
+| Recibo ligado al hash de todos los archivos | Imposible reutilizar una validación antigua | Cualquier cambio de un archivo no ignorado (incluso docs) lo invalida | Hecho de forma acotada: solo los documentos de registro (`PROGRESS.md`, `docs/validaciones/*.md`, `ESTADO.md`) conservan el recibo |
 | Baselines visuales versionadas solo con `make qa-baselines` | Evita aprobar diferencias generadas en CI | Exige inspección humana; ningún agente puede cerrar un cambio visual | Correcto. Añadir un diff visual como artefacto del PR para revisar rápido |
 | Clasificador con parser YAML propio (sin PyYAML) | Sin dependencias, funciona en cualquier runner | Solo admite un subconjunto de YAML; un error sutil degrada a crítico | Aceptable porque falla hacia lo seguro |
 | Hooks del plugin fuera del repo | Se reutilizan entre repos | El repo no puede probarlos ni fijar su versión; un cambio del plugin altera las garantías sin pasar por PR | Fijar la versión del plugin y añadir una prueba de contrato de hooks (§5) |

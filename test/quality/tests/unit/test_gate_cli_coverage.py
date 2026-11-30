@@ -229,6 +229,7 @@ def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     monkeypatch.setattr(gate,'STATE',tmp_path);monkeypatch.setattr(gate,'RECEIPT',tmp_path/'receipt.json');monkeypatch.setattr(gate,'fingerprint',lambda:'hash')
     gate.validate_or_run('review-only',plan={'mode':'review-only'});data=json.loads(gate.RECEIPT.read_text());assert data['review_required'] is False
     monkeypatch.setattr(gate,'require_coverage',lambda:'coverage-digest')
+    monkeypatch.setattr(gate,'record_free_fingerprint',lambda:'record-free');monkeypatch.setattr(gate,'git',lambda *args:'head')
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
     gate.RECEIPT.unlink();gate.validate_or_run('core',force=True,plan={'mode':'integration'});assert any('run.py' in ' '.join(c) for c in calls);assert any('visual_coverage.py' in ' '.join(c) for c in calls);assert any('performance_coverage.py' in ' '.join(c) for c in calls);assert gate.RECEIPT.exists()
     monkeypatch.setattr(gate,'fingerprint',iter(['a','b']).__next__)

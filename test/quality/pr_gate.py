@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PR wrapper and pre-push policy. A receipt is valid only for these exact sources."""
+"""PR wrapper and pre-push policy. A receipt is valid only for these exact sources,
+or for later commits that change record documents and nothing else."""
 import argparse, hashlib, json, os, subprocess, sys, time
 from datetime import datetime
 from pathlib import Path
@@ -18,19 +19,42 @@ REQUIRED=['unit','contracts','integration','e2e','visual','performance',
           'performance-coverage','coverage']
 
 
+# Progress and validation records: nothing builds, runs or reads them, and they are
+# written after validating. Editing only these keeps a receipt (see record_only_update).
+RECORD_DOCUMENTS=frozenset({'PROGRESS.md','docs/plantillas/akeneo-railway-template/ESTADO.md'})
+RECORD_FOLDERS=frozenset({'docs/validaciones'})
+
+
 def git(repo,*args):return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
 
 
+def record_document(path):
+    folder,_,name=path.rpartition('/')
+    return path in RECORD_DOCUMENTS or (folder in RECORD_FOLDERS and name.endswith('.md'))
+
+
 def fingerprint(root=ROOT):
+    """Exact sources: HEAD plus every tracked and untracked file."""
+    if not (root/'.git').exists():raise RuntimeError('Falta el checkout del monorepo')
+    return _digest(root,git(root,'rev-parse','HEAD'),skip=lambda relative:False)
+
+
+def record_free_fingerprint(root=ROOT):
+    """Every file except record documents, without HEAD."""
+    return _digest(root,'record-free',skip=record_document)
+
+
+def _digest(root,seed,skip):
     if not (root/'.git').exists():raise RuntimeError('Falta el checkout del monorepo')
     staged=subprocess.check_output(['git','-C',str(root),'ls-files','--stage','-z']).split(b'\0')
     if any(row.startswith(b'160000 ') for row in staged):
         raise RuntimeError('El monorepo no admite submódulos: falta importar su código')
-    digest=hashlib.sha256(git(root,'rev-parse','HEAD').encode())
+    digest=hashlib.sha256(seed.encode())
     files=subprocess.check_output(['git','-C',str(root),'ls-files','-z','--cached','--others','--exclude-standard']).split(b'\0')
     for value in sorted(set(files)):
         if not value:continue
         relative=os.fsdecode(value);path=root/relative
+        if skip(relative):continue
         digest.update((relative+'\0').encode())
         if path.is_symlink():digest.update(('link:'+os.readlink(path)).encode())
         elif path.is_file():
@@ -138,9 +162,28 @@ def valid_receipt(receipt,source_hash,required_path='core',now=None,plan=None):
     else:
         evidence = set(REQUIRED)<=set(receipt.get('passed',[]))
     return (receipt.get('source_hash')==source_hash and evidence
-            and (plan is None or receipt.get('plan')==plan)
+            and (plan is None or without_records(receipt.get('plan'))==without_records(plan))
             and required_path in covers.get(receipt.get('path'),set())
             and 0<=now-receipt.get('finished_at',0)<=24*3600)
+
+
+def without_records(plan):
+    """The plan lists changed paths; record documents never change what it selects."""
+    if not isinstance(plan,dict) or 'reasons' not in plan or plan.get('mode')=='blocked':return plan
+    return {**plan,'reasons':[path for path in plan['reasons'] if not record_document(path)]}
+
+
+def record_only_update(receipt,root=ROOT):
+    """The validated commit is an ancestor of HEAD and only record documents differ since."""
+    head,expected=receipt.get('head'),receipt.get('record_free_hash')
+    if not head or not expected:return False
+    ancestor=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',head,'HEAD'],capture_output=True)
+    return ancestor.returncode==0 and record_free_fingerprint(root)==expected
+
+
+def identity(start_hash):
+    return {'source_hash':start_hash,'head':git(ROOT,'rev-parse','HEAD'),
+            'record_free_hash':record_free_fingerprint()}
 
 
 def validate_or_run(path='core',force=False,base='origin/main',plan=None):
@@ -148,10 +191,13 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
     previous=json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
     if not force and valid_receipt(previous,start_hash,path,plan=plan):
         print('PR gate: recibo vigente para estas fuentes exactas ('+path+').');return
+    if (not force and previous.get('source_hash') and valid_receipt(previous,previous['source_hash'],path,plan=plan)
+            and record_only_update(previous)):
+        print('PR gate: recibo vigente; desde la validación solo cambiaron documentos de registro ('+path+').');return
     RECEIPT.unlink(missing_ok=True)
     if path == 'review-only':
         STATE.mkdir(exist_ok=True)
-        RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':[],
+        RECEIPT.write_text(json.dumps({**identity(start_hash),'path':path,'passed':[],
             'review_required':False,'plan':plan,'finished_at':time.time()},indent=2))
         print('PR gate: cambio documental; pruebas de aplicación no aplicables. Checks automáticos vigentes.')
         return
@@ -176,7 +222,7 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
         if fingerprint() != start_hash:
             raise RuntimeError('Las fuentes cambiaron durante la validación')
         RECEIPT.parent.mkdir(exist_ok=True)
-        RECEIPT.write_text(json.dumps({'source_hash':start_hash, 'head':git(ROOT,'rev-parse','HEAD'),
+        RECEIPT.write_text(json.dumps({**identity(start_hash),
             'finished_at':time.time(), 'path':path, 'plan':plan, 'passed':['impact','coverage'],
             'coverage_summary_sha256':coverage_digest}, indent=2))
         return
@@ -205,7 +251,7 @@ def validate_or_run(path='core',force=False,base='origin/main',plan=None):
                     '--path',path,'--source-hash',start_hash,'--base',base],cwd=ROOT,check=True)
     if fingerprint()!=start_hash:raise RuntimeError('Las fuentes cambiaron durante las pruebas. Repite la validación.')
     STATE.mkdir(exist_ok=True)
-    RECEIPT.write_text(json.dumps({'source_hash':start_hash,'path':path,'passed':REQUIRED,
+    RECEIPT.write_text(json.dumps({**identity(start_hash),'path':path,'passed':REQUIRED,
         'coverage_summary_sha256':coverage_digest,'plan':plan,'finished_at':time.time()},indent=2))
 
 
