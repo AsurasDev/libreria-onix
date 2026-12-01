@@ -111,6 +111,7 @@ EDITORIAL = INTEGRATION + 'test_editorial.py::'
 ERP_VISIBILITY = INTEGRATION + 'test_secondhand.py::test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos'
 CATALOG_TEST = INTEGRATION + 'test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing'
 WEBHOOK = INTEGRATION + 'test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync'
+THEMA = INTEGRATION + 'test_thema.py::test_synopsis_change_is_classified_through_n8n_with_fake_claude'
 CHECKOUT = 'test/quality/tests/e2e/test_storefront.py::test_checkout_address_survives_abandoned_payment_and_retry[chromium]'
 SERVICES = {
     'checkout': ('directus', 'medusa', 'storefront'),
@@ -119,6 +120,7 @@ SERVICES = {
     'catalog': ('directus', 'akeneo', 'onix-sync'),
     'onix-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
     'used-event': ('directus', 'akeneo', 'onix-sync', 'medusa', 'n8n'),
+    'thema-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
     'visual': ('directus', 'medusa', 'storefront'),
 }
 VISUAL_BASELINES = 'test/quality/baselines/'
@@ -137,6 +139,7 @@ CASES = {
     'catalog': (CATALOG_TEST,),
     'onix-event': (WEBHOOK,),
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
+    'thema-event': (THEMA,),
     # An approved reference only counts once every visual page is compared against it.
     'visual': tuple(f'{VISUAL_PAGE}[chromium-{page}-{size}]'
                     for page in VISUAL_PAGES for size in ('desktop', 'mobile')),
@@ -151,10 +154,55 @@ def blocked(reason):
     return {'version': 2, 'mode': 'blocked', 'reasons': [reason]}
 
 
-def plan_paths(paths):
+# Every versioned n8n workflow has a route whose scenarios run it in a real n8n.
+# A route that exercises a different workflow of the same service does not count:
+# its scenario file must call this workflow's own webhook.
+WORKFLOW_ROUTES = {
+    'workflows/01-onix-a-akeneo.json': 'onix-event',
+    'workflows/03-segundazo-inventory.json': 'used-event',
+    'workflows/04-thema-clasificacion.json': 'thema-event',
+}
+
+
+def working_tree_reader(root=None):
+    base = root or git('.', 'rev-parse', '--show-toplevel').decode().strip()
+    def read(path):
+        try:
+            with open(os.path.join(base, path), encoding='utf-8') as source:
+                return source.read()
+        except OSError:
+            return None
+    return read
+
+
+def unexercised_workflow(rel, read):
+    """Why the workflow `rel` has no scenario that triggers it, or None."""
+    path = COMPONENTS['n8n'] + '/' + rel
+    text = read(path)
+    if text is None:
+        return None  # Deleted: nothing left to run.
+    try:
+        nodes = json.loads(text).get('nodes', [])
+    except (ValueError, AttributeError):
+        return path + ' no es un flujo JSON válido'
+    hooks = sorted({node.get('parameters', {}).get('path') for node in nodes
+                    if node.get('type') == 'n8n-nodes-base.webhook'} - {None})
+    if not hooks:
+        return path + ' no tiene un webhook que una prueba pueda disparar'
+    route = WORKFLOW_ROUTES[rel]
+    sources = [read(name) for name in sorted({node.split('::')[0] for node in CASES[route]})]
+    missing = [hook for hook in hooks
+               if not any(source and '/webhook/' + hook in source for source in sources)]
+    if missing:
+        return path + ': ningún escenario de ' + route + ' dispara ' + ', '.join(
+            '/webhook/' + hook for hook in missing)
+    return None
+
+
+def plan_paths(paths, read=None):
     if not paths:
         return blocked('No se pudo identificar ningún cambio')
-    apps, routes, pacts, unknown = set(), set(), set(), []
+    apps, routes, pacts, unknown, unexercised = set(), set(), set(), [], []
     for path in sorted(set(paths)):
         if review_document(path):
             continue
@@ -195,6 +243,10 @@ def plan_paths(paths):
             continue
         rel = path[len(COMPONENTS[owner])+1:]
         apps.add(owner)
+        if owner == 'n8n' and rel in WORKFLOW_ROUTES:
+            reason = unexercised_workflow(rel, read or working_tree_reader())
+            if reason:
+                unexercised.append(reason)
         if owner in {'medusa', *STORES} and rel == 'telemetry/preload.cjs':
             # Copy of apps/monitoring/agent; the gate's images do not load it.
             apps.add('monitoring')
@@ -249,7 +301,7 @@ def plan_paths(paths):
         elif owner == 'n8n' and rel == 'workflows/04-thema-clasificacion.json':
             # Writes subjects through onix-sync; flow 01 then carries them to Akeneo.
             apps.add('catalog')
-            routes.add('onix-event')
+            routes.update(('thema-event', 'onix-event'))
         elif owner == 'n8n' and rel in {'safe-start.mjs', 'Dockerfile'}:
             # Decide which versioned workflows are imported and active on every boot.
             apps.update(('catalog', 'medusa'))
@@ -268,6 +320,8 @@ def plan_paths(paths):
             unknown.append(path)
     if unknown:
         return blocked('Falta clasificar: ' + ', '.join(unknown))
+    if unexercised:
+        return blocked('Flujo sin prueba que lo ejecute: ' + '; '.join(unexercised))
     services = {s for r in routes for s in SERVICES[r]}
     scenarios = {n for r in routes for n in CASES[r]}
     return {'version': 2, 'mode': 'integration' if routes else 'component' if apps else 'review-only',
@@ -286,7 +340,15 @@ def impact_plan(root, base, head=None):
         paths += git(root, 'diff', '--name-only', '--no-renames', '-z', 'HEAD').split(b'\0')
         paths += git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')
     names = sorted({os.fsdecode(path) for path in paths if path})
-    result = plan_paths(names)
+    if head:
+        def read(path):
+            try:
+                return git(root, 'show', head + ':' + path).decode()
+            except subprocess.CalledProcessError:
+                return None
+    else:
+        read = working_tree_reader(root)
+    result = plan_paths(names, read)
     if document_only or result['mode'] == 'blocked':
         return result
     if result['mode'] == 'review-only':

@@ -13,6 +13,12 @@ Un cambio en estilos de Literaria selecciona esa tienda y su contrato consumidor
 
 Las modificaciones mixtas se validan con la unión de sus componentes, servicios y casos. Una base sin política v2, un diff vacío o una ruta sin clasificación bloquean el gate. Para incorporar una frontera nueva, la rama base debe disponer primero de una regla revisada y de un escenario que observe su efecto.
 
+**Cada flujo de n8n debe ejecutarse.**
+- `WORKFLOW_ROUTES` asigna a cada flujo versionado de `apps/integraciones/n8n/workflows/` el recorrido que lo ejecuta en un n8n real. El flujo 02, ya retirado, queda fuera.
+- Si un flujo cambia, algún escenario de ese recorrido tiene que llamar a cada uno de sus webhooks (`/webhook/<path>`). Si no lo hace, el plan se bloquea con «Flujo sin prueba que lo ejecute».
+- Un escenario que ejecuta otro flujo del mismo servicio no cuenta. Así se escapó el fallo del agente del flujo 04: su ruta `onix-event` solo ejecutaba el flujo 01.
+- En CI, el flujo y el escenario se leen del commit comprobado; en local, del árbol de trabajo.
+
 ## Contratos disponibles
 
 | Consumidor | Proveedor | Interacción | Código de prueba |

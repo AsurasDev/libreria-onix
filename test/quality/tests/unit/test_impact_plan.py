@@ -106,7 +106,6 @@ def test_enrichment_runtime_stays_inside_its_component(path):
 
 @pytest.mark.parametrize('path,route', [
     ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json','onix-event'),
-    ('apps/integraciones/n8n/workflows/04-thema-clasificacion.json','onix-event'),
     ('apps/inventario/scripts/commerce_bridge.py','erp-channel'),
     ('apps/inventario/bookstore_imports/bookstore_imports/catalog.py','erp-channel'),
     ('apps/inventario/bookstore_imports/bookstore_imports/setup.py','erp-channel'),
@@ -117,6 +116,77 @@ def test_boundaries_select_their_observable_effect(path, route):
     assert plan['mode'] == 'integration' and plan['routes'] == [route]
     assert plan['scenarios'] == list(policy.CASES[route])
     assert 'storefront' not in plan['services']
+
+
+WORKFLOW = 'apps/integraciones/n8n/workflows/04-thema-clasificacion.json'
+SCENARIO = policy.THEMA.split('::')[0]
+
+
+def reader(files):
+    return lambda path: files.get(path)
+
+
+def flow(*hooks):
+    import json
+    return json.dumps({'nodes': [{'type': 'n8n-nodes-base.webhook', 'parameters': {'path': hook}} for hook in hooks]
+                      + [{'type': 'n8n-nodes-base.code', 'parameters': {}}]})
+
+
+def test_every_versioned_workflow_declares_the_route_that_runs_it():
+    folder = ROOT/'apps/integraciones/n8n/workflows'
+    # Flow 02 is retired: safe-start deactivates it and n8n's own tests assert it.
+    declared = {'workflows/' + path.name for path in folder.glob('*.json')} - {'workflows/02-akeneo-a-medusa.json'}
+    assert declared == set(policy.WORKFLOW_ROUTES)
+
+
+@pytest.mark.parametrize('rel', ['workflows/01-onix-a-akeneo.json', 'workflows/03-segundazo-inventory.json'])
+def test_current_scenarios_trigger_their_own_workflow(rel):
+    assert policy.unexercised_workflow(rel, policy.working_tree_reader(ROOT)) is None
+
+
+def test_workflow_whose_route_never_calls_its_webhook_blocks():
+    files = {WORKFLOW: flow('onix-thema-v1'), SCENARIO: "post(url + '/webhook/onix-directus-akeneo-v1')"}
+    plan = policy.plan_paths([WORKFLOW], reader(files))
+    assert plan['mode'] == 'blocked'
+    assert 'thema-event dispara /webhook/onix-thema-v1' in plan['reasons'][0]
+    missing = policy.plan_paths([WORKFLOW], reader({WORKFLOW: flow('onix-thema-v1')}))
+    assert missing['mode'] == 'blocked' and 'Flujo sin prueba' in missing['reasons'][0]
+
+
+def test_workflow_runs_only_when_its_scenario_triggers_every_webhook():
+    files = {WORKFLOW: flow('onix-thema-v1'), SCENARIO: "post(url + '/webhook/onix-thema-v1')"}
+    plan = policy.plan_paths([WORKFLOW], reader(files))
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['onix-event', 'thema-event']
+    assert policy.THEMA in plan['scenarios'] and policy.WEBHOOK in plan['scenarios']
+    files[WORKFLOW] = flow('onix-thema-v1', 'onix-thema-v2')
+    assert '/webhook/onix-thema-v2' in policy.plan_paths([WORKFLOW], reader(files))['reasons'][0]
+
+
+@pytest.mark.parametrize('text,reason', [
+    (flow(), 'no tiene un webhook'),
+    ('{no es json', 'no es un flujo JSON válido'),
+    ('[]', 'no es un flujo JSON válido'),
+])
+def test_workflow_that_cannot_be_triggered_blocks(text, reason):
+    plan = policy.plan_paths([WORKFLOW], reader({WORKFLOW: text}))
+    assert plan['mode'] == 'blocked' and reason in plan['reasons'][0]
+
+
+def test_deleted_workflow_is_not_required_to_run():
+    plan = policy.plan_paths(['apps/integraciones/n8n/workflows/01-onix-a-akeneo.json'], reader({}))
+    assert plan['mode'] == 'integration' and plan['routes'] == ['onix-event']
+
+
+def test_unknown_paths_are_reported_before_unexercised_workflows():
+    plan = policy.plan_paths([WORKFLOW, 'unknown.py'], reader({}))
+    assert plan['reasons'] == ['Falta clasificar: unknown.py']
+
+
+def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missing_files():
+    read = policy.working_tree_reader()
+    assert '"nodes"' in read('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json')
+    assert read('apps/integraciones/n8n/workflows/no-existe.json') is None
 
 
 @pytest.mark.parametrize('path', [
