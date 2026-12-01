@@ -63,7 +63,12 @@ El diagrama ER desplegado está en [`schema/onix-er.mmd`](schema/onix-er.mmd).
   - Una fila corregida a mano debe pasar a `manual`; si sigue como `ai`, la siguiente reclasificación la sustituye.
   - Si el libro tiene una principal manual, el clasificador ya no lo toca. Al marcar una principal manual, desmarca o borra la principal IA anterior: el clasificador no la limpia.
   - La lógica está en `src/thema-classification.mjs` y en las rutas `/thema/*` de `server.mjs`.
-  - Para instalar el Flow de Directus que dispara la clasificación, ejecuta `node scripts/provision-thema-webhook-flow.mjs`. Ver [ADR 0001](../../docs/adr/0001-clasificacion-thema-con-claude.md).
+  - **Aprovisionamiento en el despliegue.** Con `THEMA_PROVISION_ON_START=true`, onix-sync crea al arrancar las columnas IA de `book_subjects` que falten y el Flow de Directus que dispara la clasificación.
+    - Solo crea columnas: nunca modifica las existentes, no toca el resto del esquema y no carga datos de ejemplo, a diferencia de `npm run bootstrap`.
+    - El Flow sí se reescribe en cada arranque, porque su definición vive en `src/thema-webhook-flow.mjs`.
+    - El usuario de Directus de onix-sync necesita una política con `admin_access`.
+    - Un fallo se registra en el log (`event: thema-provision`) y el servicio arranca igual. `GET /health` muestra `thema_provision`: `disabled`, `pending`, `ok` o `failed`.
+    - Para hacerlo a mano, ejecuta `node scripts/provision-thema-webhook-flow.mjs` (solo el Flow). Ver [ADR 0001](../../docs/adr/0001-clasificacion-thema-con-claude.md).
 
 ### Obras: cómo se agrupan ediciones y traducciones
 

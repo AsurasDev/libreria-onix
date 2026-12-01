@@ -12,15 +12,22 @@ async function handleThemaRequest(input) {
   return { status: 200, body: { path: input.url.pathname, body: input.body ?? null } };
 }
 
-async function fixture({ cli = false, secret } = {}) {
+const provisionCalls = [];
+function startThemaProvision(options) {
+  provisionCalls.push(options);
+  return { status: () => (options.enabled ? 'pending' : 'disabled') };
+}
+
+async function fixture({ cli = false, secret, env = {} } = {}) {
   let handler, port;
   const server = { listen(value, callback) { port = value; callback(); } };
   const run = await executeModule(new URL('../../server.mjs', import.meta.url), {
-    cli, env: secret ? { SYNC_SECRET: secret } : {}, imports: {
+    cli, env: { ...env, ...(secret ? { SYNC_SECRET: secret } : {}) }, imports: {
       'node:http': { createServer(callback) { handler = callback; return server; } },
       'node:path': { resolve }, 'node:url': { fileURLToPath },
       './src/sync-queue.mjs': { createCoalescingSyncQueue },
       './src/thema-routes.mjs': { handleThemaRequest },
+      './src/thema-provision.mjs': { startThemaProvision },
     },
   });
   const requests = [];
@@ -94,4 +101,17 @@ test('CLI starts the server on the configured default port', async () => {
   const state = await fixture({ cli: true });
   assert.equal(state.run.error, undefined); assert.equal(state.port, 3000);
   assert(state.run.errors.some(message => message.includes('SYNC_SECRET')));
+  const health = await state.request('/health', { method: 'GET' });
+  assert.equal(health.body.thema_provision, 'disabled');
+  assert.equal(provisionCalls.at(-1).enabled, false);
+  assert.equal(typeof provisionCalls.at(-1).connect, 'function');
+});
+
+test('CLI provisions Thema on start only with THEMA_PROVISION_ON_START=true', async () => {
+  const state = await fixture({ cli: true, env: { THEMA_PROVISION_ON_START: 'true' } });
+  assert.equal(state.run.error, undefined);
+  assert.equal(provisionCalls.at(-1).enabled, true);
+  assert.equal((await state.request('/health', { method: 'GET' })).body.thema_provision, 'pending');
+  await fixture({ cli: true, env: { THEMA_PROVISION_ON_START: '1' } });
+  assert.equal(provisionCalls.at(-1).enabled, false);
 });

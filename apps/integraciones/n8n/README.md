@@ -46,6 +46,8 @@ Ver [ADR 0001](../../../docs/adr/0001-clasificacion-thema-con-claude.md).
 **Variables de Directus:**
 - `N8N_THEMA_WEBHOOK_URL` (por ejemplo `http://n8n:5678/webhook/onix-thema-v1`), que también se añade a `FLOWS_ENV_ALLOW_LIST`.
 
+**Variable de onix-sync:** `THEMA_PROVISION_ON_START=true` crea al desplegar las columnas IA de `book_subjects` y el Flow de Directus que llama a este webhook.
+
 El flujo 01 manda a Akeneo la URL de portada administrada por Directus/MinIO;
 nunca sube el binario ni transporta fotos, logos o biografías.
 
