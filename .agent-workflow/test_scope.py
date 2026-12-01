@@ -261,7 +261,9 @@ def plan_paths(paths, read=None):
             # Copy of apps/monitoring/agent; the gate's images do not load it.
             apps.add('monitoring')
             continue
-        if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py'}:
+        # integration-scenarios.json is checked against pytest's collection by the gate's unit tests.
+        if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py',
+                                       'integration-scenarios.json'}:
             continue
         if any(fnmatch.fnmatchcase(rel, pattern) for pattern in INTERNAL.get(owner, ())):
             if owner in STORES:

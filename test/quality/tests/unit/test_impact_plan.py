@@ -360,3 +360,8 @@ def test_compose_change_reruns_every_route():
     assert plan['mode'] == 'integration'
     assert plan['routes'] == sorted(policy.CASES)
     assert set(plan['scenarios']) == {node for nodes in policy.CASES.values() for node in nodes}
+
+
+def test_integration_manifest_is_checked_by_the_gate_unit_tests():
+    plan = policy.plan_paths(['test/quality/integration-scenarios.json'])
+    assert plan['mode'] == 'component' and plan['components'] == ['test/quality']
