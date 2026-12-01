@@ -67,6 +67,7 @@ def test_scoped_receipt_requires_selected_checks_coverage_and_stable_sources(
     monkeypatch.setattr(gate, 'COVERAGE_SUMMARY', summary)
     monkeypatch.setattr(gate, 'RECEIPT', receipt)
     monkeypatch.setattr(gate, 'fingerprint', lambda: next(hashes))
+    monkeypatch.setattr(gate, 'record_free_fingerprint', lambda: 'record-free')
     monkeypatch.setattr(gate, 'git', lambda *args: 'head')
     monkeypatch.setattr(gate, 'clean', lambda root: None)
     monkeypatch.setattr(gate, 'valid_coverage', lambda *args, expected: existing and expected == ['literaria'])

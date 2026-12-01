@@ -129,6 +129,8 @@ def test_document_gate_records_automatic_applicability_without_running_suites(re
     monkeypatch.setattr(gate, "STATE", state)
     monkeypatch.setattr(gate, "RECEIPT", receipt)
     monkeypatch.setattr(gate, "fingerprint", lambda: "exact-sources")
+    monkeypatch.setattr(gate, "record_free_fingerprint", lambda: "record-free")
+    monkeypatch.setattr(gate, "git", lambda *args: "head")
 
     def unexpected_command(*args, **kwargs):
         pytest.fail("Document-only validation launched a test process")

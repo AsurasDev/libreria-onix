@@ -176,7 +176,9 @@ make pr PR_ARGS="--draft --fill"
 
 El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. Como un push no dice a qué rama irá su PR, el hook valida contra `git config qa.base` si está definido y, si no, contra la rama de integración de la que sale la rama: de `origin/develop` y `origin/main`, la que tenga menos commits por delante (si empatan, `develop`). El plan sigue saliendo de la política de confianza de esa base, e `make pr` usa siempre su `BASE` explícito. `AGENTS.md` exige este flujo al pedir un PR al agente. Git no tiene un evento nativo `pre-pr`: un usuario puede crear un PR desde la web o saltarse hooks locales, por lo que el control remoto es necesario para impedir una fusión sin pruebas.
 
-El recibo de impacto registra el plan de la base, la revisión, la huella de las fuentes y el resumen de cobertura. Caduca en 24 horas. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
+El recibo de impacto registra el plan de la base, la revisión, la huella de las fuentes y el resumen de cobertura. Caduca en 24 horas.
+
+Los documentos de registro (`PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md`) no obligan a repetir la validación. Todo recibo guarda también su HEAD y una huella de las fuentes sin esos documentos. Sigue vigente si ese HEAD es antecesor del actual, esa huella coincide y el plan solo difiere en esas rutas. Cualquier otro cambio, una historia reescrita o un archivo nuevo fuera de la lista obligan a validar otra vez. CI repite sus checks en cada SHA igualmente. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
 
 El hook no reemplaza otros hooks existentes: el instalador se detiene si encuentra un `core.hooksPath` diferente para poder integrarlos. La creación del PR exige un árbol de trabajo limpio en el monorepo.
 

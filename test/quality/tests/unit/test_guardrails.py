@@ -1,4 +1,5 @@
 import importlib.util, json, sys
+from types import SimpleNamespace
 from pathlib import Path
 import pytest
 from PIL import Image
@@ -235,3 +236,94 @@ def test_deployment_inputs_must_be_tracked_even_when_present_but_ignored(tmp_pat
     (tmp_path/'.gitignore').write_text('')
     subprocess.run(['git','-C',str(tmp_path),'add','app/telemetry/preload.cjs'],check=True)
     assert check(tmp_path)==[{'path':'app'}]
+
+
+@pytest.mark.parametrize('path,record',[
+    ('PROGRESS.md',True),('docs/validaciones/informe.md',True),
+    ('docs/plantillas/akeneo-railway-template/ESTADO.md',True),
+    ('docs/validaciones/sub/informe.md',False),('docs/validaciones/datos.json',False),
+    ('apps/libreria/PROGRESS.md',False),('README.md',False),('AGENTS.md',False),
+    ('docs/adr/0001-decision.md',False),('docs/runbooks/production.md',False),
+])
+def test_only_named_record_documents_are_records(path,record):
+    from quality.pr_gate import record_document
+    assert record_document(path) is record
+
+
+def test_receipt_survives_record_only_commits_and_nothing_else(tmp_path):
+    import subprocess
+    from quality import pr_gate as gate
+    def git(*args):return subprocess.check_output(['git','-C',str(tmp_path),*args],text=True).strip()
+    git('init','-q');git('config','user.name','Quality');git('config','user.email','quality@example.com')
+    (tmp_path/'docs/validaciones').mkdir(parents=True)
+    for name in ('PROGRESS.md','app.py','README.md','docs/validaciones/informe.md'):
+        (tmp_path/name).write_text('first\n')
+    git('add','.');git('commit','-qm','validated')
+    receipt={'head':git('rev-parse','HEAD'),'record_free_hash':gate.record_free_fingerprint(tmp_path)}
+    exact=gate.fingerprint(tmp_path)
+    assert gate.record_only_update(receipt,tmp_path)
+
+    (tmp_path/'PROGRESS.md').write_text('progress\n');(tmp_path/'docs/validaciones/informe.md').write_text('report\n')
+    git('commit','-qam','record progress')
+    assert gate.fingerprint(tmp_path)!=exact
+    assert gate.record_only_update(receipt,tmp_path)
+
+    (tmp_path/'docs/validaciones/nuevo.md').write_text('new report\n')
+    assert gate.record_only_update(receipt,tmp_path)
+    (tmp_path/'README.md').write_text('changed\n')
+    assert not gate.record_only_update(receipt,tmp_path)
+    git('checkout','--','README.md')
+    (tmp_path/'notes.txt').write_text('untracked source\n')
+    assert not gate.record_only_update(receipt,tmp_path)
+    (tmp_path/'notes.txt').unlink()
+    (tmp_path/'app.py').chmod(0o755)
+    assert not gate.record_only_update(receipt,tmp_path)
+    (tmp_path/'app.py').chmod(0o644)
+
+    (tmp_path/'app.py').write_text('second\n');git('commit','-qam','code')
+    assert not gate.record_only_update(receipt,tmp_path)
+    git('reset','-q','--hard','HEAD~1')
+    assert gate.record_only_update(receipt,tmp_path)
+
+    # Rewritten history: same files, but the validated commit is no longer an ancestor.
+    git('checkout','-q','--orphan','rewritten');git('commit','-qm','rewritten')
+    assert gate.record_free_fingerprint(tmp_path)==receipt['record_free_hash']
+    assert not gate.record_only_update(receipt,tmp_path)
+    assert not gate.record_only_update({'head':receipt['head']},tmp_path)
+    assert not gate.record_only_update({'record_free_hash':receipt['record_free_hash']},tmp_path)
+
+
+def test_plan_comparison_ignores_only_record_paths():
+    from quality.pr_gate import valid_receipt, without_records
+    plan={'version':2,'mode':'integration','coverage':['backend'],'reasons':['PROGRESS.md','apps/x.ts']}
+    receipt={'source_hash':'abc','path':'impact','passed':['impact','coverage'],'coverage_summary_sha256':'d',
+             'finished_at':100,'plan':{**plan,'reasons':['apps/x.ts']}}
+    assert without_records(plan)['reasons']==['apps/x.ts']
+    assert valid_receipt(receipt,'abc','impact',now=101,plan=plan)
+    assert not valid_receipt(receipt,'abc','impact',now=101,plan={**plan,'reasons':['apps/x.ts','apps/y.ts']})
+    assert not valid_receipt(receipt,'abc','impact',now=101,plan={**plan,'coverage':['gate']})
+    blocked={'version':2,'mode':'blocked','reasons':['Falta clasificar: PROGRESS.md']}
+    assert without_records(blocked)==blocked and without_records(None) is None
+
+
+@pytest.mark.parametrize('record_only',[True,False])
+def test_gate_reuses_a_receipt_only_after_record_only_changes(record_only,tmp_path,monkeypatch,capsys):
+    from quality import pr_gate as gate
+    receipt=tmp_path/'receipt.json'
+    stored={'source_hash':'validated','head':'h','record_free_hash':'r','path':'impact','passed':['impact','coverage'],
+            'coverage_summary_sha256':'d','plan':{'version':2,'mode':'component','coverage':['gate'],'reasons':['a.py']},
+            'finished_at':__import__('time').time()}
+    receipt.write_text(json.dumps(stored))
+    monkeypatch.setattr(gate,'RECEIPT',receipt)
+    monkeypatch.setattr(gate,'fingerprint',lambda:'after-progress-commit')
+    monkeypatch.setattr(gate,'record_only_update',lambda previous:record_only and previous==stored)
+    monkeypatch.setitem(sys.modules,'impact_run',SimpleNamespace(execute=lambda *a:None))
+    monkeypatch.setattr(gate,'clean',lambda root:pytest.fail('ran the validation again'))
+    plan={**stored['plan'],'reasons':['PROGRESS.md','a.py']}
+    if record_only:
+        gate.validate_or_run('impact',plan=plan)
+        assert 'solo cambiaron documentos de registro' in capsys.readouterr().out
+        assert json.loads(receipt.read_text())==stored
+    else:
+        with pytest.raises(BaseException,match='ran the validation again'):gate.validate_or_run('impact',plan=plan)
+        assert not receipt.exists()
