@@ -349,7 +349,7 @@ def test_bookstore_identity_and_seeds_select_every_route_they_feed(path):
 
 
 def test_thema_gate_infrastructure_selects_the_thema_route():
-    fake = policy.plan_paths(['test/quality/fake-anthropic.mjs'])
+    fake = policy.plan_paths(['test/quality/scripts/fake-anthropic.mjs'])
     assert fake['mode'] == 'integration' and fake['routes'] == ['thema-event']
     assert fake['scenarios'] == [policy.THEMA]
     assert 'thema-event' in policy.plan_paths(['test/quality/extras.py'])['routes']

@@ -363,6 +363,38 @@
       ]
     },
     {
+      "id": "thema-agent-answered",
+      "name": "¿Agente respondió?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        860,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-agent-output",
+              "leftValue": "={{ $json.output !== null && typeof $json.output === 'object' && !Array.isArray($json.output) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
       "parameters": {
         "method": "POST",
         "url": "={{ $env.ONIX_SYNC_URL }}/thema/books/{{ encodeURIComponent($('Pedir contexto').item.json.book_id) }}/classification",
@@ -377,7 +409,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ source_hash: $('Pedir contexto').item.json.source_hash, classification: $json.output ?? null }) }}",
+        "jsonBody": "={{ JSON.stringify({ source_hash: $('Pedir contexto').item.json.source_hash, classification: $json.output }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -393,20 +425,20 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1000,
-        -100
+        1080,
+        -200
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Resume cada libro: aplicado, rechazado por onix-sync o fallido en el agente.\nconst results = $input.all().map((item, index) => {\n  const context = $('Pedir contexto').itemMatching(index)?.json ?? {};\n  const status = item.json.statusCode ?? (item.json.error ? 0 : 200);\n  const body = item.json.body ?? item.json;\n  return {\n    book_id: context.book_id ?? body.book_id ?? null,\n    isbn13: context.isbn13 ?? null,\n    ok: status === 200,\n    status,\n    created: body.created?.map((row) => row.subject_code) ?? [],\n    errors: body.errors ?? (body.error ? [body.error] : [])\n  };\n});\nconst failed = results.filter((result) => !result.ok);\nreturn [{ json: { ok: failed.length === 0, total: results.length, failed: failed.length, results } }];"
+        "jsCode": "// Resume cada libro: aplicado, rechazado por onix-sync o fallido en el agente.\n// Recibe dos entradas: las respuestas de onix-sync y los libros sin salida del agente,\n// que nunca llegan a onix-sync. n8n ejecuta este nodo una vez por cada entrada.\nconst describe = (error) => {\n  if (!error) return 'el agente no devolvió una clasificación';\n  if (typeof error === 'string') return error;\n  return error.message ?? error.description ?? JSON.stringify(error);\n};\nconst results = $input.all().map((item, index) => {\n  const context = $('Pedir contexto').itemMatching(index)?.json ?? {};\n  const base = { book_id: context.book_id ?? null, isbn13: context.isbn13 ?? null };\n  if (item.json.statusCode === undefined) {\n    return { ...base, ok: false, status: 0, created: [], errors: ['agente: ' + describe(item.json.error)] };\n  }\n  const body = item.json.body ?? {};\n  return {\n    ...base,\n    book_id: base.book_id ?? body.book_id ?? null,\n    ok: item.json.statusCode === 200,\n    status: item.json.statusCode,\n    created: body.created?.map((row) => row.subject_code) ?? [],\n    errors: body.errors ?? (body.error ? [body.error] : [])\n  };\n});\nconst failed = results.filter((result) => !result.ok);\nreturn [{ json: { ok: failed.length === 0, total: results.length, failed: failed.length, results } }];"
       },
       "id": "c4000000-0000-4000-8000-000000000016",
       "name": "Evaluar resultado",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1220,
+        1300,
         -100
       ]
     },
@@ -438,7 +470,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1440,
+        1520,
         -100
       ]
     },
@@ -451,7 +483,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1660,
+        1740,
         -200
       ]
     },
@@ -464,7 +496,7 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        1660,
+        1740,
         0
       ]
     }
@@ -563,7 +595,7 @@
       "main": [
         [
           {
-            "node": "Guardar en Directus",
+            "node": "¿Agente respondió?",
             "type": "main",
             "index": 0
           }
@@ -660,6 +692,24 @@
           {
             "node": "Clasificador Thema",
             "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Agente respondió?": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Directus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Evaluar resultado",
+            "type": "main",
             "index": 0
           }
         ]
