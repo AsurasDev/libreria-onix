@@ -235,7 +235,17 @@ def plan_paths(paths, read=None):
             continue
         if path == 'test/quality/extras.py':
             apps.add('gate')
-            routes.update(('erp-channel', 'onix-event', 'used-event'))
+            routes.update(('erp-channel', 'onix-event', 'used-event', 'thema-event'))
+            continue
+        if path == 'test/quality/fake-anthropic.mjs':
+            # Stands in for Claude in the gate's n8n; only flow 04 talks to it.
+            apps.add('gate')
+            routes.add('thema-event')
+            continue
+        if path == 'test/quality/compose.yaml':
+            # Defines every service of every route, so any edit reruns all of them.
+            apps.add('gate')
+            routes.update(CASES)
             continue
         owner = next((k for k,v in COMPONENTS.items() if path.startswith(v+'/')), None)
         if not owner:

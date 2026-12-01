@@ -18,6 +18,8 @@ Las modificaciones mixtas se validan con la unión de sus componentes, servicios
 - Si un flujo cambia, algún escenario de ese recorrido tiene que llamar a cada uno de sus webhooks (`/webhook/<path>`). Si no lo hace, el plan se bloquea con «Flujo sin prueba que lo ejecute».
 - Un escenario que ejecuta otro flujo del mismo servicio no cuenta. Así se escapó el fallo del agente del flujo 04: su ruta `onix-event` solo ejecutaba el flujo 01.
 - En CI, el flujo y el escenario se leen del commit comprobado; en local, del árbol de trabajo.
+- El Claude simulado del gate (`test/quality/fake-anthropic.mjs`) selecciona `thema-event`.
+- `test/quality/compose.yaml` define los servicios de todos los recorridos. Por eso, al cambiarlo se ejecutan todos.
 
 ## Contratos disponibles
 

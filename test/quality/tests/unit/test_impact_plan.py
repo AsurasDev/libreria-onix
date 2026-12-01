@@ -346,3 +346,17 @@ def test_bookstore_identity_and_seeds_select_every_route_they_feed(path):
     plan = policy.plan_paths(['apps/libreria/backend/' + path])
     assert plan['routes'] == ['checkout', 'erp-channel', 'store-api', 'used-event']
     assert plan['pacts'] == sorted(policy.STORES)
+
+
+def test_thema_gate_infrastructure_selects_the_thema_route():
+    fake = policy.plan_paths(['test/quality/fake-anthropic.mjs'])
+    assert fake['mode'] == 'integration' and fake['routes'] == ['thema-event']
+    assert fake['scenarios'] == [policy.THEMA]
+    assert 'thema-event' in policy.plan_paths(['test/quality/extras.py'])['routes']
+
+
+def test_compose_change_reruns_every_route():
+    plan = policy.plan_paths(['test/quality/compose.yaml'])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == sorted(policy.CASES)
+    assert set(plan['scenarios']) == {node for nodes in policy.CASES.values() for node in nodes}
