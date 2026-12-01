@@ -190,3 +190,23 @@ def test_missing_base_policy_requires_tests(repo):
         ["python3", str(SCRIPT), "--root", str(root), "--base", base, "--trusted-base"]
     )
     assert result.decode().strip() == "tests"
+
+
+def test_impact_plan_reads_workflow_and_scenario_from_the_checked_commit(repo):
+    root, git, base = repo
+    workflow = root / "apps/integraciones/n8n/workflows/04-thema-clasificacion.json"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text('{"nodes": [{"type": "n8n-nodes-base.webhook", "parameters": {"path": "onix-thema-v1"}}]}')
+    # Local validation reads the working tree before anything is committed.
+    assert "Flujo sin prueba" in policy.impact_plan(root, base)["reasons"][0]
+    git("add", ".")
+    git("commit", "-qm", "workflow without scenario")
+    assert "dispara /webhook/onix-thema-v1" in policy.impact_plan(root, base, "HEAD")["reasons"][0]
+    scenario = root / policy.THEMA.split("::")[0]
+    scenario.parent.mkdir(parents=True)
+    scenario.write_text("post(url + '/webhook/onix-directus-akeneo-v1')\n")
+    git("add", ".")
+    git("commit", "-qm", "scenario for another workflow")
+    # A dirty working tree cannot hide the committed gap from CI.
+    scenario.write_text("post(url + '/webhook/onix-thema-v1')\n")
+    assert "dispara /webhook/onix-thema-v1" in policy.impact_plan(root, base, "HEAD")["reasons"][0]
