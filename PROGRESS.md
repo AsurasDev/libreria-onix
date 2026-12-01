@@ -1,5 +1,13 @@
 # PROGRESS
 
+## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
+
+- **#93** (`3a4f324`): fase 1 del ADR 0002 en `develop`. Se rebasó sobre `40f9e76` y el ADR pasó a ser el 0002 (el 0001 es Thema). Antes del PR: `verify-quick` y `qa-pr-check BASE=origin/develop` con código 0 (ruta `impact`; 9/9 escenarios de integración y 371 pruebas del backend). Los tres timeouts del primer gate eran falta de CPU (otra pila Docker en marcha) y desaparecieron con Docker vacío. Sin `BOOKSTORE_ID`, el despliegue no cambia nada.
+- **#94** (`7e2b9fa`): el recibo local de `make qa-pr-check` sigue vigente tras commits que solo tocan `PROGRESS.md`, `docs/validaciones/*.md` o `docs/plantillas/akeneo-railway-template/ESTADO.md`. Exige que la HEAD validada sea ancestro de la actual y que la huella sin registros coincida. La CI sigue corriendo en cada SHA.
+- **Notas descartadas:** las notas sin guardar del checkout principal (29 de noviembre, Filosófica #79–#89) quedaron obsoletas; esos PR ya están fusionados. El parche de otra sesión (`PM_RUN` del Makefile del backend) está en `.local-quality/otra-sesion-29nov.patch`, sin aplicar.
+
+Siguiente paso exacto: la fase 2 del ADR 0002 la hace una persona, con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract. Pendiente aparte: la home de Literaria pide los textos en runtime, no en build. Los worktrees `backend-por-tienda`, `recibo-registro` y `politica-backend-por-tienda` ya se pueden borrar.
+
 ## Un backend Medusa por tienda, fase 1 — 26 de noviembre de 2026
 
 Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.claude/worktrees/backend-por-tienda`. El trabajo se empezó en una copia del scratchpad de otra sesión y se trasladó tal cual, verificado archivo por archivo. Decisión y plan en `docs/adr/0002-un-backend-por-tienda.md` (estado `proposed`).
@@ -24,7 +32,7 @@ Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.cla
 
 Bloqueo del gate (2026-11-27): la política de `develop` no clasificaba 18 rutas de esta rama, así que `make verify-quick BASE=origin/develop` daba `VERIFY_FAIL: selected-components: Falta clasificar` y `make qa-pr-check` quedaba bloqueado. Las reglas están en el PR #91 (`codex/clasificar-backend-por-tienda`, borrador), con `verify-quick` y `qa-pr-check BASE=origin/develop` aprobados. Con esa política, esta rama queda en modo `integration` (checkout, erp-channel, store-api y used-event).
 
-Siguiente paso exacto: una persona revisa y fusiona el #91; luego rebasar esta rama sobre `develop`, `make verify-quick BASE=origin/develop`, `make qa-pr-check BASE=origin/develop` (necesita Docker), confirmar con el usuario el push y `make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"`. Después, revisión humana del PR en borrador, que toca rutas críticas (`bookstore-auth`, MercadoPago, `apps/inventario`, `apps/monitoring`). Tras el merge, la fase 2 del ADR, con una persona y con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract.
+Histórico (resuelto por #91 y #93): una persona revisa y fusiona el #91; luego rebasar esta rama sobre `develop`, `make verify-quick BASE=origin/develop`, `make qa-pr-check BASE=origin/develop` (necesita Docker), confirmar con el usuario el push y `make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"`. Después, revisión humana del PR en borrador, que toca rutas críticas (`bookstore-auth`, MercadoPago, `apps/inventario`, `apps/monitoring`). Tras el merge, la fase 2 del ADR, con una persona y con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract.
 
 ## Clasificación Thema con IA (flujo 04 de n8n) — 24 de noviembre de 2026
 
