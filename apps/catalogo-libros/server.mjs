@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCoalescingSyncQueue } from './src/sync-queue.mjs';
 import { handleThemaRequest } from './src/thema-routes.mjs';
+import { startThemaProvision } from './src/thema-provision.mjs';
 
 const directusFromEnvironment = async () => {
   const { clientFromEnvironment } = await import('./src/directus-client.mjs');
@@ -53,7 +54,8 @@ const readBody = async (request) => {
 export function createSyncServer({
   sync = syncProducts,
   secret = SECRET,
-  directus = directusFromEnvironment
+  directus = directusFromEnvironment,
+  themaProvision = { status: () => 'disabled' }
 } = {}) {
   const syncQueue = createCoalescingSyncQueue(sync);
   const authorized = (request) => !secret || request.headers.authorization === `Bearer ${secret}`;
@@ -65,7 +67,8 @@ export function createSyncServer({
       return json(response, 200, {
         ok: true,
         service: 'onix-akeneo-sync',
-        queue: syncQueue.state()
+        queue: syncQueue.state(),
+        thema_provision: themaProvision.status()
       });
     }
 
@@ -143,7 +146,12 @@ export function createSyncServer({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const server = createSyncServer();
+  // Columnas IA y Flow de Thema en cada despliegue, solo si se activa.
+  const themaProvision = startThemaProvision({
+    enabled: process.env.THEMA_PROVISION_ON_START === 'true',
+    connect: directusFromEnvironment
+  });
+  const server = createSyncServer({ themaProvision });
   server.listen(PORT, () => {
     console.log(`Sincronizador ONIX → Akeneo escuchando en :${PORT}`);
     if (!SECRET) console.warn('AVISO: SYNC_SECRET no está definido, el endpoint queda abierto.');

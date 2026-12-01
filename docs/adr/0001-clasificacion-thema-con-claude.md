@@ -44,8 +44,8 @@
 
 1. Mezclar en `develop`, en un PR previo, las reglas del gate para las rutas nuevas de n8n.
 2. Mezclar este cambio con `THEMA_WORKFLOW_ENABLED=false` en n8n.
-3. En Directus, ejecutar `npm run bootstrap` (crea las columnas) y `node scripts/provision-thema-webhook-flow.mjs`.
-   - Añadir `N8N_THEMA_WEBHOOK_URL` al entorno y a `FLOWS_ENV_ALLOW_LIST`.
+3. En onix-sync, `THEMA_PROVISION_ON_START=true`: al desplegar crea las columnas que falten y el Flow de Directus. Requiere que su usuario de Directus tenga `admin_access`; el resultado aparece en `GET /health` (`thema_provision`).
+   - En Directus, añadir `N8N_THEMA_WEBHOOK_URL` al entorno y a `FLOWS_ENV_ALLOW_LIST`.
 4. Activar el flujo con `ANTHROPIC_API_KEY` y `THEMA_WORKFLOW_ENABLED=true`.
    - Lanzar el lote manual sobre una muestra y revisar las propuestas en Directus antes de clasificar todo el catálogo.
 

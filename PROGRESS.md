@@ -78,8 +78,17 @@ Worktree `.claude/worktrees/thema-clasificacion`. El PR del gate (#76) ya se fus
 - No se creó la ruta de integración `thema-event` porque no hay escenario E2E con LLM. Hay prueba de contrato del JSON del flujo, pero no Pact.
 - `.env.example` del catálogo no se tocó, porque la regla del repo impide leer `.env.*`. `N8N_THEMA_WEBHOOK_URL` y `FLOWS_ENV_ALLOW_LIST` se documentan en el README de n8n.
 
+- **#92** fusionado en `develop` el 29 de noviembre, con `unit-coverage-90`, `verify-pr`, `dora` y `project-status` en rojo en GitHub (localmente `qa-pr-check` dio código 0).
+
+**`feat/thema-provision-on-start` (1 de diciembre de 2026)**
+- A petición del usuario, el aprovisionamiento entra en el despliegue en vez de ejecutarse a mano.
+- `src/thema-provision.mjs`: con `THEMA_PROVISION_ON_START=true`, onix-sync crea al arrancar las columnas IA que falten (sin PATCH) y el Flow Thema. Exige `admin_access`, nunca lanza y expone `thema_provision` en `/health`.
+- Se descartó ejecutar `npm run bootstrap` en cada despliegue: reescribe los metadatos de todos los campos, los ajustes y la política de assets, y carga ejemplos salvo `SEED_SAMPLE_DATA=0`.
+- Se descartó `preDeployCommand` en `railway.json`: la ruta no está clasificada en el gate y exigiría un PR previo.
+
 **Siguiente paso exacto:**
-1. Ejecutar `make qa-pr-check BASE=origin/develop` y abrir el PR de la funcionalidad.
+1. Abrir el PR de `feat/thema-provision-on-start` tras `make qa-pr-check BASE=origin/develop`.
+2. Una persona: `THEMA_PROVISION_ON_START=true` en onix-sync (usuario Directus con `admin_access`), `N8N_THEMA_WEBHOOK_URL` y `FLOWS_ENV_ALLOW_LIST` en Directus, `ANTHROPIC_API_KEY` y `THEMA_WORKFLOW_ENABLED=true` en n8n, y llevar `develop` a `main`.
 2. Prueba manual de punta a punta en local con una clave de Anthropic de desarrollo, sin tocar Railway.
 
 ## Colecciones de filosofía en el catálogo (#65) — 25 de noviembre de 2026
