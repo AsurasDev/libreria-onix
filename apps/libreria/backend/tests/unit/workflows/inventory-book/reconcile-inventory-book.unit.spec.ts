@@ -372,3 +372,19 @@ test("fails closed when Filosófica has no configured exclusive channel", async 
   const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
   expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("canal exclusivo") }))
 })
+
+test("a dedicated backend publishes its own books in its default channel and refuses others", async () => {
+  process.env.BOOKSTORE_ID = "filosofica"
+  delete process.env.FILOSOFICA_SALES_CHANNEL_ID
+  try {
+    const own = fixture({ bookstore_id: "filosofica", book_condition: "new", isbn })
+    own.item.sku = `filosofica-${isbn}`
+    expect((await reconcileInventoryBook(own.container, { inventoryItemId: own.item.id })).status).not.toBe("error")
+    const productWorkflow = jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
+    expect(productWorkflow.run).toHaveBeenCalledWith({ input: { products: [expect.objectContaining({ sales_channels: [{ id: "channel" }] })] } })
+
+    const foreign = fixture({ bookstore_id: "literaria", book_condition: "new", isbn })
+    const result = await reconcileInventoryBook(foreign.container, { inventoryItemId: foreign.item.id })
+    expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("solo publica libros de filosofica") }))
+  } finally { delete process.env.BOOKSTORE_ID }
+})

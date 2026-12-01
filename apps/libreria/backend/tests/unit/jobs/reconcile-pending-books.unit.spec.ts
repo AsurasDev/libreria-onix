@@ -39,3 +39,25 @@ test("scheduled reconciliation pages native inventory and routes canonical, used
   expect(shouldReconcileCatalogInventoryItem).toHaveBeenCalledWith({ sku: isbn, productExists: true, productStatus: "ready" })
   expect(config).toEqual({ name: "reconcile-pending-inventory-books", schedule: "*/5 * * * *" })
 })
+
+test("a dedicated backend reconciles only its own bookstore's inventory", async () => {
+  const run = jest.fn().mockResolvedValue({})
+  jest.mocked(reconcileInventoryBookWorkflow).mockReturnValue({ run } as never)
+  const query = { graph: jest.fn().mockResolvedValue({ data: [] }) }
+  const inventory = { listInventoryItems: jest.fn().mockResolvedValueOnce([
+    { id: "literaria-item", sku: isbn, metadata: {} },
+    { id: "used-item", sku: "segundazo-copy", metadata: { bookstore_id: "segundazo-libros", book_condition: "used", isbn } },
+    { id: "philosophy-item", sku: `filosofica-${isbn}`, metadata: { bookstore_id: "filosofica", isbn } },
+  ]) }
+  const container = { resolve: jest.fn((key: string) => key === ContainerRegistrationKeys.QUERY ? query :
+    key === Modules.INVENTORY ? inventory : undefined) } as never
+  const previous = process.env.BOOKSTORE_ID
+  process.env.BOOKSTORE_ID = "filosofica"
+  try {
+    await reconcilePendingBooks(container)
+  } finally {
+    if (previous === undefined) delete process.env.BOOKSTORE_ID
+    else process.env.BOOKSTORE_ID = previous
+  }
+  expect(run.mock.calls.map(([call]) => call.input.inventoryItemId)).toEqual(["philosophy-item"])
+})

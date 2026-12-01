@@ -48,3 +48,18 @@ test("owned session exposes only checkout status and the linked order", async ()
   expect(graph).toHaveBeenCalledWith({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: "cart_1" } })
   expect(res.raw.json).toHaveBeenCalledWith({ cart_id: "cart_1", status: "authorized", order_id: "order_1", test_mode: true })
 })
+
+test("a dedicated backend returns the buyer to its own storefront", async () => {
+  process.env.BOOKSTORE_ID = "filosofica"
+  process.env.STOREFRONT_URL = "https://own.example"
+  try {
+    const payment = { retrievePaymentSession: jest.fn().mockResolvedValue({ provider_id: MERCADOPAGO_PROVIDER_ID, payment_collection_id: "pc_1" }) }
+    const graph = jest.fn().mockImplementation(async ({ entity }: { entity: string }) => ({ data: entity === "payment_collection"
+      ? [{ cart: { sales_channel_id: "sc_own" } }] : [{ default_sales_channel_id: "sc_own" }] }))
+    const req = { query: { session_id: "payses_123" }, scope: { resolve: (key: string) => key === Modules.PAYMENT ? payment : { graph } } } as unknown as MedusaRequest
+    jest.mocked(storePaymentReturn).mockReturnValue("https://own.example/checkout/mercadopago?session_id=payses_123")
+    await paymentReturn(req, response().value)
+    expect(storePaymentReturn).toHaveBeenLastCalledWith({ sessionId: "payses_123", channelId: "sc_own",
+      literariaChannelId: "sc_own", literariaUrl: "https://own.example" })
+  } finally { delete process.env.BOOKSTORE_ID; delete process.env.STOREFRONT_URL }
+})

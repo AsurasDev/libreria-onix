@@ -5,18 +5,15 @@ import WishlistModuleService from "../modules/wishlist/service"
 import { WISHLIST_MODULE } from "../modules/wishlist"
 import type { ImportStage } from "../modules/wishlist/models/book-import-stage"
 import { ensureWishlistItem, IMPORT_STAGE_CHANGED_EVENT } from "../lib/wishlist"
+import { bookstoreForChannel } from "../lib/bookstore"
 
 export const IMPORT_ARRIVED_TEMPLATE = "import-arrived"
 
 /** Configured storefront origins only, as in the Google sign-in and payment return routers. */
 export function storefrontFor(channelId: string) {
-  if (process.env.FILOSOFICA_SALES_CHANNEL_ID && channelId === process.env.FILOSOFICA_SALES_CHANNEL_ID) {
-    return { brand: "Filosófica", url: process.env.FILOSOFICA_STOREFRONT_URL }
-  }
-  if (process.env.SEGUNDAZO_SALES_CHANNEL_ID && channelId === process.env.SEGUNDAZO_SALES_CHANNEL_ID) {
-    return { brand: "Segundazo Libros", url: process.env.SEGUNDAZO_STOREFRONT_URL }
-  }
-  return { brand: "Literaria", url: process.env.LITERARIA_STOREFRONT_URL }
+  // Without a default channel the lookup always resolves (Literaria on the shared backend).
+  const { brand, url } = bookstoreForChannel(channelId)!
+  return { brand, url }
 }
 
 function bookUrl(origin: string | undefined, handle: string | null | undefined) {

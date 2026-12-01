@@ -28,11 +28,16 @@ groups:
           summary: 'Latencia p95 mayor de 2 segundos en {{ $labels.service }}'
           description: 'Comparar por ruta, solicitudes activas y tiempo de dependencia Medusa.'
       - alert: StoreTelemetryMissing
-        expr: absent(store_process_uptime_seconds{service="storefront"}) or absent(store_process_uptime_seconds{service="medusa"})
+        # One alert per service: the two original ones even before their first
+        # sample, plus any service (medusa-<tienda>, ADR 0002) seen in the last 6h.
+        expr: |
+          absent(store_process_uptime_seconds{service="storefront"})
+          or absent(store_process_uptime_seconds{service="medusa"})
+          or (count by(service) (max_over_time(store_process_uptime_seconds[6h])) unless count by(service) (store_process_uptime_seconds))
         for: 5m
         labels: {severity: warning}
         annotations:
-          summary: 'Falta telemetría de la tienda o Medusa'
+          summary: 'Falta telemetría de {{ $labels.service }}'
           description: 'Verificar agente, credencial OTLP y collector; la ausencia de datos no significa disponibilidad.'
       - alert: StoreCertificateExpiring
         expr: (probe_ssl_earliest_cert_expiry{job="blackbox"} - time()) < 14 * 86400

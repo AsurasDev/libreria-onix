@@ -1,5 +1,31 @@
 # PROGRESS
 
+## Un backend Medusa por tienda, fase 1 — 26 de noviembre de 2026
+
+Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.claude/worktrees/backend-por-tienda`. El trabajo se empezó en una copia del scratchpad de otra sesión y se trasladó tal cual, verificado archivo por archivo. Decisión y plan en `docs/adr/0002-un-backend-por-tienda.md` (estado `proposed`).
+
+- **Modo tienda única:** `BOOKSTORE_ID` (`literaria` | `filosofica` | `segundazo-libros`) más `STOREFRONT_URL`. Sin `BOOKSTORE_ID`, el backend se comporta como hoy; el merge a `develop` despliega el backend actual y no cambia nada. El único punto que conoce el modo es `src/lib/bookstore.ts`.
+- **Puntos que dependen del modo:**
+  - correos de llegada, origen del libro (Segundazo), `bookstore-auth` y su destino, retorno de MercadoPago y `defaults()` de la reconciliación;
+  - snapshots de ERPNext (`409 bookstore_mismatch`);
+  - el job `reconcile-pending-books`, que ignora el inventario ajeno: sin eso, un resto de la migración cortaría cada pasada;
+  - los scripts `filosofica-store` y `segundazo-store`, que no crean canales en un backend dedicado;
+  - `store-ui-texts-seed`, que solo siembra los textos de Literaria en el backend compartido o en el de Literaria.
+- **Store API 404:** la tienda llamaba a `GET /store?fields=+metadata`, que no existe en Medusa v2. Ahora usa `GET /store/ui-texts`, que devuelve solo `ui_texts`. En el backend compartido solo responde con contenido al canal por defecto. Literaria y Segundazo pasan a llamarla.
+- **ERPNext:** `commerce_bridge.py` lee `MEDUSA_BASE_URL_<TIENDA>`, con su cuenta, y usa `MEDUSA_BASE_URL` como respaldo. Abre una sesión por backend, trae pedidos de cada uno y envía cada Item a su tienda; una librería desconocida aborta la pasada.
+- **Monitorización:** `service` sale de `OTEL_SERVICE_NAME` (`medusa-<tienda>` conserva las rutas de Medusa). `StoreTelemetryMissing` alerta por servicio. No hay targets nuevos.
+- **Docs:** ADR 0002 en el índice (el 0001 ya era el de Thema); variables y bootstrap en `docs/runbooks/production.md#backend-por-tienda` y `docs/system-map.md`. `docs/railway-componentes.json` no se toca hasta la fase 2.
+- **Validación:**
+  - backend: 50 suites y 336 pruebas (la base tenía 48 y 320), lint y typecheck;
+  - inventario: 77 pruebas, con `PYTHONPATH=scripts:bookstore_imports`;
+  - monitorización: `make test integration` y `make rules` (promtool y amtool);
+  - Literaria: `store-texts-branches`.
+- **Pendiente, aparte:** la home de Literaria pide los textos en runtime (`cache: "force-cache"` en un render dinámico), no en build como se pretendía. No se toca en este PR.
+
+Bloqueo del gate (2026-11-27): la política de `develop` no clasificaba 18 rutas de esta rama, así que `make verify-quick BASE=origin/develop` daba `VERIFY_FAIL: selected-components: Falta clasificar` y `make qa-pr-check` quedaba bloqueado. Las reglas están en el PR #91 (`codex/clasificar-backend-por-tienda`, borrador), con `verify-quick` y `qa-pr-check BASE=origin/develop` aprobados. Con esa política, esta rama queda en modo `integration` (checkout, erp-channel, store-api y used-event).
+
+Siguiente paso exacto: una persona revisa y fusiona el #91; luego rebasar esta rama sobre `develop`, `make verify-quick BASE=origin/develop`, `make qa-pr-check BASE=origin/develop` (necesita Docker), confirmar con el usuario el push y `make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"`. Después, revisión humana del PR en borrador, que toca rutas críticas (`bookstore-auth`, MercadoPago, `apps/inventario`, `apps/monitoring`). Tras el merge, la fase 2 del ADR, con una persona y con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract.
+
 ## Clasificación Thema con IA (flujo 04 de n8n) — 24 de noviembre de 2026
 
 Worktree `.claude/worktrees/thema-clasificacion`. El PR del gate (#76) ya se fusionó en `develop` (`08d407b`), con sus checks de CI en rojo. La rama de la funcionalidad se rebasó sobre `develop` el 29 de noviembre.

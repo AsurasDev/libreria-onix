@@ -4,6 +4,7 @@ import { Modules } from "@medusajs/framework/utils"
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "../../../../workflows/inventory-book/secondhand"
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows"
 import { reconcileInventoryBookWorkflow, requireIsbn13 } from "../../../../workflows/inventory-book"
+import { acceptsBookstore } from "../../../../lib/bookstore"
 
 // Campos del snapshot que envía el puente ERPNext; llegan sin validar y se comprueban abajo.
 type ErpSnapshotBody = {
@@ -55,6 +56,11 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const used = b.bookstore_id === SEGUNDAZO || b.book_condition === "used" || String(b.sku ?? "").startsWith("segundazo-")
   const philosophical = b.bookstore_id === "filosofica" || String(b.sku ?? "").startsWith("filosofica-")
   const sku = used ? b.sku : philosophical ? `filosofica-${isbn}` : isbn
+  // A dedicated backend must not create inventory for another bookstore's book.
+  const target = used ? SEGUNDAZO : philosophical ? "filosofica" : "literaria"
+  if (!acceptsBookstore(target)) {
+    res.status(409).json({ code: "bookstore_mismatch", message: `Este backend no recibe libros de ${target}.` }); return
+  }
   const copyMetadata = used ? { bookstore_id: b.bookstore_id, book_condition: b.book_condition,
     isbn, condition_description: b.condition_description, inventory_images: b.inventory_images,
     sale_price_cop: b.price_approval ? b.approved_price : null } : { bookstore_id: b.bookstore_id ?? "literaria", book_condition: b.book_condition ?? "new", isbn }

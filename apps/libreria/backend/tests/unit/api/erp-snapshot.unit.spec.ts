@@ -86,3 +86,26 @@ test("used copies require their own identity, uploaded photo, condition and zero
     expect(state.inventory.createInventoryItems).not.toHaveBeenCalled()
   }
 })
+
+describe("dedicated bookstore backend", () => {
+  const saved = process.env.BOOKSTORE_ID
+  afterEach(() => { if (saved === undefined) delete process.env.BOOKSTORE_ID; else process.env.BOOKSTORE_ID = saved })
+
+  test("refuses another bookstore's book before any write", async () => {
+    process.env.BOOKSTORE_ID = "filosofica"
+    const state = fixture()
+    await POST(state.req, state.res)
+    expect(state.response.status).toHaveBeenCalledWith(409)
+    expect(state.response.json).toHaveBeenCalledWith(expect.objectContaining({ code: "bookstore_mismatch" }))
+    expect(state.inventory.listInventoryItems).not.toHaveBeenCalled()
+    expect(state.inventory.createInventoryItems).not.toHaveBeenCalled()
+  })
+
+  test("accepts its own books", async () => {
+    process.env.BOOKSTORE_ID = "filosofica"
+    const state = fixture({ bookstore_id: "filosofica", sku: `filosofica-${isbn}` })
+    await POST(state.req, state.res)
+    expect(state.response.status).not.toHaveBeenCalledWith(409)
+    expect(state.inventory.createInventoryItems).toHaveBeenCalledWith(expect.objectContaining({ sku: `filosofica-${isbn}` }))
+  })
+})

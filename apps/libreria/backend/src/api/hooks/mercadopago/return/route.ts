@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { MERCADOPAGO_PROVIDER_ID } from "../../../../lib/mercadopago"
 import { storePaymentReturn } from "../../../../lib/store-payment-return"
+import { singleBookstore } from "../../../../lib/bookstore"
 export const AUTHENTICATE = false
 
 /** Browser return only: payment approval still comes from the verified webhook. */
@@ -21,14 +22,17 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     ])
     const channelId = collections[0]?.cart?.sales_channel_id
     if (!channelId || !stores[0]?.default_sales_channel_id) throw new Error("Canal desconocido")
-    const destination = storePaymentReturn({ sessionId: id, channelId,
-      literariaChannelId: stores[0].default_sales_channel_id,
-      segundazoChannelId: process.env.SEGUNDAZO_SALES_CHANNEL_ID,
-      filosoficaChannelId: process.env.FILOSOFICA_SALES_CHANNEL_ID,
-      filosoficaUrl: process.env.FILOSOFICA_STOREFRONT_URL,
-      literariaUrl: process.env.LITERARIA_STOREFRONT_URL,
-      segundazoUrl: process.env.SEGUNDAZO_STOREFRONT_URL,
-    })
+    // A dedicated backend has one channel, its default, returning to its own storefront.
+    const destination = storePaymentReturn(singleBookstore()
+      ? { sessionId: id, channelId, literariaChannelId: stores[0].default_sales_channel_id, literariaUrl: process.env.STOREFRONT_URL }
+      : { sessionId: id, channelId,
+        literariaChannelId: stores[0].default_sales_channel_id,
+        segundazoChannelId: process.env.SEGUNDAZO_SALES_CHANNEL_ID,
+        filosoficaChannelId: process.env.FILOSOFICA_SALES_CHANNEL_ID,
+        filosoficaUrl: process.env.FILOSOFICA_STOREFRONT_URL,
+        literariaUrl: process.env.LITERARIA_STOREFRONT_URL,
+        segundazoUrl: process.env.SEGUNDAZO_STOREFRONT_URL,
+      })
     res.redirect(302, destination)
   } catch {
     res.status(404).json({ message: "No se pudo recuperar el retorno de esta compra." })
