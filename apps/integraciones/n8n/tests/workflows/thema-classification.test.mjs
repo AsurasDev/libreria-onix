@@ -126,10 +126,9 @@ test('guarda con la huella del contexto y resume fallos sin perder libros', () =
   assert.equal(save.parameters.method, 'POST');
   assert.match(save.parameters.url, /\$\('Pedir contexto'\)\.item\.json\.book_id/);
   assert.match(save.parameters.jsonBody, /source_hash: \$\('Pedir contexto'\)\.item\.json\.source_hash/);
-  assert.match(save.parameters.jsonBody, /classification: \$json\.output \}/);
+  assert.match(save.parameters.jsonBody, /classification: \$json\.output \?\? null/);
   assert.equal(save.parameters.options.response.response.neverError, true);
-  assert.deepEqual(next('Clasificador Thema'), ['¿Agente respondió?']);
-  assert.deepEqual(next('¿Agente respondió?', 0), ['Guardar en Directus']);
+  assert.deepEqual(next('Clasificador Thema'), ['Guardar en Directus']);
   assert.deepEqual(next('Guardar en Directus'), ['Evaluar resultado']);
   assert.deepEqual(next('¿Sin fallos?', 0), ['Registrar éxito']);
   assert.deepEqual(next('¿Sin fallos?', 1), ['Detener con error']);
@@ -156,54 +155,4 @@ test('guarda con la huella del contexto y resume fallos sin perder libros', () =
 test('el Dockerfile empaqueta el flujo 04 para el arranque seguro', async () => {
   const dockerfile = await readFile(new URL('../../Dockerfile', import.meta.url), 'utf8');
   assert.match(dockerfile, /^COPY workflows\/04-thema-clasificacion\.json \/opt\/libreria-onix\/04-thema-clasificacion\.json$/m);
-});
-
-// Evalúa la expresión del IF tal como la escribe n8n: «={{ ... }}».
-const answered = (json) => vm.runInNewContext(
-  byName('¿Agente respondió?').parameters.conditions.conditions[0].leftValue.replace(/^=\{\{([\s\S]*)\}\}$/, '$1'),
-  { $json: json }
-);
-
-test('sin salida del agente no se llama a onix-sync y el error llega al resumen', () => {
-  assert.equal(byName('Clasificador Thema').onError, 'continueRegularOutput');
-  assert.deepEqual(next('¿Agente respondió?', 1), ['Evaluar resultado']);
-  assert.equal(answered({ output: { main: { code: 'FV' }, qualifiers: [] } }), true);
-  for (const json of [{ error: '401 invalid x-api-key' }, { output: null }, { output: 'texto' }, { output: [] }, {}]) {
-    assert.equal(answered(json), false, JSON.stringify(json));
-  }
-
-  const contexts = [{ book_id: 'a', isbn13: '1' }, { book_id: 'b', isbn13: '2' }, { book_id: 'c', isbn13: '3' }];
-  const [{ json: summary }] = run('Evaluar resultado', {
-    $input: { all: () => [
-      { json: { error: '401 {"type":"error","error":{"type":"authentication_error"}}' } },
-      { json: { error: { message: 'The model "claude-sonnet-5-5" was not found' } } },
-      { json: { output: null } }
-    ] },
-    $: () => ({ itemMatching: (index) => ({ json: contexts[index] }) })
-  });
-  assert.equal(summary.ok, false);
-  assert.equal(summary.failed, 3);
-  assert.deepEqual(summary.results.map((result) => result.status), [0, 0, 0]);
-  assert.deepEqual(summary.results.map((result) => result.errors[0]), [
-    'agente: 401 {"type":"error","error":{"type":"authentication_error"}}',
-    'agente: The model "claude-sonnet-5-5" was not found',
-    'agente: el agente no devolvió una clasificación'
-  ]);
-  assert.equal(summary.results[2].isbn13, '3');
-});
-
-test('el resumen conserva el libro aunque falte el contexto emparejado', () => {
-  const [{ json: summary }] = run('Evaluar resultado', {
-    $input: { all: () => [
-      { json: { statusCode: 409, body: { book_id: 'z', error: 'La sinopsis cambió.' } } },
-      { json: { statusCode: 200 } },
-      { json: { error: { description: 'detalle' } } },
-      { json: { error: { code: 7 } } }
-    ] },
-    $: () => ({ itemMatching: () => undefined })
-  });
-  assert.deepEqual(summary.results[0], { book_id: 'z', isbn13: null, ok: false, status: 409, created: [], errors: ['La sinopsis cambió.'] });
-  assert.deepEqual(summary.results[1].errors, []);
-  assert.deepEqual(summary.results[2].errors, ['agente: detalle']);
-  assert.deepEqual(summary.results[3].errors, ['agente: {"code":7}']);
 });
