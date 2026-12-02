@@ -1,5 +1,13 @@
 # PROGRESS
 
+## Autorizar referencias visuales con una etiqueta — 2 de diciembre de 2026
+
+- Problema: `diff_guard.py` marca `test/quality/baselines/*.png` como `check-config` y el gate bloquea el cambio sin ninguna vía, así que ni un agente con autorización puede publicar referencias regeneradas (PR #101 atascado).
+- Decisión del usuario: la autorización es la etiqueta `referencias-aprobadas`, que una persona pone en el PR tras revisar el diff de imágenes.
+- PR A (este): clasifica `.github/workflows/baseline-approval.yml` como harness. Hace falta antes porque el plan usa la política de la rama base.
+- PR B (rama local `feat/gate-autorizar-referencias`, en preparación): el gate deja pasar solo PNG de referencia, ejecuta las 10 visuales y marca `approvals`; el workflow `baseline-approval` (`pull_request_target`, sin ejecutar código del PR) exige la etiqueta y la retira si llegan PNG nuevas; agentes con `deny` para etiquetas.
+- Siguiente paso: tras fusionar A, terminar B, abrir su PR; después rebasar #101.
+
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 
 - **#93** (`3a4f324`): fase 1 del ADR 0002 en `develop`. Se rebasó sobre `40f9e76` y el ADR pasó a ser el 0002 (el 0001 es Thema). Antes del PR: `verify-quick` y `qa-pr-check BASE=origin/develop` con código 0 (ruta `impact`; 9/9 escenarios de integración y 371 pruebas del backend). Los tres timeouts del primer gate eran falta de CPU (otra pila Docker en marcha) y desaparecieron con Docker vacío. Sin `BOOKSTORE_ID`, el despliegue no cambia nada.

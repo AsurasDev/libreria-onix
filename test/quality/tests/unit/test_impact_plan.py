@@ -216,6 +216,10 @@ def test_known_harness_change_and_mixed_frontiers():
     settings = policy.plan_paths(['.claude/settings.json'])
     assert settings['mode'] == 'component' and settings['components'] == ['test/quality']
     assert policy.plan_paths(['.claude/settings.local.json'])['mode'] == 'blocked'
+    # The label check for visual references is harness, tested by the gate.
+    approval = policy.plan_paths(['.github/workflows/baseline-approval.yml'])
+    assert approval['mode'] == 'component' and approval['components'] == ['test/quality']
+    assert policy.plan_paths(['.github/workflows/other.yml'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
     plan = policy.plan_paths(paths+paths)
     assert plan['routes'] == ['erp-channel','onix-event']
