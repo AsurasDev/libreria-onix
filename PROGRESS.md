@@ -1,5 +1,11 @@
 # PROGRESS
 
+## Diagnóstico del CI de Develop (#96) — 2 de diciembre de 2026
+
+- En `ee3664f`, `unit-coverage-90` falló al ejecutar las pruebas unitarias del gate, antes de medir sus porcentajes. `quality-gate` quedó omitido y `verify-pr` falló por dependencia.
+- `quality.yml` adjunta `unit-coverage-diagnostics` cuando falla el paso de cobertura. Incluye `tests.log` y el resumen de cobertura si se generó.
+- Pendiente: recuperar el traceback de la próxima ejecución que falle y verificar la corrección de la prueba que lo provoca.
+
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 
 - **#93** (`3a4f324`): fase 1 del ADR 0002 en `develop`. Se rebasó sobre `40f9e76` y el ADR pasó a ser el 0002 (el 0001 es Thema). Antes del PR: `verify-quick` y `qa-pr-check BASE=origin/develop` con código 0 (ruta `impact`; 9/9 escenarios de integración y 371 pruebas del backend). Los tres timeouts del primer gate eran falta de CPU (otra pila Docker en marcha) y desaparecieron con Docker vacío. Sin `BOOKSTORE_ID`, el despliegue no cambia nada.

@@ -46,6 +46,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Measure selected coverage
+        id: coverage
         if: steps.plan.outputs.mode != 'review-only'
         run: |
           corepack enable
@@ -59,6 +60,15 @@ jobs:
           include-hidden-files: true
           path: .local-quality/coverage/summary.json
           if-no-files-found: error
+      - name: Upload failed coverage diagnostics
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure() && steps.coverage.outcome == 'failure'
+        with:
+          name: unit-coverage-diagnostics
+          include-hidden-files: true
+          path: |
+            .local-quality/coverage/summary.json
+            .local-quality/coverage/*/tests.log
   quality-gate:
     name: quality-gate
     needs: unit-coverage
