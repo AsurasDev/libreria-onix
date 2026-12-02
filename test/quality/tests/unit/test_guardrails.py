@@ -35,7 +35,8 @@ def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
 
 def test_changed_application_boundaries_select_observable_scenarios(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT/'.agent-workflow'))
-    from test_scope import plan_paths
+    from test_scope import plan_paths, working_tree_reader
+    read = working_tree_reader(ROOT)
     for path, mode, route in (
         ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', 'store-api'),
         ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', 'erp-channel'),
@@ -45,7 +46,7 @@ def test_changed_application_boundaries_select_observable_scenarios(monkeypatch)
         ('.github/workflows/quality.yml', 'component', None),
         ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', 'onix-event'),
     ):
-        plan = plan_paths([path])
+        plan = plan_paths([path], read=read)
         assert plan['mode'] == mode
         assert plan.get('routes', []) == ([route] if route else [])
 
