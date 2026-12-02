@@ -5,6 +5,7 @@
 - En `ee3664f`, `unit-coverage-90` falló al ejecutar las pruebas unitarias del gate, antes de medir sus porcentajes. `quality-gate` quedó omitido y `verify-pr` falló por dependencia.
 - `quality.yml` adjunta `unit-coverage-diagnostics` cuando falla el paso de cobertura. Incluye `tests.log` y el resumen de cobertura si se generó.
 - El artefacto del PR #103 confirmó que `tracked_files()` devolvía el orden de `os.walk()` cuando Git no estaba disponible. El fallback ahora devuelve las rutas ordenadas y su prueba fuerza un recorrido inverso para reproducir la regresión.
+- En `70785cf` pasaron las doce coberturas. El recorrido completo encontró que la prueba Thema buscaba los módulos del catálogo como directorio hermano de n8n, mientras que la imagen `tools` ya los expone mediante `/app/apps/catalogo-libros/src`. La prueba ahora usa esa ubicación en la imagen y la ubicación original en el checkout.
 
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 
