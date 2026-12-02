@@ -101,6 +101,12 @@ def test_ci_enforces_ninety_percent_coverage_for_every_application():
     upload=next(step for step in job['steps'] if 'upload-artifact' in step.get('uses',''))
     assert upload['with']['path']=='.local-quality/coverage/summary.json'
     assert upload['with']['if-no-files-found']=='error'
+    diagnostics=next(step for step in job['steps'] if step.get('with',{}).get('name')=='unit-coverage-diagnostics')
+    assert diagnostics['if']==f"failure() && steps.{measure['id']}.outcome == 'failure'"
+    assert diagnostics['with']['include-hidden-files'] is True
+    assert diagnostics['with']['path'].splitlines()==[
+        '.local-quality/coverage/summary.json', '.local-quality/coverage/*/tests.log',
+    ]
     makefile=(ROOT/'Makefile').read_text()
     assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
     runner=(ROOT/'test/unit-coverage/run.py').read_text()

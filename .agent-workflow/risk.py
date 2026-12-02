@@ -354,7 +354,7 @@ def tracked_files(root):
             dirnames[:] = [d for d in dirnames if d != ".git" and not os.path.islink(os.path.join(dirpath, d))]
             for name in filenames:
                 found.append(os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/"))
-        return found
+        return sorted(found)
 
 
 # ---- CODEOWNERS -------------------------------------------------------------
