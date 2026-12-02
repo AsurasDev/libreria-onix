@@ -4,7 +4,7 @@
 
 - En `ee3664f`, `unit-coverage-90` falló al ejecutar las pruebas unitarias del gate, antes de medir sus porcentajes. `quality-gate` quedó omitido y `verify-pr` falló por dependencia.
 - `quality.yml` adjunta `unit-coverage-diagnostics` cuando falla el paso de cobertura. Incluye `tests.log` y el resumen de cobertura si se generó.
-- Pendiente: recuperar el traceback de la próxima ejecución que falle y verificar la corrección de la prueba que lo provoca.
+- El artefacto del PR #103 confirmó que `tracked_files()` devolvía el orden de `os.walk()` cuando Git no estaba disponible. El fallback ahora devuelve las rutas ordenadas y su prueba fuerza un recorrido inverso para reproducir la regresión.
 
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 
