@@ -1,5 +1,13 @@
 # PROGRESS
 
+## Referencias visuales del inicio de Literaria — 1 de diciembre de 2026
+
+- Las referencias `test/quality/baselines/home-1280x900.png` y `home-390x844.png` estaban desfasadas desde 708101a (adorno de tinta y cursiva de «lo que se escribe»). Por eso fallaban las pruebas visuales de cualquier PR que ejecutara la portada (0,43 % y 0,69 % de diferencia).
+- Se regeneraron con `make qa-up` y `make qa-baselines` (10 casos aprobados; solo cambiaron esas dos). El usuario las inspeccionó y aprobó.
+- `diff_guard.py` clasifica `baselines/` como `check-config`, y el gate y el hook `pre-push` bloquean ese cambio sin otra vía. Un agente no puede publicarlo. El PR se abre con este registro y una persona añade el commit de las imágenes.
+- Siguiente paso: tras la fusión, rebasar `feat/thema-prueba-flujo` sobre develop, repetir `make qa-pr-check BASE=origin/develop` y abrir el PR del escenario del flujo 04.
+- Pendiente de decidir: dar a las referencias regeneradas con `make qa-baselines` una vía en el gate que exija revisión humana.
+
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 
 - **#93** (`3a4f324`): fase 1 del ADR 0002 en `develop`. Se rebasó sobre `40f9e76` y el ADR pasó a ser el 0002 (el 0001 es Thema). Antes del PR: `verify-quick` y `qa-pr-check BASE=origin/develop` con código 0 (ruta `impact`; 9/9 escenarios de integración y 371 pruebas del backend). Los tres timeouts del primer gate eran falta de CPU (otra pila Docker en marcha) y desaparecieron con Docker vacío. Sin `BOOKSTORE_ID`, el despliegue no cambia nada.
