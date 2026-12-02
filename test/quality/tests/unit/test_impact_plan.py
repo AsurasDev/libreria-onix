@@ -1,5 +1,6 @@
 """Selection regressions: isolated apps, transitive dependencies and contracts."""
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -139,7 +140,7 @@ def test_enrichment_runtime_stays_inside_its_component(path):
     ('apps/catalogo-libros/server.mjs','onix-event'),
 ])
 def test_boundaries_select_their_observable_effect(path, route):
-    plan = policy.plan_paths([path])
+    plan = policy.plan_paths([path], read=policy.working_tree_reader(ROOT))
     assert plan['mode'] == 'integration' and plan['routes'] == [route]
     assert plan['scenarios'] == list(policy.CASES[route])
     assert 'storefront' not in plan['services']
@@ -210,10 +211,15 @@ def test_unknown_paths_are_reported_before_unexercised_workflows():
     assert plan['reasons'] == ['Falta clasificar: unknown.py']
 
 
-def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missing_files():
+def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missing_files(tmp_path, monkeypatch):
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    nested = tmp_path / 'nested'
+    nested.mkdir()
+    (tmp_path / 'workflow.json').write_text(flow('test'), encoding='utf-8')
+    monkeypatch.chdir(nested)
     read = policy.working_tree_reader()
-    assert '"nodes"' in read('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json')
-    assert read('apps/integraciones/n8n/workflows/no-existe.json') is None
+    assert read('workflow.json') == flow('test')
+    assert read('no-existe.json') is None
 
 
 @pytest.mark.parametrize('path', [
@@ -247,7 +253,7 @@ def test_known_harness_change_and_mixed_frontiers():
     assert ignore['mode'] == 'component' and ignore['components'] == ['test/quality']
     assert policy.plan_paths(['apps/libreria/.gitignore'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
-    plan = policy.plan_paths(paths+paths)
+    plan = policy.plan_paths(paths+paths, read=policy.working_tree_reader(ROOT))
     assert plan['routes'] == ['erp-channel','onix-event']
     assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 2
     assert not 'storefront' in plan['services']
