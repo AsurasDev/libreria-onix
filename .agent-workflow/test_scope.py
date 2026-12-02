@@ -87,11 +87,13 @@ COMPONENTS = {
 INTERNAL = {
     **{name: ('src/modules/common/components/**', 'src/lib/hooks/use-toggle-state.tsx', 'src/styles/**',
               'tests/unit/*.test.mjs') for name in STORES},
-    'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts'),
-    'catalog': ('tests/unit/*.test.mjs',),
-    'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs'),
-    'erp': ('bookstore_imports/tests/unit/test_*.py', 'scripts/tests/unit/test_*.py'),
-    'enrichment': ('tests/unit/test_*.py',),
+    # railway.json is the service's Railway config (watch paths, healthcheck); the
+    # gate's images do not read it, so it reruns only the owner's own checks.
+    'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts', 'railway.json'),
+    'catalog': ('tests/unit/*.test.mjs', 'railway.json'),
+    'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs', 'railway.json'),
+    'erp': ('bookstore_imports/tests/unit/test_*.py', 'scripts/tests/unit/test_*.py', 'railway.json'),
+    'enrichment': ('tests/unit/test_*.py', 'railway.json'),
     'payments': ('tests/unit/*.test.cjs',),
     # promtool checks and tests the rules in verify-full; sync-check compares the
     # agent with its copies, and tests/integration runs it against a real process.
@@ -99,7 +101,7 @@ INTERNAL = {
                    'prometheus/alerts.yml', 'prometheus/alerts.test.yml'),
     # Railway deploys apps/pim/Dockerfile and PHP coverage builds its unit-test
     # stage; the gate's Akeneo comes from test/integracion/docker/akeneo-api.Dockerfile.
-    'pim': ('tests/unit/**Test.php', 'Dockerfile'),
+    'pim': ('tests/unit/**Test.php', 'Dockerfile', 'railway.json'),
 }
 # This module is also executed from the base Git object via stdin. Keep the
 # inventory here so a PR cannot edit the policy used to classify itself.
@@ -145,7 +147,8 @@ CASES = {
                     for page in VISUAL_PAGES for size in ('desktop', 'mobile')),
 }
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
-HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json',
+# .gitignore decides which untracked files the receipt fingerprint and the hooks see.
+HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json', '.gitignore',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
            '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml'}
 
@@ -241,6 +244,10 @@ def plan_paths(paths, read=None):
             # Stands in for Claude in the gate's n8n; only flow 04 talks to it.
             apps.add('gate')
             routes.add('thema-event')
+            continue
+        if path == 'apps/libreria/railway.json':
+            # Shared Railway config of the three store services; no component owns it.
+            apps.update(STORES)
             continue
         if path == 'test/quality/compose.yaml':
             # Defines every service of every route, so any edit reruns all of them.
