@@ -117,6 +117,15 @@ make qa-visual
 
 Una referencia inexistente falla. CI **no puede generar ni aprobar referencias**: `--update-visuals` se rechaza cuando `CI` está definido. Actualizar una captura por un fallo sin revisar la diferencia no cuenta como validación.
 
+Para sustituir referencias existentes, abrir un PR que solo cambie las PNG
+inventariadas y, si hace falta, documentación. El gate ejecuta las diez vistas.
+Tras revisar las capturas, la persona propietaria del repositorio añade la
+etiqueta `referencias-aprobadas` y comenta exactamente
+`/referencias-aprobadas <SHA completo del PR>` en la conversación de GitHub.
+Volver a ejecutar los jobs fallidos de **Quality** comprueba el estado actual de
+GitHub antes de aprobar `verify-pr`. Un commit nuevo exige un comentario nuevo,
+aunque la etiqueta siga presente.
+
 ## Rendimiento
 
 `test/quality/budgets.json` fija límites explícitos de tamaño de catálogo/búsqueda, tiempos de respuesta tras warm-up, navegación concurrente con máximo de tres clientes, LCP/CLS observados en Chromium y respuesta al escribir un ISBN. Hay un libro con descripción extensa para detectar regresiones de serialización en los listados. La búsqueda del contenido debe seguir devolviendo fragmentos pequeños.

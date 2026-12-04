@@ -14,7 +14,8 @@
 - Decisión del usuario: la autorización es la etiqueta `referencias-aprobadas`, que una persona pone en el PR tras revisar el diff de imágenes.
 - PR A (este): clasifica `.github/workflows/baseline-approval.yml` como harness. Hace falta antes porque el plan usa la política de la rama base.
 - PR B (rama local `feat/gate-autorizar-referencias`, en preparación): el gate deja pasar solo PNG de referencia, ejecuta las 10 visuales y marca `approvals`; el workflow `baseline-approval` (`pull_request_target`, sin ejecutar código del PR) exige la etiqueta y la retira si llegan PNG nuevas; agentes con `deny` para etiquetas.
-- Siguiente paso: tras fusionar A, terminar B, abrir su PR; después rebasar #101.
+- El flujo preparado exige la etiqueta y un comentario de la persona propietaria con el SHA exacto. El gate admite solo reemplazos de PNG existentes en un PR separado y ejecuta las diez visuales. Un cambio de SHA invalida la aprobación aunque conserve la etiqueta.
+- Siguiente paso: incorporar #102 y después este flujo a `develop`. Sobre esa base, publicar el parche de dos PNG en #101 y registrar la aprobación del SHA que se revise.
 
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 

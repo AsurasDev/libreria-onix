@@ -64,6 +64,7 @@ Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VER
 - No debilites, omitas ni borres pruebas, linters o checks de CI para que la verificación pase.
 - Las rutas críticas conservan su clasificación de riesgo. Las fronteras sin regla bloquean el gate de impacto.
 - Los agentes nunca fusionan ni despliegan y nunca añaden la etiqueta `agent-ready`.
+- La aprobación de referencias visuales corresponde a la persona propietaria. Los agentes no publican el comentario `/referencias-aprobadas` ni aplican la etiqueta `referencias-aprobadas`.
 - Los cambios de base de datos siguen expand and contract; un rollback no revierte datos.
 - El inventario local no usa stock ficticio ni compras reales en producción.
 
