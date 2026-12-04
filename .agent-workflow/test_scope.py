@@ -148,9 +148,11 @@ CASES = {
 }
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
 # .gitignore decides which untracked files the receipt fingerprint and the hooks see.
+# baseline-approval.yml requires a human label for regenerated visual references.
 HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json', '.gitignore',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
-           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml'}
+           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml',
+           '.github/workflows/baseline-approval.yml'}
 
 
 def blocked(reason):

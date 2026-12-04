@@ -249,6 +249,10 @@ def test_known_harness_change_and_mixed_frontiers():
     settings = policy.plan_paths(['.claude/settings.json'])
     assert settings['mode'] == 'component' and settings['components'] == ['test/quality']
     assert policy.plan_paths(['.claude/settings.local.json'])['mode'] == 'blocked'
+    # The label check for visual references is harness, tested by the gate.
+    approval = policy.plan_paths(['.github/workflows/baseline-approval.yml'])
+    assert approval['mode'] == 'component' and approval['components'] == ['test/quality']
+    assert policy.plan_paths(['.github/workflows/other.yml'])['mode'] == 'blocked'
     ignore = policy.plan_paths(['.gitignore'])
     assert ignore['mode'] == 'component' and ignore['components'] == ['test/quality']
     assert policy.plan_paths(['apps/libreria/.gitignore'])['mode'] == 'blocked'
