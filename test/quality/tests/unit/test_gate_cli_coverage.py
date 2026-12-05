@@ -568,6 +568,14 @@ def test_risk_cli_commands_changed_files_and_fallback_scan(tmp_path, monkeypatch
     assert risk.changed_files(str(tmp_path), 'base', 'head') == ['docs/a.md', 'old.py', 'src/a.py']
     monkeypatch.setattr(risk, 'git', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('no git')))
     (tmp_path / '.git').mkdir(); (tmp_path / '.git/ignored').write_text('x')
+    walk = risk.os.walk
+
+    def reverse_walk(root):
+        for directory, subdirs, files in walk(root):
+            subdirs.sort(reverse=True)
+            yield directory, subdirs, sorted(files, reverse=True)
+
+    monkeypatch.setattr(risk.os, 'walk', reverse_walk)
     assert risk.tracked_files(str(tmp_path)) == ['agent-risk.yml', 'docs/a.md', 'src/a.py']
 
 

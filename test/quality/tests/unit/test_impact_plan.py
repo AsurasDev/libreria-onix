@@ -1,5 +1,6 @@
 """Selection regressions: isolated apps, transitive dependencies and contracts."""
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -54,6 +55,33 @@ def test_pim_dockerfile_selects_only_the_pim_component():
     assert plan['mode'] == 'component'
     assert plan['components'] == ['apps/pim']
     assert plan['services'] == [] and plan['scenarios'] == []
+
+
+@pytest.mark.parametrize('path,component', [
+    ('apps/libreria/backend/railway.json', 'apps/libreria/backend'),
+    ('apps/catalogo-libros/railway.json', 'apps/catalogo-libros'),
+    ('apps/integraciones/n8n/railway.json', 'apps/integraciones/n8n'),
+    ('apps/inventario/railway.json', 'apps/inventario'),
+    ('apps/enriquecimiento-editorial/railway.json', 'apps/enriquecimiento-editorial'),
+    ('apps/pim/railway.json', 'apps/pim'),
+])
+def test_railway_config_selects_only_its_owner(path, component):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'component' and plan['components'] == [component]
+    assert plan['services'] == [] and plan['scenarios'] == [] and plan['pacts'] == []
+
+
+def test_shared_store_railway_config_selects_the_three_stores():
+    plan = policy.plan_paths(['apps/libreria/railway.json'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == sorted('apps/libreria/frontends/' + store for store in policy.STORES)
+    assert plan['scenarios'] == [] and plan['pacts'] == []
+
+
+@pytest.mark.parametrize('path', ['apps/libreria/frontends/literaria/railway.json',
+                                  'apps/libreria/backend/src/railway.json', 'apps/railway.json'])
+def test_railway_config_elsewhere_stays_unclassified(path):
+    assert policy.plan_paths([path])['mode'] == 'blocked'
 
 
 @pytest.mark.parametrize('path', ['apps/pim/docker/entrypoint.sh', 'apps/pim/src/Onix/Mapper.php'])
@@ -112,7 +140,7 @@ def test_enrichment_runtime_stays_inside_its_component(path):
     ('apps/catalogo-libros/server.mjs','onix-event'),
 ])
 def test_boundaries_select_their_observable_effect(path, route):
-    plan = policy.plan_paths([path])
+    plan = policy.plan_paths([path], read=policy.working_tree_reader(ROOT))
     assert plan['mode'] == 'integration' and plan['routes'] == [route]
     assert plan['scenarios'] == list(policy.CASES[route])
     assert 'storefront' not in plan['services']
@@ -183,10 +211,15 @@ def test_unknown_paths_are_reported_before_unexercised_workflows():
     assert plan['reasons'] == ['Falta clasificar: unknown.py']
 
 
-def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missing_files():
+def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missing_files(tmp_path, monkeypatch):
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    nested = tmp_path / 'nested'
+    nested.mkdir()
+    (tmp_path / 'workflow.json').write_text(flow('test'), encoding='utf-8')
+    monkeypatch.chdir(nested)
     read = policy.working_tree_reader()
-    assert '"nodes"' in read('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json')
-    assert read('apps/integraciones/n8n/workflows/no-existe.json') is None
+    assert read('workflow.json') == flow('test')
+    assert read('no-existe.json') is None
 
 
 @pytest.mark.parametrize('path', [
@@ -216,8 +249,15 @@ def test_known_harness_change_and_mixed_frontiers():
     settings = policy.plan_paths(['.claude/settings.json'])
     assert settings['mode'] == 'component' and settings['components'] == ['test/quality']
     assert policy.plan_paths(['.claude/settings.local.json'])['mode'] == 'blocked'
+    # The label check for visual references is harness, tested by the gate.
+    approval = policy.plan_paths(['.github/workflows/baseline-approval.yml'])
+    assert approval['mode'] == 'component' and approval['components'] == ['test/quality']
+    assert policy.plan_paths(['.github/workflows/other.yml'])['mode'] == 'blocked'
+    ignore = policy.plan_paths(['.gitignore'])
+    assert ignore['mode'] == 'component' and ignore['components'] == ['test/quality']
+    assert policy.plan_paths(['apps/libreria/.gitignore'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
-    plan = policy.plan_paths(paths+paths)
+    plan = policy.plan_paths(paths+paths, read=policy.working_tree_reader(ROOT))
     assert plan['routes'] == ['erp-channel','onix-event']
     assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 2
     assert not 'storefront' in plan['services']

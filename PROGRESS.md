@@ -7,6 +7,22 @@
 - `diff_guard.py` clasifica `baselines/` como `check-config`, y el gate y el hook `pre-push` bloquean ese cambio sin otra vía. Un agente no puede publicarlo. El PR se abre con este registro y una persona añade el commit de las imágenes.
 - Siguiente paso: tras la fusión, rebasar `feat/thema-prueba-flujo` sobre develop, repetir `make qa-pr-check BASE=origin/develop` y abrir el PR del escenario del flujo 04.
 - Pendiente de decidir: dar a las referencias regeneradas con `make qa-baselines` una vía en el gate que exija revisión humana.
+## Diagnóstico del CI de Develop (#96) — 2 de diciembre de 2026
+
+- En `ee3664f`, `unit-coverage-90` falló al ejecutar las pruebas unitarias del gate, antes de medir sus porcentajes. `quality-gate` quedó omitido y `verify-pr` falló por dependencia.
+- `quality.yml` adjunta `unit-coverage-diagnostics` cuando falla el paso de cobertura. Incluye `tests.log` y el resumen de cobertura si se generó.
+- El artefacto del PR #103 confirmó que `tracked_files()` devolvía el orden de `os.walk()` cuando Git no estaba disponible. El fallback ahora devuelve las rutas ordenadas y su prueba fuerza un recorrido inverso para reproducir la regresión.
+- En `70785cf` pasaron las doce coberturas. El recorrido completo encontró que la prueba Thema buscaba los módulos del catálogo como directorio hermano de n8n, mientras que la imagen `tools` ya los expone mediante `/app/apps/catalogo-libros/src`. La prueba ahora usa esa ubicación en la imagen y la ubicación original en el checkout.
+- El `verify-full` del #104 pasó la prueba Thema y encontró cuatro casos que intentaban identificar el checkout del host con Git desde el runner Docker. Las pruebas de selección ahora reciben la raíz explícita y la prueba de descubrimiento usa un repositorio desechable propio.
+
+## Autorizar referencias visuales con una etiqueta — 2 de diciembre de 2026
+
+- Problema: `diff_guard.py` marca `test/quality/baselines/*.png` como `check-config` y el gate bloquea el cambio sin ninguna vía, así que ni un agente con autorización puede publicar referencias regeneradas (PR #101 atascado).
+- Decisión del usuario: la autorización es la etiqueta `referencias-aprobadas`, que una persona pone en el PR tras revisar el diff de imágenes.
+- PR A (este): clasifica `.github/workflows/baseline-approval.yml` como harness. Hace falta antes porque el plan usa la política de la rama base.
+- PR B (rama local `feat/gate-autorizar-referencias`, en preparación): el gate deja pasar solo PNG de referencia, ejecuta las 10 visuales y marca `approvals`; el workflow `baseline-approval` (`pull_request_target`, sin ejecutar código del PR) exige la etiqueta y la retira si llegan PNG nuevas; agentes con `deny` para etiquetas.
+- El flujo preparado exige la etiqueta y un comentario de la persona propietaria con el SHA exacto. El gate admite solo reemplazos de PNG existentes en un PR separado y ejecuta las diez visuales. Un cambio de SHA invalida la aprobación aunque conserve la etiqueta.
+- Siguiente paso: incorporar #102 y después este flujo a `develop`. Sobre esa base, publicar el parche de dos PNG en #101 y registrar la aprobación del SHA que se revise.
 
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 

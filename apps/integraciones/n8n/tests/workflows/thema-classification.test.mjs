@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { themaClassificationSchema } from '../../../../catalogo-libros/src/thema-prompt.mjs';
-import { themaWebhookPath } from '../../../../catalogo-libros/src/thema-webhook-flow.mjs';
+
+// The QA tools image puts the catalog in /app and exposes its sources through
+// /app/apps/catalogo-libros/src for the integration scripts.
+const catalogSibling = new URL('../../../../catalogo-libros/', import.meta.url);
+const catalog = existsSync(catalogSibling)
+  ? catalogSibling
+  : new URL('../../../../apps/catalogo-libros/', import.meta.url);
+const { themaClassificationSchema } = await import(new URL('src/thema-prompt.mjs', catalog));
+const { themaWebhookPath } = await import(new URL('src/thema-webhook-flow.mjs', catalog));
 
 const workflow = JSON.parse(await readFile(new URL('../../workflows/04-thema-clasificacion.json', import.meta.url), 'utf8'));
 const byName = (name) => {
