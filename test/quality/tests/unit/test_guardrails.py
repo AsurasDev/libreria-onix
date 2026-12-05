@@ -86,6 +86,31 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
         assert not step.get('continue-on-error')
 
 
+@pytest.mark.parametrize('case', ['approved', 'old-comment', 'old-head', 'missing-label', 'bot', 'other-user'])
+def test_visual_approval_requires_the_owner_and_current_sha_from_live_github_data(tmp_path, case):
+    import os
+    import subprocess
+    import yaml
+    checker = yaml.safe_load((ROOT/'.github/workflows/baseline-approval.yml').read_text())
+    script = checker['jobs']['require-owner-approval']['steps'][0]['run']
+    sha, old = 'a' * 40, 'b' * 40
+    pr = {'state': 'open', 'head': {'sha': old if case == 'old-head' else sha},
+          'labels': [] if case == 'missing-label' else [{'name': 'referencias-aprobadas'}]}
+    comment = {'body': '/referencias-aprobadas ' + (old if case == 'old-comment' else sha),
+               'author_association': 'OWNER',
+               'user': {'id': 99 if case == 'other-user' else 42,
+                        'type': 'Bot' if case == 'bot' else 'User'}}
+    gh = tmp_path / 'gh'
+    gh.write_text('#!/bin/sh\ncase "$*" in *issues/*) printf "%s" "$COMMENTS";;'
+                  ' *pulls/*) printf "%s" "$PR";; *) exit 1;; esac\n')
+    gh.chmod(0o755)
+    env = {**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+           'PR': json.dumps(pr), 'COMMENTS': json.dumps([[], [comment]]),
+           'GITHUB_REPOSITORY': 'example/books', 'PR_NUMBER': '101', 'PR_HEAD': sha, 'OWNER_ID': '42'}
+    result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
+    assert (result.returncode == 0) == (case == 'approved'), result.stdout + result.stderr
+
+
 def test_ci_enforces_ninety_percent_coverage_for_every_application():
     import yaml
     workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())

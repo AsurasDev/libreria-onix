@@ -128,6 +128,10 @@ SERVICES = {
 VISUAL_BASELINES = 'test/quality/baselines/'
 VISUAL_PAGE = 'test/quality/tests/visual/test_pages.py::test_visual_page'
 VISUAL_PAGES = ('home-/', 'catalog-/coleccion/todos', 'search-/busqueda?q=Atlas', 'cart-/bolsa', 'product-None')
+VISUAL_REFERENCES = {
+    VISUAL_BASELINES + page.split('-', 1)[0] + '-' + dimensions + '.png'
+    for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
+}
 CASES = {
     'checkout': (
         CHECKOUT, 'test/quality/tests/contracts/test_apis.py::test_cart_rejects_fractional_quantity_and_foreign_customer',
@@ -148,9 +152,11 @@ CASES = {
 }
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
 # .gitignore decides which untracked files the receipt fingerprint and the hooks see.
+# baseline-approval.yml requires a human label for regenerated visual references.
 HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json', '.gitignore',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
-           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml'}
+           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml',
+           '.github/workflows/baseline-approval.yml'}
 
 
 def blocked(reason):
@@ -373,6 +379,8 @@ def impact_plan(root, base, head=None):
     if result['mode'] == 'review-only':
         return blocked('Modo de archivo documental no permitido: ' + ', '.join(names))
 
+    baselines = {name for name in names if name.startswith(VISUAL_BASELINES)}
+    replacements = set()
     ranges = [(ancestor, head or 'HEAD')]
     if head is None:
         ranges.append(('HEAD',))
@@ -380,6 +388,11 @@ def impact_plan(root, base, head=None):
         raw = git(root, 'diff', '--raw', '--no-renames', '-z', *revision).split(b'\0')
         for header, name in zip(raw[::2], raw[1::2]):
             old_mode, new_mode = header.lstrip(b':').split()[:2]
+            path = os.fsdecode(name)
+            if path in baselines:
+                if old_mode != b'100644' or new_mode != b'100644':
+                    return blocked('Solo se pueden reemplazar referencias visuales existentes: ' + path)
+                replacements.add(path)
             if any(mode not in {b'000000', b'100644', b'100755'} for mode in (old_mode, new_mode)):
                 return blocked('Enlace o submódulo: ' + os.fsdecode(name))
             if old_mode != new_mode and b'100755' in (old_mode, new_mode):
@@ -389,14 +402,22 @@ def impact_plan(root, base, head=None):
             mode = os.lstat(os.path.join(root, os.fsdecode(value))).st_mode
             if not stat.S_ISREG(mode) or mode & 0o111:
                 return blocked('Modo de archivo no clasificado: ' + os.fsdecode(value))
+    if baselines and (baselines != replacements or not baselines <= VISUAL_REFERENCES
+                      or any(name not in baselines and not review_document(name) for name in names)):
+        return blocked('Las referencias visuales requieren un PR separado de solo PNG existentes y documentación')
     command = [sys.executable, '-', '--root', str(root), '--base', ancestor, '--output', 'json']
     if head:
         command += ['--head', head]
     guard = git(root, 'show', ancestor + ':.agent-workflow/diff_guard.py')
     findings = json.loads(subprocess.check_output(command, input=guard))
+    if baselines:
+        findings = [item for item in findings
+                    if item['rule'] != 'check-config' or item['path'] not in baselines]
     if findings:
         return blocked('Protección de la base: ' + ', '.join(
             finding['path'] + ' (' + finding['rule'] + ')' for finding in findings))
+    if baselines:
+        result['baseline_approval'] = True
     return result
 
 

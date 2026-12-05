@@ -8,6 +8,15 @@
 - En `70785cf` pasaron las doce coberturas. El recorrido completo encontró que la prueba Thema buscaba los módulos del catálogo como directorio hermano de n8n, mientras que la imagen `tools` ya los expone mediante `/app/apps/catalogo-libros/src`. La prueba ahora usa esa ubicación en la imagen y la ubicación original en el checkout.
 - El `verify-full` del #104 pasó la prueba Thema y encontró cuatro casos que intentaban identificar el checkout del host con Git desde el runner Docker. Las pruebas de selección ahora reciben la raíz explícita y la prueba de descubrimiento usa un repositorio desechable propio.
 
+## Autorizar referencias visuales con una etiqueta — 2 de diciembre de 2026
+
+- Problema: `diff_guard.py` marca `test/quality/baselines/*.png` como `check-config` y el gate bloquea el cambio sin ninguna vía, así que ni un agente con autorización puede publicar referencias regeneradas (PR #101 atascado).
+- Decisión del usuario: la autorización es la etiqueta `referencias-aprobadas`, que una persona pone en el PR tras revisar el diff de imágenes.
+- PR A (este): clasifica `.github/workflows/baseline-approval.yml` como harness. Hace falta antes porque el plan usa la política de la rama base.
+- PR B (rama local `feat/gate-autorizar-referencias`, en preparación): el gate deja pasar solo PNG de referencia, ejecuta las 10 visuales y marca `approvals`; el workflow `baseline-approval` (`pull_request_target`, sin ejecutar código del PR) exige la etiqueta y la retira si llegan PNG nuevas; agentes con `deny` para etiquetas.
+- El flujo preparado exige la etiqueta y un comentario de la persona propietaria con el SHA exacto. El gate admite solo reemplazos de PNG existentes en un PR separado y ejecuta las diez visuales. Un cambio de SHA invalida la aprobación aunque conserve la etiqueta.
+- Siguiente paso: incorporar #102 y después este flujo a `develop`. Sobre esa base, publicar el parche de dos PNG en #101 y registrar la aprobación del SHA que se revise.
+
 ## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
 
 - **#93** (`3a4f324`): fase 1 del ADR 0002 en `develop`. Se rebasó sobre `40f9e76` y el ADR pasó a ser el 0002 (el 0001 es Thema). Antes del PR: `verify-quick` y `qa-pr-check BASE=origin/develop` con código 0 (ruta `impact`; 9/9 escenarios de integración y 371 pruebas del backend). Los tres timeouts del primer gate eran falta de CPU (otra pila Docker en marcha) y desaparecieron con Docker vacío. Sin `BOOKSTORE_ID`, el despliegue no cambia nada.
