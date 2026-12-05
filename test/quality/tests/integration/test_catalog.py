@@ -43,7 +43,9 @@ def test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront
             assert p['metadata']['directus_book_id']==book['id'] and p['title']==title
         result=wait_for(lambda:medusa.json('/admin/products',params={'handle':isbn,'fields':'id,title,status,metadata,*variants,*variants.prices'}),check)
         product=result['products'][0];product_id=product['id']
-        public=store.json('/store/products/'+product_id,params={'region_id':fixture['region_id'],'fields':'id,title,*variants,*variants.calculated_price,+variants.inventory_quantity'})['product']
+        public_params={'region_id':fixture['region_id'],'fields':'id,title,*variants,*variants.calculated_price,+variants.inventory_quantity'}
+        def public_ready(result):assert result['product']['id']==product_id
+        public=wait_for(lambda:store.json('/store/products/'+product_id,params=public_params),public_ready)['product']
         assert public['variants'][0]['calculated_price']['calculated_amount']>0
         assert public['variants'][0]['inventory_quantity']==3
         # Anonymous catalog responses revalidate after 30s; a browser must reload
@@ -54,7 +56,10 @@ def test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront
         wait_for(visit_search,visible,timeout=90)
         page.locator('.book-row').filter(has_text=title).locator('.book-row__link').click()
         from playwright.sync_api import expect
-        expect(page.get_by_role('heading',level=1)).to_have_text(title)
+        # The saturated full gate can complete the client navigation just after
+        # Playwright's 5 s default; keep the exact heading assertion and allow
+        # the same bounded window used by the surrounding service convergence.
+        expect(page.get_by_role('heading',level=1)).to_have_text(title,timeout=15000)
         expect(page.locator('.pdp__stock')).to_have_text('En stock · 3 disponibles')
     finally:
         directus.json('/items/books/'+book['id'],method='PATCH',json={'catalog_status':'draft','active':False})

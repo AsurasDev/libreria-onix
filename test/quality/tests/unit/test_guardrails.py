@@ -19,7 +19,7 @@ def test_visual_comparison_rejects_a_real_difference_and_missing_baseline(tmp_pa
     assert compare(a,b,tmp_path/'diff.png')==0
     assert not (tmp_path/'diff.png').exists()
 
-from quality.pr_gate import valid_receipt, classify, REQUIRED
+from quality.pr_gate import valid_receipt, REQUIRED
 
 
 def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
@@ -32,14 +32,21 @@ def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
     assert valid_receipt({**receipt,'path':'full'},'abc','catalog',now=101)
 
 
-def test_changed_application_boundaries_expand_the_path():
-    assert classify(['apps/libreria/frontends/literaria/src/app/page.tsx'])=='core'
-    assert classify(['apps/libreria/backend/src/workflows/inventory-book/sources.ts'])=='catalog'
-    assert classify(['apps/integraciones/n8n/workflows/01-onix-a-akeneo.json'])=='full'
-    assert classify(['apps/inventario/scripts/commerce_bridge.py'])=='full'
-    assert classify(['test/quality/tests/integration/test_erp.py'])=='full'
-    assert classify(['.github/workflows/quality.yml'])=='full'
-    assert classify(['apps/catalogo-libros/src/catalog-fixtures.mjs'])=='catalog'
+def test_changed_application_boundaries_select_observable_scenarios(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'.agent-workflow'))
+    from test_scope import plan_paths
+    for path, mode, route in (
+        ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', 'store-api'),
+        ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', 'erp-channel'),
+        ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json', 'integration', 'onix-event'),
+        ('apps/inventario/scripts/commerce_bridge.py', 'integration', 'erp-channel'),
+        ('test/quality/tests/integration/test_erp.py', 'blocked', None),
+        ('.github/workflows/quality.yml', 'component', None),
+        ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', 'onix-event'),
+    ):
+        plan = plan_paths([path])
+        assert plan['mode'] == mode
+        assert plan.get('routes', []) == ([route] if route else [])
 
 
 def test_pr_is_not_created_when_validation_fails(monkeypatch):
@@ -47,8 +54,7 @@ def test_pr_is_not_created_when_validation_fails(monkeypatch):
     called=[]
     monkeypatch.setattr(sys,'argv',['pr_gate.py','create-pr'])
     monkeypatch.setattr(gate,'clean',lambda repo:None)
-    monkeypatch.setattr(gate,'changed_paths',lambda *args:[])
-    monkeypatch.setattr(gate,'impact_plan',lambda base:{'mode':'full','integration_path':'full'})
+    monkeypatch.setattr(gate,'impact_plan',lambda base:{'version':2,'mode':'integration'})
     def fail(*args,**kwargs):raise RuntimeError('E2E falló')
     monkeypatch.setattr(gate,'validate_or_run',fail)
     monkeypatch.setattr(gate.subprocess,'run',lambda *args,**kwargs:called.append(args))
@@ -64,11 +70,45 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     job=workflow['jobs']['quality-gate']
     assert job['name']=='quality-gate'
     assert not job.get('continue-on-error')
-    mandatory=next(s for s in job['steps'] if s.get('name')=='Mandatory fast suite')
-    assert mandatory['run']=='make qa-ci'
-    assert mandatory['if']=="steps.applicability.outputs.scope == 'tests'"
+    assert any('make qa-pr-check' in step.get('run','') for step in job['steps'])
+    assert all(not step.get('continue-on-error') for step in job['steps'])
+    # All five global thresholds remain mandatory on an explicit full run.
+    for family in ('contract','integration','e2e','visual','performance'):
+        assert family+'-coverage' in REQUIRED
+        assert family+'_coverage.py' in (ROOT/'test/quality/pr_gate.py').read_text()
+    makefile=(ROOT/'Makefile').read_text()
+    assert 'test --suite performance --path $(QA_PATH)' in makefile
+    runner=(ROOT/'test/quality/run.py').read_text()
+    assert "suite not in ('contracts','integration','e2e','performance')" in runner
     for step in job['steps']:
         assert not step.get('continue-on-error')
+
+
+def test_ci_enforces_ninety_percent_coverage_for_every_application():
+    import yaml
+    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    job=workflow['jobs']['unit-coverage']
+    assert job['name']=='unit-coverage-90'
+    assert not job.get('if') and not job.get('continue-on-error')
+    commands=[step.get('run') for step in job['steps']]
+    measure=next(step for step in job['steps'] if step.get('name')=='Measure selected coverage')
+    assert 'make coverage-deps' in measure['run']
+    assert 'make coverage-unit COVERAGE_APPS=' in measure['run']
+    manual=yaml.safe_load((ROOT/'.github/workflows/verify-full.yml').read_text())
+    assert 'make verify-full' in str(manual)
+    assert '$(MAKE) coverage-unit COVERAGE_APPS=' in (ROOT/'Makefile').read_text()
+    upload=next(step for step in job['steps'] if 'upload-artifact' in step.get('uses',''))
+    assert upload['with']['path']=='.local-quality/coverage/summary.json'
+    assert upload['with']['if-no-files-found']=='error'
+    makefile=(ROOT/'Makefile').read_text()
+    assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
+    runner=(ROOT/'test/unit-coverage/run.py').read_text()
+    assert "'function_minimum': args.minimum" in runner
+    gate=(ROOT/'test/quality/pr_gate.py').read_text()
+    assert "summary.get('function_minimum',0)>=COVERAGE_MINIMUM" in gate
+    assert "row['functions']['covered']*100>=COVERAGE_MINIMUM*row['functions']['total']" in gate
+    owners=(ROOT/'CODEOWNERS').read_text()
+    assert '/test/unit-coverage/' in owners and '/.github/' in owners
 
 
 def test_quality_runner_includes_make_for_entry_point_contracts():

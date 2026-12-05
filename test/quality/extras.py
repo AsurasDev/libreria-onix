@@ -66,15 +66,16 @@ def prepare_erp(compose,env,state):
     compose('--profile','erp','up','-d','--wait','--wait-timeout','1500','erpnext')
 
 
-def prepare_orchestration(compose):
+def prepare_orchestration(compose, include_used=True):
     compose('stop','n8n')
     compose('--profile','orchestration','build','n8n')
     compose('run','--rm','-T','--no-deps','tools','node','test/integracion/scripts/prepare-n8n-workflow.mjs')
     compose('run','--rm','-T','--no-deps','n8n','import:workflow','--input=/runtime/workflow-01-e2e.json')
     compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=LibreriaOnixE2E01')
-    compose('run','--rm','-T','--no-deps','tools','node','/quality/prepare-segundazo-n8n.mjs')
-    import_private_n8n(compose,'import:credentials','/runtime/segundazo-credentials.json')
-    import_private_n8n(compose,'import:workflow','/runtime/workflow-03-quality.json')
-    compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
+    if include_used:
+        compose('run','--rm','-T','--no-deps','tools','node','/quality/prepare-segundazo-n8n.mjs')
+        import_private_n8n(compose,'import:credentials','/runtime/segundazo-credentials.json')
+        import_private_n8n(compose,'import:workflow','/runtime/workflow-03-quality.json')
+        compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
     compose('--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')

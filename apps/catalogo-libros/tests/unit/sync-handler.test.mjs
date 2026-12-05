@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { createCoalescingSyncQueue } from '../../src/sync-queue.mjs';
+import { executeModule } from '../support/module.mjs';
+
+async function fixture({ cli = false, secret } = {}) {
+  let handler, port;
+  const server = { listen(value, callback) { port = value; callback(); } };
+  const run = await executeModule(new URL('../../server.mjs', import.meta.url), {
+    cli, env: secret ? { SYNC_SECRET: secret } : {}, imports: {
+      'node:http': { createServer(callback) { handler = callback; return server; } },
+      'node:path': { resolve }, 'node:url': { fileURLToPath },
+      './src/sync-queue.mjs': { createCoalescingSyncQueue },
+    },
+  });
+  const requests = [];
+  let report = { products: { ok: 1, failed: 0 }, associations: { ok: 0, failed: 0 } };
+  let failure;
+  if (!cli) run.exports.createSyncServer({ sync: async options => { requests.push(options); if (failure) throw failure; return report; } });
+  async function request(url, { method = 'POST', authorization, body } = {}) {
+    const req = { url, method, headers: { host: 'sync.invalid', authorization }, async *[Symbol.asyncIterator]() {
+      if (body !== undefined) yield Buffer.from(body);
+    } };
+    const res = { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(text) { this.body = JSON.parse(text); } };
+    await handler(req, res);
+    await Promise.resolve();
+    return res;
+  }
+  return { run, request, requests, port, partial: () => { report = { products: { ok: 0, failed: 1 }, associations: { ok: 0, failed: 0 } }; }, fail: () => { failure = new Error('fixture sync failed'); } };
+}
+
+test('sync handler reports health and validates route, method and authorization before queueing', async () => {
+  const state = await fixture({ secret: 'qa-secret' });
+  assert.equal((await state.request('/health', { method: 'GET' })).body.ok, true);
+  assert.equal((await state.request('/missing')).status, 404);
+  assert.equal((await state.request('/sync/products', { method: 'GET' })).status, 405);
+  assert.equal((await state.request('/sync/products')).status, 401);
+  assert.equal(state.requests.length, 0);
+});
+
+test('sync handler forwards body/query selections and distinguishes partial results and failures', async () => {
+  const state = await fixture();
+  const response = await state.request('/sync/products?since=2026-01-01&isbn=one,two');
+  assert.equal(response.status, 200);
+  assert.equal(response.body.options.since, '2026-01-01');
+  assert.deepEqual(response.body.options.isbns, ['one', 'two']);
+  assert.equal((await state.request('/sync/products', { body: 'invalid json' })).status, 200);
+  const selected = await state.request('/sync/products?isbn=ignored', { body: JSON.stringify({ since: '2026-02-01', isbns: ['body'] }) });
+  assert.deepEqual(selected.body.options.isbns, ['body']);
+  state.partial();
+  assert.equal((await state.request('/sync/products')).status, 207);
+  state.fail();
+  const failed = await state.request('/sync/products');
+  assert.equal(failed.status, 500); assert.equal(failed.body.error, 'fixture sync failed');
+});
+
+test('async requests acknowledge acceptance and capture queue failures without unhandled rejections', async () => {
+  const state = await fixture();
+  assert.equal((await state.request('/sync/products/async')).status, 202);
+  state.fail();
+  assert.equal((await state.request('/sync/products/async')).status, 202);
+  await new Promise(resolve => setImmediate(resolve));
+  assert(state.run.errors.some(message => message.includes('asíncrona')));
+});
+
+test('CLI starts the server on the configured default port', async () => {
+  const state = await fixture({ cli: true });
+  assert.equal(state.run.error, undefined); assert.equal(state.port, 3000);
+  assert(state.run.errors.some(message => message.includes('SYNC_SECRET')));
+});

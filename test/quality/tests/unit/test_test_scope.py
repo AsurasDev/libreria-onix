@@ -39,11 +39,16 @@ def test_runtime_data_and_unknown_paths_require_tests(path):
 
 
 @pytest.fixture
-def repo():
+def repo(monkeypatch):
     state = ROOT / ".local-quality"
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as folder:
         root = Path(folder)
+        # Docker Desktop exposes this host-backed directory with a different UID.
+        # Trust only the disposable repository created by this fixture.
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", folder)
         git = lambda *args: subprocess.check_output(["git", "-C", folder, *args])
         git("init", "-q")
         git("config", "user.name", "Scope tests")
@@ -97,9 +102,9 @@ def test_base_policy_and_unknown_history_fail_closed(repo):
     assert subprocess.check_output(command[:-2] + ["missing-ref", "--trusted-base"]).decode().strip() == "tests"
 
 
-def test_review_receipt_does_not_claim_tests_or_cover_application_changes():
+def test_document_receipt_does_not_claim_tests_or_cover_application_changes():
     receipt = {"source_hash": "abc", "path": "review-only", "passed": [],
-               "review_required": True, "finished_at": 100}
+               "review_required": False, "finished_at": 100}
     assert valid_receipt(receipt, "abc", "review-only", now=101)
     assert not valid_receipt(receipt, "abc", "core", now=101)
     assert not valid_receipt(receipt, "changed", "review-only", now=101)
@@ -107,36 +112,16 @@ def test_review_receipt_does_not_claim_tests_or_cover_application_changes():
     assert not valid_receipt({**receipt, "passed": REQUIRED}, "abc", "review-only", now=101)
 
 
-@pytest.mark.parametrize("filename,job", [
-    ("quality.yml", "quality-gate"), ("verify.yml", "verify-pr"),
-    ("verify-full.yml", "verify-full"),
-])
-def test_ci_uses_base_policy_before_test_steps_and_retains_review(filename, job):
-    workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
-    steps = workflow["jobs"][job]["steps"]
-    selector = next(i for i, step in enumerate(steps) if step.get("id") == "applicability")
-    assert 'git show "$SCOPE_BASE:.agent-workflow/test_scope.py"' in steps[selector]["run"]
-    for step in steps[selector + 1:]:
-        assert "steps.applicability.outputs.scope" in step["if"]
-        assert not step.get("continue-on-error")
-        condition = step["if"]
-        assert ("== 'tests'" in condition or "== 'component'" in condition
-                or "!= 'review-only'" in condition)
-    if filename == "quality.yml":
-        component = next(step for step in steps if step.get("name") == "Verify isolated components")
-        assert component["if"] == "steps.applicability.outputs.scope == 'component'"
-        assert "--install" in component["run"]
-        pact = next(step for step in steps if step.get("name") == "Verify Pact providers")
-        assert "run.mjs provider literaria filosofica segundazo" in pact["run"]
-        consumer = next(step for step in steps if step.get("name") == "Generate Pact consumer contracts")
-        assert consumer["if"] == "steps.applicability.outputs.scope == 'tests'"
-        assert "run.mjs consumer" in consumer["run"]
-        assert "run.mjs provider n8n" in consumer["run"]
-    if filename == "verify-full.yml":
-        assert "HAS_READY_LABEL" in steps[0]["run"]
+def test_ci_reads_the_same_plan_as_the_local_gate():
+    data = yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    jobs = data['jobs']
+    assert 'pr_gate.py plan' in str(jobs['unit-coverage']['steps'])
+    assert 'qa-pr-check' in str(jobs['quality-gate']['steps'])
+    assert 'verify-full' not in jobs
+    assert all(not step.get('continue-on-error') for job in jobs.values() for step in job['steps'])
 
 
-def test_document_gate_records_review_without_running_suites(repo, monkeypatch):
+def test_document_gate_records_automatic_applicability_without_running_suites(repo, monkeypatch):
     import quality.pr_gate as gate
     root, _, _ = repo
     state = root / ".local-quality"
@@ -152,20 +137,34 @@ def test_document_gate_records_review_without_running_suites(repo, monkeypatch):
     gate.validate_or_run("review-only")
     import json
     evidence = json.loads(receipt.read_text())
-    assert evidence["passed"] == [] and evidence["review_required"] is True
+    assert evidence["passed"] == [] and evidence["review_required"] is False
     assert gate.valid_receipt(evidence, "exact-sources", "review-only")
     assert not gate.valid_receipt(evidence, "exact-sources", "full")
 
 
-@pytest.mark.parametrize("target", ["verify-quick", "verify-pr", "verify-full"])
+@pytest.mark.parametrize("target", ["verify-quick", "verify-pr"])
 def test_local_entry_points_do_not_launch_tests_for_documents(repo, target):
     root, _, base = repo
     (root / "README.md").write_text("Reviewed documentation\n")
+    import shutil
+    for name in ('selected_checks.py','risk.py'):
+        shutil.copy(ROOT/'.agent-workflow'/name,root/'.agent-workflow'/name)
+    (root/'test/quality').mkdir(parents=True)
+    shutil.copy(ROOT/'test/quality/pr_gate.py',root/'test/quality/pr_gate.py')
+    for name in ('projects.json','agent-risk.yml','Makefile'):
+        shutil.copy(ROOT/name,root/name)
+    subprocess.run(['git','-C',str(root),'add','.'],check=True)
+    subprocess.run(['git','-C',str(root),'commit','-qm','support'],check=True)
+    base = subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()
+    (root/'README.md').write_text("Documentation update")
+    # An outer make (verify-quick) exports REPO_ROOT; keep this repository's own.
+    import os
+    env = {k: v for k, v in os.environ.items() if k not in {'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'REPO_ROOT'}}
     result = subprocess.run(
         ["make", "-f", str(ROOT / "Makefile"), target, "BASE=" + base],
-        cwd=root, text=True, capture_output=True, check=True,
+        cwd=root, text=True, capture_output=True, check=True, env=env,
     )
-    assert "pruebas no aplicables" in result.stdout
+    assert "pruebas de aplicación no aplicables" in result.stdout
     assert "==>" not in result.stdout
 
 

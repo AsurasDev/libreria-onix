@@ -32,7 +32,7 @@ Railway llama al healthcheck solo durante el despliegue: si la versión nueva no
 
 ## Flujo de publicación
 
-1. El PR pasa `quality-gate` y `verify-pr`; una persona lo revisa, añade `ready-to-merge` y `verify-full` (`.github/workflows/verify-full.yml`) pasa en ese commit. Estos tres checks y la revisión de CODEOWNERS deben ser obligatorios en la protección de `main`; sin esa regla, GitHub no impide una fusión directa. Antes de crear el PR, `make qa-pr-check` y `make pr` (ver `AGENTS.md`).
+1. Cada SHA del PR ejecuta automáticamente `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full`. Los cuatro checks y la rama actualizada son obligatorios en el ruleset de `main`; no se exige aprobación humana ni etiqueta. Antes de crear el PR, `make qa-pr-check` y `make pr` (ver `AGENTS.md`).
 2. La persona fusiona. Railway despliega `main`; con **Wait for CI** activado espera a GitHub Actions del commit fusionado y no despliega si fallan.
 3. El healthcheck de Railway debe pasar antes de cambiar el tráfico; si falla, sigue activo el despliegue anterior.
 4. Tras el despliegue, Railway envía `deployment_status` y `.github/workflows/smoke.yml` ejecuta `make verify-smoke` contra la URL del entorno: `/health`, `/version` y el commit esperado. Solo hace GET. Corre automáticamente únicamente para los entornos listados en la variable de repositorio `SMOKE_ENVIRONMENTS` (nombres exactos separados por comas: backend y las tres tiendas); a mano, con `workflow_dispatch`, siempre. A 2026-11-04 GitHub no tiene deployments registrados (Railway despliega sin crearlos), así que el evento no llega: deja la variable sin definir y lanza el smoke a mano hasta que Railway publique deployments en GitHub.

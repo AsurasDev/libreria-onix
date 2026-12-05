@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "minimum": 90,
+  "scenarios": [
+    {"id":"catalog-directus-akeneo","nodeid":"test/quality/tests/integration/test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing","dimension":"success","critical":false,"paths":["directus-akeneo","catalog","full"]},
+    {"id":"catalog-full-publication","nodeid":"test/quality/tests/integration/test_catalog.py::test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront[chromium]","dimension":"success","critical":true,"paths":["catalog","full"]},
+
+    {"id":"editorial-content-refresh","nodeid":"test/quality/tests/integration/test_editorial.py::test_directus_content_mutation_reaches_medusa_and_index_is_refreshed","dimension":"success","critical":false,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+    {"id":"editorial-media-permissions","nodeid":"test/quality/tests/integration/test_editorial.py::test_quotes_and_video_permissions_are_applied_to_real_directus_rows","dimension":"auth","critical":false,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+    {"id":"editorial-native-cart-price","nodeid":"test/quality/tests/integration/test_editorial.py::test_real_price_and_stock_survive_a_native_cart_roundtrip","dimension":"validation","critical":true,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+    {"id":"editorial-local-payment","nodeid":"test/quality/tests/integration/test_editorial.py::test_registered_customer_can_complete_local_payment_and_read_order","dimension":"success","critical":true,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+    {"id":"editorial-anonymous-payment-denied","nodeid":"test/quality/tests/integration/test_editorial.py::test_registered_customer_cannot_start_payment_for_an_anonymous_cart","dimension":"auth","critical":true,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+    {"id":"editorial-cart-privacy","nodeid":"test/quality/tests/integration/test_editorial.py::test_active_cart_is_private_and_recovers_only_the_authenticated_customer","dimension":"auth","critical":true,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+    {"id":"editorial-registration-cart-preservation","nodeid":"test/quality/tests/integration/test_editorial.py::test_new_registration_preserves_all_guest_lines_and_restores_the_same_cart","dimension":"idempotency","critical":true,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
+
+    {"id":"erp-native-item","nodeid":"test/quality/tests/integration/test_erp.py::test_erp_native_item_creates_one_pending_book_and_inventory_without_inventing_bibliography","dimension":"success","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"erp-full-chain","nodeid":"test/quality/tests/integration/test_erp.py::test_full_chain_to_purchase_reservation_fulfillment_and_idempotency[chromium]","dimension":"idempotency","critical":true,"paths":["full"]},
+
+    {"id":"inventory-role-denied","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_rejects_users_without_inventory_role_without_side_effects","dimension":"auth","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-review-file-change","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[file]","dimension":"validation","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-review-warehouse-change","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[warehouse]","dimension":"validation","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-review-stock-change","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[stock]","dimension":"validation","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-concurrent-apply","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_concurrent_and_repeated_apply_create_one_reconciliation","dimension":"concurrency","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-second-row-rollback","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_reconciliation_failure_on_second_row_applies_nothing","dimension":"rollback","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-absent-zero-semantics","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_absent_books_keep_stock_and_price_and_zero_is_explicit","dimension":"validation","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"inventory-cop-atomic-validation","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_cop_prices_are_exact_and_malformed_amounts_block_the_whole_file","dimension":"rollback","critical":true,"paths":["erp-medusa","full"]},
+
+    {"id":"journey-mixed-local-supplier","nodeid":"test/quality/tests/integration/test_local_journey.py::test_mixed_local_celesa_order_reserves_only_local_with_destination_business_dates","dimension":"success","critical":true,"paths":["full"]},
+    {"id":"journey-selector-desktop","nodeid":"test/quality/tests/integration/test_local_journey.py::test_supply_selector_is_accessible_and_price_follows_variant_without_zero_quantity[chromium-desktop]","dimension":"validation","critical":false,"paths":["core","medusa-storefront","catalog","full"]},
+    {"id":"journey-selector-mobile","nodeid":"test/quality/tests/integration/test_local_journey.py::test_supply_selector_is_accessible_and_price_follows_variant_without_zero_quantity[chromium-mobile]","dimension":"validation","critical":false,"paths":["core","medusa-storefront","catalog","full"]},
+    {"id":"journey-bag-desktop","nodeid":"test/quality/tests/integration/test_local_journey.py::test_bag_keeps_local_and_supplier_lines_with_own_price_and_destination_lead_time[chromium-desktop]","dimension":"success","critical":false,"paths":["core","medusa-storefront","catalog","full"]},
+    {"id":"journey-bag-mobile","nodeid":"test/quality/tests/integration/test_local_journey.py::test_bag_keeps_local_and_supplier_lines_with_own_price_and_destination_lead_time[chromium-mobile]","dimension":"success","critical":false,"paths":["core","medusa-storefront","catalog","full"]},
+
+    {"id":"supply-snapshot-boundary","nodeid":"test/quality/tests/integration/test_local_supply.py::test_snapshot_boundary_rejects_incomplete_foreign_or_uncatalogued_input","dimension":"validation","critical":true,"paths":["full"]},
+    {"id":"supply-concurrent-first-snapshot","nodeid":"test/quality/tests/integration/test_local_supply.py::test_concurrent_first_snapshots_create_one_inventory_level_and_variant","dimension":"concurrency","critical":true,"paths":["full"]},
+    {"id":"supply-last-unit-concurrency","nodeid":"test/quality/tests/integration/test_local_supply.py::test_last_unit_concurrent_checkouts_sell_once_and_cancellation_releases","dimension":"concurrency","critical":true,"paths":["full"]},
+    {"id":"supply-snapshot-reservation-race","nodeid":"test/quality/tests/integration/test_local_supply.py::test_snapshot_reduction_racing_last_unit_reservation_never_overcommits","dimension":"concurrency","critical":true,"paths":["full"]},
+    {"id":"supply-stale-snapshot","nodeid":"test/quality/tests/integration/test_local_supply.py::test_stale_snapshot_after_partial_fulfillments_never_restocks_delivered_units","dimension":"concurrency","critical":true,"paths":["full"]},
+    {"id":"supply-exhaustion-restock","nodeid":"test/quality/tests/integration/test_local_supply.py::test_exhaustion_keeps_cart_choice_and_restock_restores_same_variant","dimension":"rollback","critical":true,"paths":["full"]},
+    {"id":"supply-mixed-reservations","nodeid":"test/quality/tests/integration/test_local_supply.py::test_mixed_purchase_keeps_two_lines_prices_and_separate_reservations","dimension":"validation","critical":true,"paths":["full"]},
+    {"id":"supply-publish-withdraw","nodeid":"test/quality/tests/integration/test_local_supply.py::test_first_local_offer_publishes_without_supplier_price_and_exhaustion_withdraws","dimension":"success","critical":true,"paths":["full"]},
+    {"id":"supply-editorial-boundary","nodeid":"test/quality/tests/integration/test_local_supply.py::test_local_stock_never_bypasses_incomplete_editorial_sources","dimension":"validation","critical":true,"paths":["full"]},
+
+    {"id":"orchestration-directus-n8n-akeneo","nodeid":"test/quality/tests/integration/test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync","dimension":"success","critical":true,"paths":["full"]},
+    {"id":"secondhand-two-copies","nodeid":"test/quality/tests/integration/test_secondhand.py::test_two_used_copies_do_not_replace_literaria","dimension":"validation","critical":false,"paths":["full"]},
+    {"id":"secondhand-erp-photos","nodeid":"test/quality/tests/integration/test_secondhand.py::test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos","dimension":"success","critical":false,"paths":["full"]}
+  ]
+}

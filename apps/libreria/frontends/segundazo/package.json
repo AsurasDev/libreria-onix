@@ -14,8 +14,9 @@
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
     "analyze": "ANALYZE=true next build",
-    "test": "node --test tests/*.test.mjs",
-    "test:pact": "node ../../../../test/pact/run.mjs consumer segundazo"
+    "test": "npm run test:unit",
+    "test:pact": "node ../../../../test/pact/run.mjs consumer segundazo",
+    "test:unit": "node --test tests/unit/*.test.mjs"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.0",

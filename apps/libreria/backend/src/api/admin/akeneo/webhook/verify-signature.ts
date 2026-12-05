@@ -8,7 +8,7 @@ export function verifyAkeneoWebhookSignature(
   signatureHeader: string | undefined
 ): boolean {
   const secret = process.env.AKENEO_WEBHOOK_SECRET
-  if (!secret || !signatureHeader) {
+  if (!secret || !signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) {
     return false
   }
 

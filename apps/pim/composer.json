@@ -24,6 +24,7 @@
     "akeneo/pim-community-dev": "v2026.3"
   },
   "require-dev": {
+    "phpunit/phpunit": "^10.5",
     "symfony/debug-bundle": "^5.4.0",
     "symfony/web-profiler-bundle": "^5.4.0"
   },

@@ -4,16 +4,14 @@ La selección se calcula sobre el diff y la política versionada de la rama base
 
 | Plan | Comprobaciones |
 |---|---|
-| `review-only` | Revisión humana de documentos e instrucciones escritas |
+| `review-only` | Documentos e instrucciones escritas; identificador histórico para pruebas de aplicación no aplicables |
 | `component` | Comprobaciones propias de los componentes seleccionados y sus consumidores Pact disponibles |
-| `integration` | Componentes y consumidores afectados, contratos Pact y recorrido real `core`, `catalog` o `full` |
-| `full` | Validación completa para cambios compartidos, migraciones, configuración del gate o alcance desconocido |
+| `integration` | Adaptadores, contratos y escenarios concretos de las fronteras afectadas |
+| `blocked` | Requiere clasificar el cambio en la política de confianza antes de certificarlo |
 
-Las rutas internas admitidas son explícitas. En tiendas incluyen componentes comunes, estilos y el hook de estado visual. En Medusa incluyen la interfaz administrativa y pruebas unitarias. Las rutas de clientes HTTP, checkout, bolsa, cuentas, API y reglas de inventario conservan su validación entre servicios. El código de un componente que carece de clasificación interna activa su recorrido de integración.
+Un cambio en estilos de Literaria selecciona esa tienda y su contrato consumidor. El selector de dirección añade Medusa y el checkout real de Literaria. Un cambio en el puente de inventario de ERPNext comprueba en la API pública de Medusa qué canal ve el ejemplar. El recorrido ONIX comprueba el webhook desde Directus, n8n y el estado final en Akeneo. El plan distingue componentes sujetos a cobertura de servicios necesarios para preparar los datos de prueba.
 
-Los cambios mixtos acumulan componentes y sus dependencias. Una modificación de la API de Medusa incluye las tres tiendas consumidoras. Los workflows de n8n, pagos e inventario mantienen los recorridos completos. Las configuraciones de dependencias y las migraciones amplían la selección. La guarda de contenido de la rama base sigue detectando pruebas eliminadas, omisiones y alteraciones de comprobaciones.
-
-Si falta la política en la rama base, no puede leerse la historia o no hay un diff identificable, el plan es completo. El PR que introduce esta política ejecuta la validación completa.
+Las modificaciones mixtas se validan con la unión de sus componentes, servicios y casos. Una base sin política v2, un diff vacío o una ruta sin clasificación bloquean el gate. Para incorporar una frontera nueva, la rama base debe disponer primero de una regla revisada y de un escenario que observe su efecto.
 
 ## Contratos disponibles
 
@@ -36,7 +34,7 @@ La cobertura inicial de Pact se limita a las cuatro interacciones de la tabla. L
 
 ## Ejecución
 
-Las herramientas están fijadas por `test/pact/package-lock.json`: Pact JS y el SDK Medusa. Los contratos generados quedan en `.local-quality/pacts/`. CI los publica como artefactos ligados al SHA del PR durante 14 días. Esta entrega usa artefactos de CI; Pact Broker queda para una adopción posterior.
+Las herramientas están fijadas por `test/pact/package-lock.json`: Pact JS y el SDK Medusa. Los contratos generados quedan en `.local-quality/pacts/`. El workflow de calidad publica las evidencias de los contratos seleccionados. Esta entrega usa artefactos de CI; Pact Broker queda para una adopción posterior.
 
 ```sh
 make test-plan BASE=origin/main
@@ -54,9 +52,9 @@ make pact-provider PACT_PARTICIPANTS=n8n
 
 También hay scripts `test:pact` en los paquetes de las tiendas, Medusa, n8n y catálogo. Los consumidores y proveedores fallan si falta una dependencia, un contrato o el servicio requerido. Los contratos anteriores del participante se retiran antes de generarlos de nuevo.
 
-`make qa-pr-check` ejecuta el alcance seleccionado y emite un recibo ligado a las fuentes y al plan confiable. Un recibo `component` enumera los componentes comprobados y no cubre un recorrido de integración. Un recibo documental tiene `passed: []` y requiere revisión humana. Un cambio de política base invalida la reutilización del recibo.
+`make qa-pr-check` ejecuta el alcance seleccionado y emite un recibo ligado a las fuentes y al plan confiable. El recibo de impacto incluye el plan y la huella del informe de cobertura. El documental registra `passed: []` y `review_required: false`. Un cambio de política base invalida el recibo.
 
-CI mantiene `quality-gate`, `verify-pr` y `verify-full`. Para componentes aislados, `quality-gate` ejecuta las comprobaciones seleccionadas y los otros checks esperan ese resultado. Para integración o validación completa, el gate genera los contratos consumidores al inicio, verifica onix-sync y después prepara los servicios reales para verificar Medusa. Los logs del contenedor n8n se conservan en los informes si falla. `verify-full` conserva la condición humana `ready-to-merge`.
+Los checks automáticos son `quality-gate`, `unit-coverage-90` y `verify-pr`. Para solicitar la suite global, ejecuta `make verify-full` en un checkout limpio o selecciona **Actions → verify-full → Run workflow**. La ejecución manual exige cobertura de las doce aplicaciones y todos los recorridos globales.
 
 ## Worktrees
 
