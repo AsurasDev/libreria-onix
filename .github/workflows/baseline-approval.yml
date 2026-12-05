@@ -1,0 +1,41 @@
+name: Aprobación de referencias visuales
+'on':
+  workflow_call:
+
+permissions:
+  pull-requests: read
+
+jobs:
+  require-owner-approval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require owner approval for the exact revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          OWNER_ID: ${{ github.event.pull_request.base.repo.owner.id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PR_NUMBER" ]]; then
+            echo '::error::Las referencias visuales necesitan aprobación en un pull request.'
+            exit 1
+          fi
+          approval="/referencias-aprobadas $PR_HEAD"
+          if ! gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
+            jq -e --arg head "$PR_HEAD" '
+              .state == "open" and .head.sha == $head and
+              any(.labels[]; .name == "referencias-aprobadas")
+            ' >/dev/null; then
+            echo '::error::Falta la etiqueta referencias-aprobadas para este PR y SHA.'
+            exit 1
+          fi
+          if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" |
+            jq -e --argjson owner "$OWNER_ID" --arg approval "$approval" '
+              any(.[][]; .user.id == $owner and .user.type == "User" and
+                .author_association == "OWNER" and .body == $approval)
+            ' >/dev/null; then
+            echo "::error::La persona propietaria debe comentar: $approval"
+            exit 1
+          fi

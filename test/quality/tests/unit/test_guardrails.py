@@ -35,7 +35,8 @@ def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
 
 def test_changed_application_boundaries_select_observable_scenarios(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT/'.agent-workflow'))
-    from test_scope import plan_paths
+    from test_scope import plan_paths, working_tree_reader
+    read = working_tree_reader(ROOT)
     for path, mode, route in (
         ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', 'store-api'),
         ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', 'erp-channel'),
@@ -45,7 +46,7 @@ def test_changed_application_boundaries_select_observable_scenarios(monkeypatch)
         ('.github/workflows/quality.yml', 'component', None),
         ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', 'onix-event'),
     ):
-        plan = plan_paths([path])
+        plan = plan_paths([path], read=read)
         assert plan['mode'] == mode
         assert plan.get('routes', []) == ([route] if route else [])
 
@@ -85,6 +86,31 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
         assert not step.get('continue-on-error')
 
 
+@pytest.mark.parametrize('case', ['approved', 'old-comment', 'old-head', 'missing-label', 'bot', 'other-user'])
+def test_visual_approval_requires_the_owner_and_current_sha_from_live_github_data(tmp_path, case):
+    import os
+    import subprocess
+    import yaml
+    checker = yaml.safe_load((ROOT/'.github/workflows/baseline-approval.yml').read_text())
+    script = checker['jobs']['require-owner-approval']['steps'][0]['run']
+    sha, old = 'a' * 40, 'b' * 40
+    pr = {'state': 'open', 'head': {'sha': old if case == 'old-head' else sha},
+          'labels': [] if case == 'missing-label' else [{'name': 'referencias-aprobadas'}]}
+    comment = {'body': '/referencias-aprobadas ' + (old if case == 'old-comment' else sha),
+               'author_association': 'OWNER',
+               'user': {'id': 99 if case == 'other-user' else 42,
+                        'type': 'Bot' if case == 'bot' else 'User'}}
+    gh = tmp_path / 'gh'
+    gh.write_text('#!/bin/sh\ncase "$*" in *issues/*) printf "%s" "$COMMENTS";;'
+                  ' *pulls/*) printf "%s" "$PR";; *) exit 1;; esac\n')
+    gh.chmod(0o755)
+    env = {**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+           'PR': json.dumps(pr), 'COMMENTS': json.dumps([[], [comment]]),
+           'GITHUB_REPOSITORY': 'example/books', 'PR_NUMBER': '101', 'PR_HEAD': sha, 'OWNER_ID': '42'}
+    result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
+    assert (result.returncode == 0) == (case == 'approved'), result.stdout + result.stderr
+
+
 def test_ci_enforces_ninety_percent_coverage_for_every_application():
     import yaml
     workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
@@ -101,6 +127,12 @@ def test_ci_enforces_ninety_percent_coverage_for_every_application():
     upload=next(step for step in job['steps'] if 'upload-artifact' in step.get('uses',''))
     assert upload['with']['path']=='.local-quality/coverage/summary.json'
     assert upload['with']['if-no-files-found']=='error'
+    diagnostics=next(step for step in job['steps'] if step.get('with',{}).get('name')=='unit-coverage-diagnostics')
+    assert diagnostics['if']==f"failure() && steps.{measure['id']}.outcome == 'failure'"
+    assert diagnostics['with']['include-hidden-files'] is True
+    assert diagnostics['with']['path'].splitlines()==[
+        '.local-quality/coverage/summary.json', '.local-quality/coverage/*/tests.log',
+    ]
     makefile=(ROOT/'Makefile').read_text()
     assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
     runner=(ROOT/'test/unit-coverage/run.py').read_text()

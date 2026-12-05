@@ -78,6 +78,37 @@ def test_document_only_and_mixed_working_tree(repo):
     assert policy.scope(root, base) == "tests"
 
 
+@pytest.mark.parametrize("change", ["replace", "add", "delete", "mixed", "chmod"])
+def test_baseline_approval_requires_a_separate_replacement_of_an_existing_reference(repo, change):
+    root, git, _ = repo
+    relative = "test/quality/baselines/home-390x844.png"
+    png = root / relative
+    png.parent.mkdir(parents=True)
+    if change != "add":
+        png.write_bytes(b"original")
+    (root / ".agent-workflow/diff_guard.py").write_bytes((ROOT / ".agent-workflow/diff_guard.py").read_bytes())
+    git("add", ".")
+    git("commit", "-qm", "reference base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    if change == "delete":
+        png.unlink()
+    else:
+        png.write_bytes(b"updated")
+    if change == "mixed":
+        (root / "test/quality/run.py").write_text("raise SystemExit(0)\n")
+    if change == "chmod":
+        png.chmod(0o755)
+    git("add", ".")
+    git("commit", "-qm", "reference candidate")
+    plan = policy.impact_plan(root, base, "HEAD")
+    if change == "replace":
+        assert plan["baseline_approval"] is True
+        assert plan["routes"] == ["visual"]
+        assert len(plan["scenarios"]) == 10
+    else:
+        assert plan["mode"] == "blocked"
+
+
 def test_renamed_code_symlinks_and_executable_documents_require_tests(repo):
     root, git, base = repo
     git("mv", "app.py", "docs.md")
@@ -118,7 +149,10 @@ def test_ci_reads_the_same_plan_as_the_local_gate():
     assert 'pr_gate.py plan' in str(jobs['unit-coverage']['steps'])
     assert 'qa-pr-check' in str(jobs['quality-gate']['steps'])
     assert 'verify-full' not in jobs
-    assert all(not step.get('continue-on-error') for job in jobs.values() for step in job['steps'])
+    approval = yaml.safe_load((ROOT/'.github/workflows/baseline-approval.yml').read_text())
+    all_jobs = [*jobs.values(), *approval['jobs'].values()]
+    assert all(not job.get('continue-on-error') for job in all_jobs)
+    assert all(not step.get('continue-on-error') for job in all_jobs for step in job.get('steps', []))
 
 
 def test_document_gate_records_automatic_applicability_without_running_suites(repo, monkeypatch):
