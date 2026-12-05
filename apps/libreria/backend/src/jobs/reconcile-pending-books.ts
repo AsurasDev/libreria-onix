@@ -1,7 +1,8 @@
 import { MedusaContainer } from "@medusajs/framework"
 import type { IInventoryService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { inventoryBookIdentity } from "../workflows/inventory-book/secondhand"
+import { inventoryBookIdentity, SEGUNDAZO } from "../workflows/inventory-book/secondhand"
+import { acceptsBookstore } from "../lib/bookstore"
 import { reconcileInventoryBookWorkflow } from "../workflows/inventory-book"
 import {
   isValidIsbn13,
@@ -59,6 +60,9 @@ export default async function reconcilePendingBooks(container: MedusaContainer) 
   for (const item of items) {
     let identity
     try { identity = inventoryBookIdentity(item) } catch { continue }
+    // A dedicated backend leaves another bookstore's leftover inventory alone:
+    // its reconciliation would fail and stop the rest of this pass.
+    if (!acceptsBookstore(identity.used ? SEGUNDAZO : identity.bookstoreId ?? "literaria")) continue
     const isbn = identity.isbn
     if (identity.used || identity.bookstoreId === "filosofica") {
       await reconcileInventoryBookWorkflow(container).run({ input: { inventoryItemId: item.id } })

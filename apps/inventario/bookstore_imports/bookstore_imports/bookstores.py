@@ -20,10 +20,21 @@ def catalog_sku(isbn,store='literaria'):
 def offer_key(isbn,store='literaria'):
     return 'CELESA-'+catalog_sku(isbn,store)
 
+LABELS={'literaria':'Literaria','filosofica':'Filosófica'}
+
+def enforce_publisher_bookstores(publisher_keys,destination):
+    """A publisher marked exclusive to one bookstore never creates items in another."""
+    import frappe
+    for key in sorted({k for k in publisher_keys if k}):
+        exclusive=frappe.db.get_value('Celesa Publisher',key,'exclusive_bookstore_id')
+        if exclusive and exclusive!=destination:
+            frappe.throw('La editorial '+key+' es exclusiva de '+LABELS.get(exclusive,exclusive)+'. Cambia la librería de destino a '+LABELS.get(exclusive,exclusive)+' o quita sus filas del archivo.')
+
 def validate_import(doc,method=None):
     import frappe
     try: destination=import_bookstore(doc)
     except ValueError as error:frappe.throw(str(error))
+    enforce_publisher_bookstores([doc.get('catalog_publisher')],destination)
     old=doc.get_doc_before_save()
     if old and old.get('status') in ('En cola','Importando','Importado') and (old.get('bookstore_id') or 'literaria')!=destination:
         frappe.throw('La librería de una carga en cola o importada no se puede cambiar. Crea otra carga para otra librería.')

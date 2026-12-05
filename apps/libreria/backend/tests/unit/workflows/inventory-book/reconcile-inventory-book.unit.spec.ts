@@ -192,6 +192,39 @@ test("a Segundazo copy uses its physical condition, inventory images and exclusi
   delete process.env.SEGUNDAZO_SALES_CHANNEL_ID
 })
 
+test("a Filosófica book takes its philosophy collection from Thema and Literaria keeps its genre", async () => {
+  process.env.FILOSOFICA_SALES_CHANNEL_ID = "philosophy-channel"
+  const sample = fixture({ bookstore_id: "filosofica", book_condition: "new", isbn,
+    erpnext_item_code: "ERP-1", erpnext_price_cop: 48000, erpnext_price_approval: "approved",
+    erpnext_mode: "stock", erpnext_stocked_quantity: 1 })
+  sample.item.sku = `filosofica-${isbn}`
+  sample.existing.product.metadata = { ...sample.existing.product.metadata, collection_slug: "ficcion" } as never
+  jest.mocked(fetchAkeneoBook).mockResolvedValue({ ...akeneo, subjects: ["QDHR5", "1KLSC"] })
+  await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
+  const productWorkflow = jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
+  expect(productWorkflow.run).toHaveBeenCalledWith({ input: { products: [expect.objectContaining({
+    sales_channels: [{ id: "philosophy-channel" }],
+    metadata: expect.objectContaining({ bookstore_id: "filosofica", collection_slug: "latinoamericana" }),
+  })] } })
+
+  jest.mocked(fetchAkeneoBook).mockResolvedValue({ ...akeneo, subjects: ["FBA"] })
+  await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
+  const unmatched = jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
+  expect(unmatched.run).toHaveBeenCalledWith({ input: { products: [expect.objectContaining({
+    metadata: expect.objectContaining({ collection_slug: null }),
+  })] } })
+  delete process.env.FILOSOFICA_SALES_CHANNEL_ID
+
+  const literaria = fixture({ erpnext_item_code: "ERP-1", erpnext_price_cop: 48000,
+    erpnext_price_approval: "approved", erpnext_mode: "stock", erpnext_stocked_quantity: 1 })
+  jest.mocked(fetchAkeneoBook).mockResolvedValue({ ...akeneo, subjects: ["QDHA"] })
+  await reconcileInventoryBook(literaria.container, { inventoryItemId: literaria.item.id })
+  const genre = jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
+  expect(genre.run).toHaveBeenCalledWith({ input: { products: [expect.objectContaining({
+    metadata: expect.objectContaining({ collection_slug: "ficcion" }),
+  })] } })
+})
+
 test("an invalid Segundazo physical total persists the error and withdraws the linked product", async () => {
   const sample = fixture({ bookstore_id: "segundazo-libros", book_condition: "used", isbn,
     sale_price_cop: 32000, condition_description: "Buen estado",
@@ -338,4 +371,20 @@ test("fails closed when Filosófica has no configured exclusive channel", async 
   sample.item.sku = `filosofica-${isbn}`
   const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
   expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("canal exclusivo") }))
+})
+
+test("a dedicated backend publishes its own books in its default channel and refuses others", async () => {
+  process.env.BOOKSTORE_ID = "filosofica"
+  delete process.env.FILOSOFICA_SALES_CHANNEL_ID
+  try {
+    const own = fixture({ bookstore_id: "filosofica", book_condition: "new", isbn })
+    own.item.sku = `filosofica-${isbn}`
+    expect((await reconcileInventoryBook(own.container, { inventoryItemId: own.item.id })).status).not.toBe("error")
+    const productWorkflow = jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
+    expect(productWorkflow.run).toHaveBeenCalledWith({ input: { products: [expect.objectContaining({ sales_channels: [{ id: "channel" }] })] } })
+
+    const foreign = fixture({ bookstore_id: "literaria", book_condition: "new", isbn })
+    const result = await reconcileInventoryBook(foreign.container, { inventoryItemId: foreign.item.id })
+    expect(result).toEqual(expect.objectContaining({ status: "error", reason: expect.stringContaining("solo publica libros de filosofica") }))
+  } finally { delete process.env.BOOKSTORE_ID }
 })

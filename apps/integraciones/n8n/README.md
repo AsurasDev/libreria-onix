@@ -14,6 +14,39 @@ El modelo de datos y los sincronizadores están en
 | --- | --- | --- |
 | `workflows/01-onix-a-akeneo.json` | Webhook `POST /webhook/onix-directus-akeneo-v1` | Valida la firma, encola inmediatamente en `onix-sync` y responde `202`; no contiene temporizadores ni espera cada sincronización completa |
 | `workflows/02-akeneo-a-medusa.json` | Desactivado | Marcador del flujo retirado; solo tiene disparador manual y no hace llamadas HTTP |
+| `workflows/04-thema-clasificacion.json` | Webhook `POST /webhook/onix-thema-v1` y disparador manual «Lote manual» | Un agente con Claude propone materias Thema a partir de la sinopsis y `onix-sync` las valida y escribe en Directus |
+
+### Flujo 04: clasificación Thema con IA
+
+Ver [ADR 0001](../../../docs/adr/0001-clasificacion-thema-con-claude.md).
+
+1. **Disparo:**
+   - Directus llama al webhook cuando se crea o cambia un `text_contents`, a través del Flow que instala `node scripts/provision-thema-webhook-flow.mjs` en `apps/catalogo-libros`. `POST /thema/events` deja solo los libros cuya sinopsis (tipo 03) cambió.
+   - El «Lote manual» pide `GET /thema/pending`: hasta 50 libros con sinopsis y sin materia principal.
+2. **Contexto:** `GET /thema/books/:id/context` devuelve:
+   - el prompt versionado y el esquema de salida;
+   - el mensaje con los datos del libro;
+   - `needs_classification`, que es falso sin sinopsis, con una principal manual o si el texto no cambió.
+3. **Agente:**
+   - El modelo es `claude-sonnet-5-5`.
+   - Herramientas: `thema_hijos` (`/thema/children`), `thema_buscar` (`/thema/search`) y `thema_validar` (`/thema/validate`).
+   - Devuelve una materia principal (93) y como máximo un calificador por esquema 94–99.
+4. **Guardado:** `POST /thema/books/:id/classification` revalida y responde:
+   - `422` si hay códigos inválidos;
+   - `409` si la sinopsis cambió;
+   - en caso contrario, sustituye solo las filas `origin = 'ai'`.
+
+   El Flow 01 lleva después las materias a Akeneo.
+
+**Variables de n8n:**
+- `THEMA_WORKFLOW_ENABLED=true` hace que el arranque seguro importe y active el flujo. Sin ella, el flujo se desactiva en cada arranque.
+- `ANTHROPIC_API_KEY` se importa como credencial «Anthropic Librería».
+- Reutiliza `ONIX_SYNC_URL`, `ONIX_SYNC_SECRET` y `DIRECTUS_WEBHOOK_SECRET`.
+
+**Variables de Directus:**
+- `N8N_THEMA_WEBHOOK_URL` (por ejemplo `http://n8n:5678/webhook/onix-thema-v1`), que también se añade a `FLOWS_ENV_ALLOW_LIST`.
+
+**Variable de onix-sync:** `THEMA_PROVISION_ON_START=true` crea al desplegar las columnas IA de `book_subjects` y el Flow de Directus que llama a este webhook.
 
 El flujo 01 manda a Akeneo la URL de portada administrada por Directus/MinIO;
 nunca sube el binario ni transporta fotos, logos o biografías.

@@ -21,7 +21,9 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "./secondhand"
+import { filosoficaCollectionSlug } from "./philosophy-collections"
 import { shouldWriteCatalogSyncError } from "./isbn"
+import { singleBookstore } from "../../lib/bookstore"
 import {
   determineCatalogStatus,
   fetchAkeneoBook,
@@ -367,7 +369,11 @@ async function defaults(container: MedusaContainer, bookstoreId = "literaria"): 
     )
   }
   let salesChannelId = store.default_sales_channel_id
-  if (bookstoreId !== "literaria") {
+  const single = singleBookstore()
+  if (single) {
+    // A dedicated backend publishes only its own books, always in its default channel.
+    if (bookstoreId !== single) throw new Error(`Este backend solo publica libros de ${single}, no de ${bookstoreId}.`)
+  } else if (bookstoreId !== "literaria") {
     const configured = bookstoreId === "filosofica" ? process.env.FILOSOFICA_SALES_CHANNEL_ID : process.env.SEGUNDAZO_SALES_CHANNEL_ID
     if (!configured || configured === salesChannelId || (configured === (bookstoreId === "filosofica" ? process.env.SEGUNDAZO_SALES_CHANNEL_ID : process.env.FILOSOFICA_SALES_CHANNEL_ID))) throw new Error("Configura un canal exclusivo para la librería, distinto de Literaria y Segundazo.")
     const { data: channels } = await query.graph({ entity: "sales_channel", fields: ["id"], filters: { id: configured } })
@@ -620,7 +626,9 @@ async function executeReconcileInventoryBook(
     directus_assets: directus.assets.map((asset) => asset.url),
     subjects: akeneo.subjects,
     genre: akeneo.genre,
-    collection_slug: akeneo.collectionSlug,
+    collection_slug: identity.bookstoreId === "filosofica"
+      ? filosoficaCollectionSlug(placeholder.metadata.collection_slug, akeneo.subjects)
+      : akeneo.collectionSlug,
     pvp_eur: akeneo.pvpEur,
     pvp_currency: "EUR",
     currency_equivalence_id: equivalence?.id ?? null,

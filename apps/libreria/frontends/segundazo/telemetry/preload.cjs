@@ -8,7 +8,10 @@ if (process.env.STORE_TELEMETRY_ENABLED === 'true' && !globalThis.__literariaTel
   const { MeterProvider, PeriodicExportingMetricReader } = require('@opentelemetry/sdk-metrics');
   const { resourceFromAttributes } = require('@opentelemetry/resources');
   const { OTLPMetricExporter } = require('@opentelemetry/exporter-metrics-otlp-http');
-  const service = process.env.OTEL_SERVICE_NAME === 'medusa' ? 'medusa' : 'storefront';
+  // The service label names the process (ADR 0002: medusa, medusa-filosofica…);
+  // kind picks the route table and the browser endpoints.
+  const service = process.env.OTEL_SERVICE_NAME || 'storefront';
+  const kind = service === 'medusa' || service.startsWith('medusa-') ? 'medusa' : 'storefront';
   const exporter = new OTLPMetricExporter();
   const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 15000, exportTimeoutMillis: 5000 });
   const provider = new MeterProvider({resource: resourceFromAttributes({
@@ -33,7 +36,7 @@ if (process.env.STORE_TELEMETRY_ENABLED === 'true' && !globalThis.__literariaTel
   http.Server.prototype.emit = function(event, req, res, ...rest) {
     if (event !== 'request') return emit.call(this, event, req, res, ...rest);
     const path = String(req.url || '').split('?')[0];
-    if (service === 'storefront' && path.startsWith('/api/telemetry')) {
+    if (kind === 'storefront' && path.startsWith('/api/telemetry')) {
       res.setHeader('Cache-Control','no-store');
       res.setHeader('X-Content-Type-Options','nosniff');
       if (path === '/api/telemetry/client.js' && req.method === 'GET') {
@@ -56,7 +59,7 @@ if (process.env.STORE_TELEMETRY_ENABLED === 'true' && !globalThis.__literariaTel
           const parsed=payload.map(item => {
             if (!item || !['LCP','INP','CLS','TTFB','error','rejection'].includes(item.name)) throw new Error('invalid');
             if (!Number.isFinite(item.value) || item.value<0 || item.value>600000) throw new Error('invalid');
-            return {name:item.name,value:item.value,route:route(item.path,service)};
+            return {name:item.name,value:item.value,route:route(item.path,kind)};
           });
           for(const item of parsed) {
             if (['error','rejection'].includes(item.name)) browserErrors.add(1,{service,route:item.route,kind:item.name});
@@ -69,7 +72,7 @@ if (process.env.STORE_TELEMETRY_ENABLED === 'true' && !globalThis.__literariaTel
       req.on('error',()=>{ if(!res.writableEnded) {res.statusCode=400;res.end();} });
       return true;
     }
-    const labels = { service, route:route(req.url,service), method:method(req.method), traffic:traffic(req.headers) };
+    const labels = { service, route:route(req.url,kind), method:method(req.method), traffic:traffic(req.headers) };
     if (['asset','health','telemetry'].includes(labels.route)) return emit.call(this,event,req,res,...rest);
     const start=performance.now(); let done=false;
     active.add(1,{service});

@@ -52,7 +52,7 @@ El navegador usa exclusivamente un contexto persistido de monitoreo y reutiliza 
 
 ```text
 STORE_TELEMETRY_ENABLED=true
-OTEL_SERVICE_NAME=storefront  # medusa en el backend
+OTEL_SERVICE_NAME=storefront  # medusa en el backend compartido; medusa-<tienda> en un backend por tienda (ADR 0002)
 OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=https://collector-production-17eb.up.railway.app/v1/metrics
 OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative
 OTEL_EXPORTER_OTLP_METRICS_HEADERS=Authorization=Bearer <secreto>

@@ -344,3 +344,21 @@ test('los alias O2M no chocan con campos físicos', () => {
     }
   }
 });
+
+test('los recursos de apoyo exigen URL, tipo y modo como pide ONIX', () => {
+  for (const name of ['resource_url', 'content_type', 'resource_mode']) {
+    const field = fieldsByKey.get(`supporting_resources.${name}`);
+    assert.equal(field.meta.required, true, `${name} debe ser obligatorio`);
+    assert.equal(field.schema.is_nullable, false, `${name} no admite nulos`);
+  }
+});
+
+test('los campos genéricos ocultos se revelan en los grupos que los usan', () => {
+  for (const name of ['language_code', 'script_code']) {
+    const field = fieldsByKey.get(`book_values.${name}`);
+    assert.equal(field.meta.hidden, true);
+    const conditions = conditionsOf(`book_values.${name}`);
+    assert.ok(conditions.length > 0, `${name} no tiene condiciones`);
+    for (const condition of conditions) assert.equal(condition.hidden, false, condition.name);
+  }
+});

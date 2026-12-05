@@ -7,6 +7,22 @@ import HeroLogo from "../../components/HeroLogo"
 import SplitChars from "../../components/SplitChars"
 import type { StoreTexts } from "../../data/store-texts"
 
+// El original de Claude Design destaca esta frase en cursiva (#2 · A2). El copy
+// es editable desde Medusa: si la frase no aparece, el párrafo queda sin énfasis.
+const EMPHASIS = "lo que se escribe"
+
+export const HeroSubtitle = ({ text }: { text: string }) => {
+  const at = text.indexOf(EMPHASIS)
+  if (at < 0) return <p>{text}</p>
+  return (
+    <p>
+      {text.slice(0, at)}
+      <em>{EMPHASIS}</em>
+      {text.slice(at + EMPHASIS.length)}
+    </p>
+  )
+}
+
 const Hero = ({
   texts,
   catalogCount,
@@ -45,7 +61,7 @@ const Hero = ({
         <span className="dot">.</span>
       </h1>
       <div className="hero__sub reveal" data-reveal="eager">
-        <p>{texts.hero_subtitle}</p>
+        <HeroSubtitle text={texts.hero_subtitle} />
         <div className="hero__meta">
           <div>{catalogCount} títulos en catálogo</div>
           <div>{texts.hero_shipping}</div>

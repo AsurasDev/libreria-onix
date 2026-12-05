@@ -1,0 +1,9 @@
+[
+  {
+    "id": "carrito-sin-variante",
+    "path": "src/modules/literaria/templates/pdp/AddToCart.tsx",
+    "find": "&& !!book.variantId && qty > 0",
+    "replace": "&& !!book.variantId || qty > 0",
+    "why": "La ficha permitiría añadir al carrito un libro sin variante vendible."
+  }
+]

@@ -80,11 +80,15 @@ ENV APP_ENV=prod \
 
 # Bullseye security artifacts moved off the live mirror in September 2026.
 # Keep signed repository metadata and pin the final supported snapshot.
+# packages.sury.org still lists bullseye builds (libmpdec3) whose files return
+# 404, so nginx and supervisor are installed from the Debian snapshot only.
 RUN sed -i 's|http://deb.debian.org/debian-security|https://snapshot.debian.org/archive/debian-security/20260831T235959Z|g; s|http://deb.debian.org/debian|https://snapshot.debian.org/archive/debian/20260831T235959Z|g' /etc/apt/sources.list \
     && printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99snapshot \
+    && mv /etc/apt/sources.list.d/php.list /etc/apt/php.list.disabled \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get -o Acquire::http::No-Cache=true update \
     && apt-get install --yes --no-install-recommends nginx supervisor \
+    && mv /etc/apt/php.list.disabled /etc/apt/sources.list.d/php.list \
     && sed -i 's/^;clear_env = no$/clear_env = no/' /etc/php/8.3/fpm/pool.d/www.conf \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \

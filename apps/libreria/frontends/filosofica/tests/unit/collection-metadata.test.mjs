@@ -26,7 +26,7 @@ test('F08: known collections (even empty), the catalog and dynamic collections w
   const calls = []
   const mod = page([book('indie-extra')], calls)
   assert.equal((await meta(mod, 'todos')).title, 'Catálogo completo')
-  assert.equal((await meta(mod, 'teatro')).title, 'Teatro', 'known but empty: no 404, no fetch needed')
+  assert.equal((await meta(mod, 'estetica')).title, 'Estética', 'known but empty: no 404, no fetch needed')
   assert.deepEqual(calls, [])
   assert.equal((await meta(mod, 'indie-extra')).title, 'Indie Extra', 'dynamic slug with published books')
   assert.deepEqual(calls, ['indie-extra'])

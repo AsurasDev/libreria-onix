@@ -37,7 +37,8 @@ export async function getStoreTexts(): Promise<StoreTexts> {
     manifesto_text: "Cada libro merece más de una lectura. Recuperamos ejemplares para que sus historias sigan circulando.",
   }
   try {
-    const res = await fetch(`${BACKEND_URL}/store?fields=+metadata`, {
+    // Medusa v2 has no public GET /store; the backend exposes only the texts here.
+    const res = await fetch(`${BACKEND_URL}/store/ui-texts`, {
       cache: "force-cache",
       headers: {
         "Content-Type": "application/json",
@@ -45,12 +46,10 @@ export async function getStoreTexts(): Promise<StoreTexts> {
       },
     })
     if (!res.ok) throw new Error(`Store API ${res.status}`)
-    const { store } = await res.json()
-    // store.metadata is typed as unknown in the Medusa SDK — safe to cast here because
-    // we only read known keys via DEFAULT_TEXTS and always fall back to defaults (Constitution §II)
-    const ui = (
-      (store?.metadata as Record<string, unknown>)?.ui_texts ?? {}
-    ) as Record<string, unknown>
+    const body = await res.json()
+    // The response is untyped JSON — safe to cast here because we only read known
+    // keys via DEFAULT_TEXTS and always fall back to defaults (Constitution §II)
+    const ui = ((body as { ui_texts?: unknown } | null)?.ui_texts ?? {}) as Record<string, unknown>
     return Object.fromEntries(
       (Object.keys(DEFAULT_TEXTS) as (keyof StoreTexts)[]).map((k) => [
         k,

@@ -6,7 +6,7 @@ Antes de crear un pull request del monorepo:
 2. Crea el PR mediante `make pr PR_ARGS="--draft --fill"` desde la raíz. El wrapper comprueba la vigencia del recibo antes de crear el PR.
 3. Un resultado de otra revisión, un mock de un servicio propio, una referencia visual recién generada en CI o una prueba omitida no cuentan como aprobación. Las referencias visuales se actualizan únicamente con `make qa-baselines`, se inspeccionan y se guardan en el commit.
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
-5. No crees un PR si las fuentes cambiaron desde la validación. El recibo de `.local-quality/pr-receipt.json` es local, expira y se vincula a HEAD y al contenido del monorepo.
+5. No crees un PR si las fuentes cambiaron desde la validación. El recibo de `.local-quality/pr-receipt.json` es local, expira y se vincula a HEAD y al contenido del monorepo. Solo sigue vigente tras commits posteriores que cambien únicamente documentos de registro: `PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md` (`RECORD_DOCUMENTS` en `test/quality/pr_gate.py`).
 
 El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90` y `verify-pr` como checks obligatorios; se explica en la documentación.
 
@@ -64,6 +64,7 @@ Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VER
 - No debilites, omitas ni borres pruebas, linters o checks de CI para que la verificación pase.
 - Las rutas críticas conservan su clasificación de riesgo. Las fronteras sin regla bloquean el gate de impacto.
 - Los agentes nunca fusionan ni despliegan y nunca añaden la etiqueta `agent-ready`.
+- La aprobación de referencias visuales corresponde a la persona propietaria. Los agentes no publican el comentario `/referencias-aprobadas` ni aplican la etiqueta `referencias-aprobadas`.
 - Los cambios de base de datos siguen expand and contract; un rollback no revierte datos.
 - El inventario local no usa stock ficticio ni compras reales en producción.
 

@@ -293,5 +293,81 @@ class CommerceBridgeTests(unittest.TestCase):
         self.assertEqual(medusa.call.call_count, 5)
 
 
+    def test_medusa_targets_fall_back_to_the_shared_backend(self):
+        shared = {"MEDUSA_BASE_URL": "https://medusa/", "MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "secret"}
+        targets = self.module.medusa_targets(shared)
+        self.assertEqual(targets, {store: ("https://medusa", "admin", "secret")
+                                   for store in ("literaria", "filosofica", "segundazo-libros")})
+        with patch.object(self.module, "API") as api:
+            sessions = self.module.medusa_sessions(targets)
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["stores"], ["literaria", "filosofica", "segundazo-libros"])
+        api.return_value.login.assert_called_once_with("/auth/user/emailpass", "admin", "secret")
+        with self.assertRaisesRegex(KeyError, "MEDUSA_BASE_URL_LITERARIA"):
+            self.module.medusa_targets({"MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "secret"})
+
+    def test_medusa_targets_use_each_bookstore_backend_and_account(self):
+        env = {"MEDUSA_BASE_URL": "https://medusa", "MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "secret",
+               "MEDUSA_BASE_URL_FILOSOFICA": "https://filosofica-api/", "MEDUSA_ADMIN_EMAIL_FILOSOFICA": "fil",
+               "MEDUSA_ADMIN_PASSWORD_FILOSOFICA": "fil-secret",
+               # Its own URL without its own account keeps the shared account.
+               "MEDUSA_BASE_URL_SEGUNDAZO": "https://segundazo-api"}
+        targets = self.module.medusa_targets(env)
+        self.assertEqual(targets["literaria"], ("https://medusa", "admin", "secret"))
+        self.assertEqual(targets["filosofica"], ("https://filosofica-api", "fil", "fil-secret"))
+        self.assertEqual(targets["segundazo-libros"], ("https://segundazo-api", "admin", "secret"))
+        # Credentials of a store without its own URL are ignored: they would log into the shared backend.
+        env = {"MEDUSA_BASE_URL": "https://medusa", "MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "secret",
+               "MEDUSA_ADMIN_EMAIL_LITERARIA": "other", "MEDUSA_ADMIN_PASSWORD_LITERARIA": "other-secret"}
+        self.assertEqual(self.module.medusa_targets(env)["literaria"], ("https://medusa", "admin", "secret"))
+
+    def test_cycle_routes_each_item_to_its_bookstore_backend(self):
+        directus = Mock(); literaria = Mock(); filosofica = Mock()
+        literaria.call.side_effect = [{"stock_locations": [{"id": "lit-loc", "name": "warehouse-co"}]},
+                                      {"result": {"status": "ok"}}, {"result": {"status": "ok"}}]
+        filosofica.call.side_effect = [{"stock_locations": [{"id": "fil-loc", "name": "warehouse-co"}]},
+                                       {"result": {"status": "ok"}}]
+        items = {"LIT": self.item(name="LIT"), "BLANK": self.item(name="BLANK", custom_bookstore_id=None),
+                 "FIL": self.item(name="FIL", custom_bookstore_id="filosofica")}
+        self.frappe.get_all.return_value = ["LIT", "FIL", "BLANK"]
+        self.frappe.get_doc.side_effect = lambda _doctype, code: items[code]
+        self.module._next_fx_attempt = 1000
+        fake_datetime = Mock(); fake_datetime.now.return_value = SimpleNamespace(hour=10, minute=0)
+        env = {"DIRECTUS_URL": "https://directus", "DIRECTUS_EMAIL": "admin", "DIRECTUS_PASSWORD": "password",
+               "MEDUSA_BASE_URL": "https://medusa", "MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "password",
+               "MEDUSA_BASE_URL_FILOSOFICA": "https://filosofica-api"}
+        snapshot = Mock(side_effect=lambda item, location: {"isbn": ISBN, "item": item.name, "location": location})
+        with patch.dict(os.environ, env), patch.object(self.module, "datetime", fake_datetime), \
+             patch.object(self.module, "API", side_effect=[directus, literaria, filosofica]) as api, \
+             patch.object(self.module, "sync_pending", return_value=0), \
+             patch.object(self.module, "sync_orders", side_effect=[1, 2]) as orders, \
+             patch.object(self.module, "snapshot", snapshot), patch.object(self.module, "local_snapshot", return_value=None), \
+             patch.object(self.module, "ensure_book"), patch("builtins.print"):
+            self.assertEqual(self.module.cycle(), 3)
+        self.assertEqual([call.args[0] for call in api.call_args_list[1:]], ["https://medusa", "https://filosofica-api"])
+        self.assertEqual([call.args[0] for call in orders.call_args_list], [literaria, filosofica])
+        sent = lambda backend: [call.args[2] for call in backend.call.call_args_list if call.args[0] == "/admin/erpnext/snapshot"]
+        self.assertEqual(sent(literaria), [{"isbn": ISBN, "item": "LIT", "location": "lit-loc"},
+                                           {"isbn": ISBN, "item": "BLANK", "location": "lit-loc"}])
+        self.assertEqual(sent(filosofica), [{"isbn": ISBN, "item": "FIL", "location": "fil-loc"}])
+
+    def test_cycle_rejects_an_unknown_bookstore(self):
+        directus = Mock(); medusa = Mock()
+        medusa.call.side_effect = [{"stock_locations": [{"id": "main", "name": "warehouse-co"}]}]
+        self.frappe.get_all.return_value = ["ODD"]
+        self.frappe.get_doc.return_value = self.item(name="ODD", custom_bookstore_id="otra")
+        self.module._next_fx_attempt = 1000
+        fake_datetime = Mock(); fake_datetime.now.return_value = SimpleNamespace(hour=10, minute=0)
+        env = {"DIRECTUS_URL": "https://directus", "DIRECTUS_EMAIL": "admin", "DIRECTUS_PASSWORD": "password",
+               "MEDUSA_BASE_URL": "https://medusa", "MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "password"}
+        with patch.dict(os.environ, env), patch.object(self.module, "datetime", fake_datetime), \
+             patch.object(self.module, "API", side_effect=[directus, medusa]), patch.object(self.module, "sync_pending", return_value=0), \
+             patch.object(self.module, "sync_orders", return_value=0), patch.object(self.module, "snapshot") as snapshot, \
+             patch.object(self.module, "ensure_book"), patch("builtins.print"):
+            with self.assertRaisesRegex(ValueError, "Librería desconocida: otra"):
+                self.module.cycle()
+        snapshot.assert_not_called()
+        self.assertEqual(medusa.call.call_count, 1)
+
 if __name__ == "__main__":
     unittest.main()

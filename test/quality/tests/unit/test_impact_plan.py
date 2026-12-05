@@ -1,5 +1,6 @@
 """Selection regressions: isolated apps, transitive dependencies and contracts."""
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -40,9 +41,52 @@ def test_two_isolated_apps_do_not_trigger_full_stack():
     'apps/enriquecimiento-editorial/tests/unit/test_directus.py',
     'apps/libreria/mercadopago/tests/unit/client.test.cjs',
     'apps/monitoring/tests/unit/preload.test.cjs',
+    'apps/inventario/scripts/tests/unit/test_commerce_bridge.py',
+    'apps/monitoring/agent/preload.cjs',
+    'apps/monitoring/prometheus/alerts.yml',
+    'apps/monitoring/prometheus/alerts.test.yml',
 ])
 def test_relocated_unit_suites_keep_the_isolated_app_plan(path):
     assert policy.plan_paths([path])['mode'] == 'component'
+
+
+def test_pim_dockerfile_selects_only_the_pim_component():
+    plan = policy.plan_paths(['apps/pim/Dockerfile'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == ['apps/pim']
+    assert plan['services'] == [] and plan['scenarios'] == []
+
+
+@pytest.mark.parametrize('path,component', [
+    ('apps/libreria/backend/railway.json', 'apps/libreria/backend'),
+    ('apps/catalogo-libros/railway.json', 'apps/catalogo-libros'),
+    ('apps/integraciones/n8n/railway.json', 'apps/integraciones/n8n'),
+    ('apps/inventario/railway.json', 'apps/inventario'),
+    ('apps/enriquecimiento-editorial/railway.json', 'apps/enriquecimiento-editorial'),
+    ('apps/pim/railway.json', 'apps/pim'),
+])
+def test_railway_config_selects_only_its_owner(path, component):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'component' and plan['components'] == [component]
+    assert plan['services'] == [] and plan['scenarios'] == [] and plan['pacts'] == []
+
+
+def test_shared_store_railway_config_selects_the_three_stores():
+    plan = policy.plan_paths(['apps/libreria/railway.json'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == sorted('apps/libreria/frontends/' + store for store in policy.STORES)
+    assert plan['scenarios'] == [] and plan['pacts'] == []
+
+
+@pytest.mark.parametrize('path', ['apps/libreria/frontends/literaria/railway.json',
+                                  'apps/libreria/backend/src/railway.json', 'apps/railway.json'])
+def test_railway_config_elsewhere_stays_unclassified(path):
+    assert policy.plan_paths([path])['mode'] == 'blocked'
+
+
+@pytest.mark.parametrize('path', ['apps/pim/docker/entrypoint.sh', 'apps/pim/src/Onix/Mapper.php'])
+def test_other_pim_sources_stay_unclassified(path):
+    assert policy.plan_paths([path])['mode'] == 'blocked'
 
 
 @pytest.mark.parametrize('path', [
@@ -75,16 +119,121 @@ def test_backend_api_changes_include_all_consumers():
     }
 
 
+@pytest.mark.parametrize('path', [
+    'apps/enriquecimiento-editorial/enrichment/worker.py',
+    'apps/enriquecimiento-editorial/enrichment/scrape.py',
+    'apps/enriquecimiento-editorial/enrichment/directus.py',
+    'apps/enriquecimiento-editorial/enrichment/trotta.py',
+    'apps/enriquecimiento-editorial/enrichment/abada.py',
+])
+def test_enrichment_runtime_stays_inside_its_component(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == ['apps/enriquecimiento-editorial']
+
+
 @pytest.mark.parametrize('path,route', [
     ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json','onix-event'),
     ('apps/inventario/scripts/commerce_bridge.py','erp-channel'),
+    ('apps/inventario/bookstore_imports/bookstore_imports/catalog.py','erp-channel'),
+    ('apps/inventario/bookstore_imports/bookstore_imports/setup.py','erp-channel'),
     ('apps/catalogo-libros/server.mjs','onix-event'),
 ])
 def test_boundaries_select_their_observable_effect(path, route):
-    plan = policy.plan_paths([path])
+    plan = policy.plan_paths([path], read=policy.working_tree_reader(ROOT))
     assert plan['mode'] == 'integration' and plan['routes'] == [route]
     assert plan['scenarios'] == list(policy.CASES[route])
     assert 'storefront' not in plan['services']
+
+
+WORKFLOW = 'apps/integraciones/n8n/workflows/04-thema-clasificacion.json'
+SCENARIO = policy.THEMA.split('::')[0]
+
+
+def reader(files):
+    return lambda path: files.get(path)
+
+
+def flow(*hooks):
+    import json
+    return json.dumps({'nodes': [{'type': 'n8n-nodes-base.webhook', 'parameters': {'path': hook}} for hook in hooks]
+                      + [{'type': 'n8n-nodes-base.code', 'parameters': {}}]})
+
+
+def test_every_versioned_workflow_declares_the_route_that_runs_it():
+    folder = ROOT/'apps/integraciones/n8n/workflows'
+    # Flow 02 is retired: safe-start deactivates it and n8n's own tests assert it.
+    declared = {'workflows/' + path.name for path in folder.glob('*.json')} - {'workflows/02-akeneo-a-medusa.json'}
+    assert declared == set(policy.WORKFLOW_ROUTES)
+
+
+@pytest.mark.parametrize('rel', ['workflows/01-onix-a-akeneo.json', 'workflows/03-segundazo-inventory.json'])
+def test_current_scenarios_trigger_their_own_workflow(rel):
+    assert policy.unexercised_workflow(rel, policy.working_tree_reader(ROOT)) is None
+
+
+def test_workflow_whose_route_never_calls_its_webhook_blocks():
+    files = {WORKFLOW: flow('onix-thema-v1'), SCENARIO: "post(url + '/webhook/onix-directus-akeneo-v1')"}
+    plan = policy.plan_paths([WORKFLOW], reader(files))
+    assert plan['mode'] == 'blocked'
+    assert 'thema-event dispara /webhook/onix-thema-v1' in plan['reasons'][0]
+    missing = policy.plan_paths([WORKFLOW], reader({WORKFLOW: flow('onix-thema-v1')}))
+    assert missing['mode'] == 'blocked' and 'Flujo sin prueba' in missing['reasons'][0]
+
+
+def test_workflow_runs_only_when_its_scenario_triggers_every_webhook():
+    files = {WORKFLOW: flow('onix-thema-v1'), SCENARIO: "post(url + '/webhook/onix-thema-v1')"}
+    plan = policy.plan_paths([WORKFLOW], reader(files))
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['onix-event', 'thema-event']
+    assert policy.THEMA in plan['scenarios'] and policy.WEBHOOK in plan['scenarios']
+    files[WORKFLOW] = flow('onix-thema-v1', 'onix-thema-v2')
+    assert '/webhook/onix-thema-v2' in policy.plan_paths([WORKFLOW], reader(files))['reasons'][0]
+
+
+@pytest.mark.parametrize('text,reason', [
+    (flow(), 'no tiene un webhook'),
+    ('{no es json', 'no es un flujo JSON válido'),
+    ('[]', 'no es un flujo JSON válido'),
+])
+def test_workflow_that_cannot_be_triggered_blocks(text, reason):
+    plan = policy.plan_paths([WORKFLOW], reader({WORKFLOW: text}))
+    assert plan['mode'] == 'blocked' and reason in plan['reasons'][0]
+
+
+def test_deleted_workflow_is_not_required_to_run():
+    plan = policy.plan_paths(['apps/integraciones/n8n/workflows/01-onix-a-akeneo.json'], reader({}))
+    assert plan['mode'] == 'integration' and plan['routes'] == ['onix-event']
+
+
+def test_unknown_paths_are_reported_before_unexercised_workflows():
+    plan = policy.plan_paths([WORKFLOW, 'unknown.py'], reader({}))
+    assert plan['reasons'] == ['Falta clasificar: unknown.py']
+
+
+def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missing_files(tmp_path, monkeypatch):
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    nested = tmp_path / 'nested'
+    nested.mkdir()
+    (tmp_path / 'workflow.json').write_text(flow('test'), encoding='utf-8')
+    monkeypatch.chdir(nested)
+    read = policy.working_tree_reader()
+    assert read('workflow.json') == flow('test')
+    assert read('no-existe.json') is None
+
+
+@pytest.mark.parametrize('path', [
+    'apps/integraciones/n8n/safe-start.mjs',
+    'apps/integraciones/n8n/Dockerfile',
+])
+def test_n8n_boot_selects_every_workflow_it_activates(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['onix-event', 'used-event']
+    assert plan['pacts'] == ['n8n']
+    assert set(plan['components']) == {
+        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend',
+    }
 
 
 @pytest.mark.parametrize('path', ['apps/libreria/package-lock.json', 'unknown.py',
@@ -96,8 +245,19 @@ def test_unclassified_paths_block_without_running_anything(path):
 
 def test_known_harness_change_and_mixed_frontiers():
     assert policy.plan_paths(['Makefile'])['coverage'] == ['gate']
+    # The agents' permission rules run the gate's policy tests; other .claude files do not.
+    settings = policy.plan_paths(['.claude/settings.json'])
+    assert settings['mode'] == 'component' and settings['components'] == ['test/quality']
+    assert policy.plan_paths(['.claude/settings.local.json'])['mode'] == 'blocked'
+    # The label check for visual references is harness, tested by the gate.
+    approval = policy.plan_paths(['.github/workflows/baseline-approval.yml'])
+    assert approval['mode'] == 'component' and approval['components'] == ['test/quality']
+    assert policy.plan_paths(['.github/workflows/other.yml'])['mode'] == 'blocked'
+    ignore = policy.plan_paths(['.gitignore'])
+    assert ignore['mode'] == 'component' and ignore['components'] == ['test/quality']
+    assert policy.plan_paths(['apps/libreria/.gitignore'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
-    plan = policy.plan_paths(paths+paths)
+    plan = policy.plan_paths(paths+paths, read=policy.working_tree_reader(ROOT))
     assert plan['routes'] == ['erp-channel','onix-event']
     assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 2
     assert not 'storefront' in plan['services']
@@ -170,3 +330,78 @@ def test_hook_installation_migrates_only_known_worktree_paths(monkeypatch):
                         str(repo/'custom-hooks')], check=True)
         with pytest.raises(RuntimeError, match='hooks propios'):
             pr_gate.install_hooks()
+
+
+@pytest.mark.parametrize('path', ['test/quality/baselines/home-1280x900.png',
+                                  'test/quality/baselines/product-390x844.png'])
+def test_visual_baselines_run_every_visual_page_against_the_new_reference(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration' and plan['routes'] == ['visual']
+    assert plan['scenarios'] == sorted(policy.CASES['visual']) and len(plan['scenarios']) == 10
+    assert {'storefront', 'medusa'} <= set(plan['services'])
+    assert plan['components'] == ['test/quality']
+
+
+def test_visual_cases_match_the_parametrized_pages():
+    source = (ROOT/'test/quality/tests/visual/test_pages.py').read_text()
+    for page in policy.VISUAL_PAGES:
+        name, _, path = page.partition('-')
+        assert f"('{name}','{path}')" in source or (path == 'None' and f"('{name}',None)" in source)
+
+
+def test_other_baseline_files_stay_unclassified():
+    plan = policy.plan_paths(['test/quality/baselines/notes.txt'])
+    assert plan['mode'] == 'blocked'
+
+
+@pytest.mark.parametrize('owner', ['backend', *(f'frontends/{name}' for name in policy.STORES)])
+def test_telemetry_copies_select_their_app_and_monitoring(owner):
+    plan = policy.plan_paths([f'apps/libreria/{owner}/telemetry/preload.cjs'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == sorted([f'apps/libreria/{owner}', 'apps/monitoring'])
+
+
+@pytest.mark.parametrize('path', [
+    'src/api/store/ui-texts/route.ts', 'src/api/store/bookstore-auth/route.ts',
+    'src/api/hooks/bookstore-auth/destination/route.ts', 'src/lib/book-origin.ts',
+])
+def test_store_facing_backend_changes_include_every_storefront(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['routes'] == ['store-api'] and plan['pacts'] == sorted(policy.STORES)
+
+
+@pytest.mark.parametrize('path', ['src/jobs/reconcile-pending-books.ts', 'src/subscribers/import-stage-arrived.ts'])
+def test_backend_inventory_reactions_select_the_erp_channel(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['routes'] == ['erp-channel'] and 'apps/inventario' in plan['components']
+
+
+def test_payment_return_selects_checkout():
+    plan = policy.plan_paths(['apps/libreria/backend/src/api/hooks/mercadopago/return/route.ts'])
+    assert plan['routes'] == ['checkout'] and 'apps/libreria/mercadopago' in plan['components']
+
+
+@pytest.mark.parametrize('path', ['src/lib/bookstore.ts', 'src/migration-scripts/segundazo-store.ts'])
+def test_bookstore_identity_and_seeds_select_every_route_they_feed(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['routes'] == ['checkout', 'erp-channel', 'store-api', 'used-event']
+    assert plan['pacts'] == sorted(policy.STORES)
+
+
+def test_thema_gate_infrastructure_selects_the_thema_route():
+    fake = policy.plan_paths(['test/quality/scripts/fake-anthropic.mjs'])
+    assert fake['mode'] == 'integration' and fake['routes'] == ['thema-event']
+    assert fake['scenarios'] == [policy.THEMA]
+    assert 'thema-event' in policy.plan_paths(['test/quality/extras.py'])['routes']
+
+
+def test_compose_change_reruns_every_route():
+    plan = policy.plan_paths(['test/quality/compose.yaml'])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == sorted(policy.CASES)
+    assert set(plan['scenarios']) == {node for nodes in policy.CASES.values() for node in nodes}
+
+
+def test_integration_manifest_is_checked_by_the_gate_unit_tests():
+    plan = policy.plan_paths(['test/quality/integration-scenarios.json'])
+    assert plan['mode'] == 'component' and plan['components'] == ['test/quality']

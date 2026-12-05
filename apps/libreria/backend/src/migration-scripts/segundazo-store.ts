@@ -1,11 +1,19 @@
 import { MedusaContainer } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { singleBookstore } from "../lib/bookstore"
 import { createSalesChannelsWorkflow, createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow, linkSalesChannelsToStockLocationWorkflow } from "@medusajs/medusa/core-flows"
 
 /** Explicit, idempotent provisioning; does not change the default Literaria store. */
 export async function provisionBookstore(container: MedusaContainer, name: string, environmentKey: string) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  // A dedicated backend (ADR 0002) sells in its store's default channel only:
+  // an extra channel and key here would belong to no storefront.
+  const single = singleBookstore()
+  if (single) {
+    logger.info(`BOOKSTORE_ID=${single}: no se crea el canal ${name}; este backend usa su canal por defecto.`)
+    return
+  }
   const { data: locations } = await query.graph({ entity: "stock_location", fields: ["id", "name", "sales_channels.id"], filters: {} })
   const location = locations.find(l => l.name === "warehouse-co")
   if (!location) throw new Error("Configura primero warehouse-co y los defaults de Colombia.")

@@ -2,6 +2,15 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCoalescingSyncQueue } from './src/sync-queue.mjs';
+import { handleThemaRequest } from './src/thema-routes.mjs';
+import { startThemaProvision } from './src/thema-provision.mjs';
+
+const directusFromEnvironment = async () => {
+  const { clientFromEnvironment } = await import('./src/directus-client.mjs');
+  const client = clientFromEnvironment();
+  await client.login();
+  return client;
+};
 
 const syncProducts = async (options) => {
   const { syncProducts: execute } = await import('./scripts/sync-akeneo-products.mjs');
@@ -42,7 +51,12 @@ const readBody = async (request) => {
 // Directus guarda un libro y sus relaciones en varias escrituras. Los webhooks
 // que llegan durante una sincronización se fusionan en una única pasada
 // siguiente, evitando 409 y manteniendo la última versión completa del libro.
-export function createSyncServer({ sync = syncProducts, secret = SECRET } = {}) {
+export function createSyncServer({
+  sync = syncProducts,
+  secret = SECRET,
+  directus = directusFromEnvironment,
+  themaProvision = { status: () => 'disabled' }
+} = {}) {
   const syncQueue = createCoalescingSyncQueue(sync);
   const authorized = (request) => !secret || request.headers.authorization === `Bearer ${secret}`;
 
@@ -53,8 +67,25 @@ export function createSyncServer({ sync = syncProducts, secret = SECRET } = {}) 
       return json(response, 200, {
         ok: true,
         service: 'onix-akeneo-sync',
-        queue: syncQueue.state()
+        queue: syncQueue.state(),
+        thema_provision: themaProvision.status()
       });
+    }
+
+    if (url.pathname.startsWith('/thema/')) {
+      if (!authorized(request)) {
+        return json(response, 401, { error: 'Falta o no coincide el bearer de SYNC_SECRET.' });
+      }
+      try {
+        const body = request.method === 'POST' ? await readBody(request) : undefined;
+        const { status, body: payload } = await handleThemaRequest({
+          method: request.method, url, body, directus
+        });
+        return json(response, status, payload);
+      } catch (error) {
+        console.error('Clasificación Thema fallida:', error);
+        return json(response, 502, { error: error.message });
+      }
     }
 
     const asyncSync = url.pathname === '/sync/products/async';
@@ -115,7 +146,12 @@ export function createSyncServer({ sync = syncProducts, secret = SECRET } = {}) 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const server = createSyncServer();
+  // Columnas IA y Flow de Thema en cada despliegue, solo si se activa.
+  const themaProvision = startThemaProvision({
+    enabled: process.env.THEMA_PROVISION_ON_START === 'true',
+    connect: directusFromEnvironment
+  });
+  const server = createSyncServer({ themaProvision });
   server.listen(PORT, () => {
     console.log(`Sincronizador ONIX → Akeneo escuchando en :${PORT}`);
     if (!SECRET) console.warn('AVISO: SYNC_SECRET no está definido, el endpoint queda abierto.');

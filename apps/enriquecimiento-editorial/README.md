@@ -3,7 +3,7 @@
 Worker independiente para Directus. Una sola réplica, sin solapamiento de despliegues.
 
 - `publisher_extractors`: relaciona editorial en texto (se normalizan acentos,
-  mayúsculas y espacios) con `script_key`. Están instalados `anagrama_v1`, `asteroide_v1`, `periferica_v1`, `acantilado_v1`, `impedimenta_v1` y `seix_barral_v1`.
+  mayúsculas y espacios) con `script_key`. Están instalados `anagrama_v1`, `asteroide_v1`, `periferica_v1`, `acantilado_v1`, `impedimenta_v1`, `seix_barral_v1` y `trotta_v1`.
   `enabled` permite activar o pausar una editorial. Nunca se evalúa código almacenado
   en Directus ni se aceptan URLs arbitrarias como destinos del crawler.
 - `pending_books`: ISBN/editorial de ERPNext, estado de extracción, intentos,
@@ -217,6 +217,36 @@ vacíos, conservando su identidad por ISBN.
 python -m enrichment.scrape --publisher IMPEDIMENTA \
   --title 'VERANO EN QUE MI MADRE TUVO LOS OJOS VERDES,EL' \
   --isbn 9788417553036 --output /tmp/impedimenta.json
+```
+
+
+## Trotta
+
+`trotta_v1` pide la ficha oficial por ISBN en `https://www.trotta.es/libros/ficha/<ISBN>/`
+(la web resuelve la ficha por ISBN e ignora el tramo intermedio), sin buscador ni
+título. Antes de guardar datos exige que la ficha imprima ese mismo ISBN y que
+ofrezca la edición en papel. Un 404 queda como error explícito: algunos EAN del CSV
+de Celesa no tienen ficha (revistas, títulos retirados o reediciones con otro ISBN).
+
+Obtiene título, subtítulo, autores, traductores, colección (solo `/colecciones/`, no
+las bibliotecas de autor), páginas, encuadernación (tapa dura, cartoné o tela → BB),
+portada ampliada, sinopsis y, de la ficha de cada autor, biografía y retrato. Las
+personas de «Edición de» no se cargan: el escritor ONIX solo admite A01 y B06.
+
+La fecha de la ficha es la de la impresión vigente. Solo se usa cuando la ficha dice
+«1ª edición» sin reimpresiones (precisión mes); en reediciones y reimpresiones queda
+vacía para revisión, como en Acantilado.
+
+Trotta es exclusiva de Filosófica. El catálogo ONIX de Directus es compartido; la
+librería la decide la carga de Celesa en ERPNext. La editorial `TROTTA` debe tener
+**Librería exclusiva = filosofica** en `/desk/celesa-publisher`; con eso ERPNext
+rechaza cualquier carga con filas de Trotta hacia Literaria al guardar, analizar e
+importar. La asociación de Directus es `publisher_text = TROTTA`,
+`script_key = trotta_v1`, `enabled = true`.
+
+```bash
+python -m enrichment.scrape --publisher TROTTA \
+  --isbn 9788498790474 --output .local-quality/trotta.json
 ```
 
 

@@ -27,3 +27,36 @@ tests:
       - eval_time: 12m
         alertname: StoreHighErrorRate
         exp_alerts: []
+  - name: missing telemetry alerts once per silent service
+    interval: 1m
+    input_series:
+      - series: 'store_process_uptime_seconds{service="storefront",instance="a"}'
+        values: '1+60x30'
+      - series: 'store_process_uptime_seconds{service="medusa",instance="b"}'
+        values: '1+60x30'
+      - series: 'store_process_uptime_seconds{service="medusa-filosofica",instance="c"}'
+        values: '1+60x5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: StoreTelemetryMissing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: StoreTelemetryMissing
+        exp_alerts:
+          - exp_labels: {service: medusa-filosofica, severity: warning}
+            exp_annotations:
+              summary: 'Falta telemetría de medusa-filosofica'
+              description: 'Verificar agente, credencial OTLP y collector; la ausencia de datos no significa disponibilidad.'
+  - name: missing telemetry names each original service before its first sample
+    interval: 1m
+    input_series:
+      - series: 'store_process_uptime_seconds{service="storefront",instance="a"}'
+        values: '1+60x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: StoreTelemetryMissing
+        exp_alerts:
+          - exp_labels: {service: medusa, severity: warning}
+            exp_annotations:
+              summary: 'Falta telemetría de medusa'
+              description: 'Verificar agente, credencial OTLP y collector; la ausencia de datos no significa disponibilidad.'

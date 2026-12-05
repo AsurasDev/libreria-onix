@@ -117,6 +117,15 @@ make qa-visual
 
 Una referencia inexistente falla. CI **no puede generar ni aprobar referencias**: `--update-visuals` se rechaza cuando `CI` está definido. Actualizar una captura por un fallo sin revisar la diferencia no cuenta como validación.
 
+Para sustituir referencias existentes, abrir un PR que solo cambie las PNG
+inventariadas y, si hace falta, documentación. El gate ejecuta las diez vistas.
+Tras revisar las capturas, la persona propietaria del repositorio añade la
+etiqueta `referencias-aprobadas` y comenta exactamente
+`/referencias-aprobadas <SHA completo del PR>` en la conversación de GitHub.
+Volver a ejecutar los jobs fallidos de **Quality** comprueba el estado actual de
+GitHub antes de aprobar `verify-pr`. Un commit nuevo exige un comentario nuevo,
+aunque la etiqueta siga presente.
+
 ## Rendimiento
 
 `test/quality/budgets.json` fija límites explícitos de tamaño de catálogo/búsqueda, tiempos de respuesta tras warm-up, navegación concurrente con máximo de tres clientes, LCP/CLS observados en Chromium y respuesta al escribir un ISBN. Hay un libro con descripción extensa para detectar regresiones de serialización en los listados. La búsqueda del contenido debe seguir devolviendo fragmentos pequeños.
@@ -174,9 +183,11 @@ make qa-pr-check
 make pr PR_ARGS="--draft --fill"
 ```
 
-El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. `AGENTS.md` exige este flujo al pedir un PR al agente. Git no tiene un evento nativo `pre-pr`: un usuario puede crear un PR desde la web o saltarse hooks locales, por lo que el control remoto es necesario para impedir una fusión sin pruebas.
+El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. Como un push no dice a qué rama irá su PR, el hook valida contra `git config qa.base` si está definido y, si no, contra la rama de integración de la que sale la rama: de `origin/develop` y `origin/main`, la que tenga menos commits por delante (si empatan, `develop`). El plan sigue saliendo de la política de confianza de esa base, e `make pr` usa siempre su `BASE` explícito. `AGENTS.md` exige este flujo al pedir un PR al agente. Git no tiene un evento nativo `pre-pr`: un usuario puede crear un PR desde la web o saltarse hooks locales, por lo que el control remoto es necesario para impedir una fusión sin pruebas.
 
-El recibo de impacto registra el plan de la base, la revisión, la huella de las fuentes y el resumen de cobertura. Caduca en 24 horas. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
+El recibo de impacto registra el plan de la base, la revisión, la huella de las fuentes y el resumen de cobertura. Caduca en 24 horas.
+
+Los documentos de registro (`PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md`) no obligan a repetir la validación. Todo recibo guarda también su HEAD y una huella de las fuentes sin esos documentos. Sigue vigente si ese HEAD es antecesor del actual, esa huella coincide y el plan solo difiere en esas rutas. Cualquier otro cambio, una historia reescrita o un archivo nuevo fuera de la lista obligan a validar otra vez. CI repite sus checks en cada SHA igualmente. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
 
 El hook no reemplaza otros hooks existentes: el instalador se detiene si encuentra un `core.hooksPath` diferente para poder integrarlos. La creación del PR exige un árbol de trabajo limpio en el monorepo.
 
@@ -192,6 +203,56 @@ Los repositorios privados necesitan un plan GitHub compatible con protección de
 No se cambia la protección de las ramas ni se crea un PR durante la instalación local. Una vez publicados los archivos y activada la regla anterior, una fusión queda condicionada al check remoto; el wrapper/hook ofrece el bloqueo temprano local.
 
 Referencias: [Playwright Python en Docker](https://playwright.dev/python/docs/docker), [plugin pytest y trazas](https://playwright.dev/python/docs/test-runners), [checks obligatorios de GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+
+## Mutación local del harness
+
+`make harness-mutation` comprueba que las pruebas de cada app detectan fallos reales. Para cada app elegida:
+
+1. Ejecuta su `make verify-quick` sin cambios. Si no pasa, la app queda como no verificada (`VERIFY_ENV`) y no se cuenta.
+2. Reúne sus mutaciones:
+   - **de dominio:** todas las declaradas en `.agent-workflow/mutation/catalog/<app>.json`, que siempre se ejecutan;
+   - **genéricas:** `MUTANTS` elegidas con la semilla `SEED`, cada una con un operador cambiado en el código de la app (comparaciones, `&&`/`||`, `and`/`or`, `true`/`false`, `not` y `± 1`).
+3. Ejecuta de nuevo los checks de la app con cada mutación. Un mutante queda **detectado** si los checks fallan o agotan el tiempo; si siguen pasando, **sobrevive** y señala un hueco en las pruebas.
+
+```bash
+make harness-mutation-list                               # apps disponibles
+make harness-mutation APPS="erp medusa"                  # catálogo + 5 genéricas por app
+make harness-mutation APPS=erp MUTANTS=10 SEED=7 MIN_SCORE=80
+make harness-mutation                                    # todas las apps (lento)
+```
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `APPS` | todas | nombres de `harness-mutation-list`, separados por espacio o coma |
+| `MUTANTS` | `5` | mutaciones genéricas por app; `0` deja solo las del catálogo |
+| `SEED` | `1` | cambia la selección de mutantes; con la misma semilla y el mismo HEAD el resultado es reproducible |
+| `MIN_SCORE` | `100` | porcentaje mínimo de mutantes detectados por app |
+| `MUTATION_TIMEOUT` | `900` | segundos por ejecución de checks |
+
+Salida: código 0 si todas las apps alcanzan `MIN_SCORE`, `VERIFY_FAIL: harness-mutation: <apps>` si alguna queda por debajo y `VERIFY_ENV` si alguna no pudo medirse. El informe con cada superviviente (archivo, línea, antes y después) queda en `.local-quality/mutation/report.json`, y los logs de cada ejecución en `.local-quality/mutation/logs/`.
+
+- **Qué se muta:** solo los commits de `HEAD`; los cambios sin guardar no se incluyen.
+- **Dónde:** en un worktree desechable, `.local-quality/mutation/worktree`, con las dependencias instaladas (`node_modules`, `.venv`) enlazadas, y se borra al terminar. El árbol de trabajo no se modifica.
+- **Qué no se muta:** pruebas, fixtures, migraciones, configuración y el propio ejecutor (`.agent-workflow/mutation/`).
+- **Mutantes equivalentes:** un superviviente puede no cambiar el comportamiento, así que conviene revisarlo antes de escribir una prueba.
+- **Alcance:** es una herramienta manual y local; no forma parte de `verify-*`, del gate ni del CI. `pim` queda fuera porque no sigue el contrato `verify-*`.
+- **Enlaces de workspace:** los paquetes enlazados apuntan al árbol real, así que una app que importe otra a través de `node_modules` prueba la versión sin mutar de esa otra.
+
+### Catálogo de mutaciones de dominio
+
+Cada entrada describe un fallo de negocio concreto. `path` es relativo al directorio del adaptador de la app (para `erp`, `apps/inventario/bookstore_imports`):
+
+```json
+{"id": "reservas-ignoradas", "path": "bookstore_imports/local_inventory.py",
+ "find": "elif row['quantity'] < reserved:", "replace": "elif row['quantity'] < 0:",
+ "why": "Una conciliación dejaría el stock por debajo de las reservas comprometidas."}
+```
+
+`find` tiene que aparecer exactamente una vez, en una sola línea. Si el código cambia y el texto deja de aparecer, la app queda en `VERIFY_ENV` con el motivo `Mutación de catálogo obsoleta`, nunca se omite en silencio; una prueba unitaria del gate comprueba que los catálogos versionados siguen coincidiendo con el código.
+
+### Dónde vive y qué evalúa el gate
+
+El ejecutor está en `.agent-workflow/mutation/` y sus pruebas en `test/quality/tests/unit/harness_mutation/`. La política de impacto ya clasifica ambas rutas como código del gate, así que un cambio allí solo ejecuta las pruebas unitarias del gate, su cobertura y la protección de la base. El gate revisa el código del ejecutor, pero nunca lanza la campaña de mutación.
 
 ## Artefactos y limpieza
 

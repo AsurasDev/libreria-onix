@@ -5,14 +5,29 @@ import test from 'node:test';
 import { createCoalescingSyncQueue } from '../../src/sync-queue.mjs';
 import { executeModule } from '../support/module.mjs';
 
-async function fixture({ cli = false, secret } = {}) {
+const themaCalls = [];
+async function handleThemaRequest(input) {
+  themaCalls.push(input);
+  if (input.url.pathname === '/thema/explota') throw new Error('fixture thema failed');
+  return { status: 200, body: { path: input.url.pathname, body: input.body ?? null } };
+}
+
+const provisionCalls = [];
+function startThemaProvision(options) {
+  provisionCalls.push(options);
+  return { status: () => (options.enabled ? 'pending' : 'disabled') };
+}
+
+async function fixture({ cli = false, secret, env = {} } = {}) {
   let handler, port;
   const server = { listen(value, callback) { port = value; callback(); } };
   const run = await executeModule(new URL('../../server.mjs', import.meta.url), {
-    cli, env: secret ? { SYNC_SECRET: secret } : {}, imports: {
+    cli, env: { ...env, ...(secret ? { SYNC_SECRET: secret } : {}) }, imports: {
       'node:http': { createServer(callback) { handler = callback; return server; } },
       'node:path': { resolve }, 'node:url': { fileURLToPath },
       './src/sync-queue.mjs': { createCoalescingSyncQueue },
+      './src/thema-routes.mjs': { handleThemaRequest },
+      './src/thema-provision.mjs': { startThemaProvision },
     },
   });
   const requests = [];
@@ -65,8 +80,38 @@ test('async requests acknowledge acceptance and capture queue failures without u
   assert(state.run.errors.some(message => message.includes('asíncrona')));
 });
 
+test('thema routes authenticate, pass POST bodies and map failures to 502', async () => {
+  const state = await fixture({ secret: 'qa-secret' });
+  const authorization = 'Bearer qa-secret';
+  themaCalls.length = 0;
+  assert.equal((await state.request('/thema/children', { method: 'GET' })).status, 401);
+  assert.equal(themaCalls.length, 0);
+  const read = await state.request('/thema/children?scheme=93', { method: 'GET', authorization });
+  assert.equal(read.status, 200);
+  assert.equal(read.body.body, null);
+  const posted = await state.request('/thema/events', { authorization, body: JSON.stringify({ key: 't1' }) });
+  assert.deepEqual(posted.body.body, { key: 't1' });
+  const failed = await state.request('/thema/explota', { method: 'GET', authorization });
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.error, 'fixture thema failed');
+  assert.equal(state.requests.length, 0);
+});
+
 test('CLI starts the server on the configured default port', async () => {
   const state = await fixture({ cli: true });
   assert.equal(state.run.error, undefined); assert.equal(state.port, 3000);
   assert(state.run.errors.some(message => message.includes('SYNC_SECRET')));
+  const health = await state.request('/health', { method: 'GET' });
+  assert.equal(health.body.thema_provision, 'disabled');
+  assert.equal(provisionCalls.at(-1).enabled, false);
+  assert.equal(typeof provisionCalls.at(-1).connect, 'function');
+});
+
+test('CLI provisions Thema on start only with THEMA_PROVISION_ON_START=true', async () => {
+  const state = await fixture({ cli: true, env: { THEMA_PROVISION_ON_START: 'true' } });
+  assert.equal(state.run.error, undefined);
+  assert.equal(provisionCalls.at(-1).enabled, true);
+  assert.equal((await state.request('/health', { method: 'GET' })).body.thema_provision, 'pending');
+  await fixture({ cli: true, env: { THEMA_PROVISION_ON_START: '1' } });
+  assert.equal(provisionCalls.at(-1).enabled, false);
 });

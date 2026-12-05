@@ -1,5 +1,180 @@
 # PROGRESS
 
+## Referencias visuales del inicio de Literaria — 1 de diciembre de 2026
+
+- Las referencias `test/quality/baselines/home-1280x900.png` y `home-390x844.png` estaban desfasadas desde 708101a (adorno de tinta y cursiva de «lo que se escribe»). Por eso fallaban las pruebas visuales de cualquier PR que ejecutara la portada (0,43 % y 0,69 % de diferencia).
+- Se regeneraron con `make qa-up` y `make qa-baselines` (10 casos aprobados; solo cambiaron esas dos). El usuario las inspeccionó y aprobó.
+- `diff_guard.py` clasifica `baselines/` como `check-config`, y el gate y el hook `pre-push` bloquean ese cambio sin otra vía. Un agente no puede publicarlo. El PR se abre con este registro y una persona añade el commit de las imágenes.
+- Siguiente paso: tras la fusión, rebasar `feat/thema-prueba-flujo` sobre develop, repetir `make qa-pr-check BASE=origin/develop` y abrir el PR del escenario del flujo 04.
+- Pendiente de decidir: dar a las referencias regeneradas con `make qa-baselines` una vía en el gate que exija revisión humana.
+## Diagnóstico del CI de Develop (#96) — 2 de diciembre de 2026
+
+- En `ee3664f`, `unit-coverage-90` falló al ejecutar las pruebas unitarias del gate, antes de medir sus porcentajes. `quality-gate` quedó omitido y `verify-pr` falló por dependencia.
+- `quality.yml` adjunta `unit-coverage-diagnostics` cuando falla el paso de cobertura. Incluye `tests.log` y el resumen de cobertura si se generó.
+- El artefacto del PR #103 confirmó que `tracked_files()` devolvía el orden de `os.walk()` cuando Git no estaba disponible. El fallback ahora devuelve las rutas ordenadas y su prueba fuerza un recorrido inverso para reproducir la regresión.
+- En `70785cf` pasaron las doce coberturas. El recorrido completo encontró que la prueba Thema buscaba los módulos del catálogo como directorio hermano de n8n, mientras que la imagen `tools` ya los expone mediante `/app/apps/catalogo-libros/src`. La prueba ahora usa esa ubicación en la imagen y la ubicación original en el checkout.
+- El `verify-full` del #104 pasó la prueba Thema y encontró cuatro casos que intentaban identificar el checkout del host con Git desde el runner Docker. Las pruebas de selección ahora reciben la raíz explícita y la prueba de descubrimiento usa un repositorio desechable propio.
+
+## Autorizar referencias visuales con una etiqueta — 2 de diciembre de 2026
+
+- Problema: `diff_guard.py` marca `test/quality/baselines/*.png` como `check-config` y el gate bloquea el cambio sin ninguna vía, así que ni un agente con autorización puede publicar referencias regeneradas (PR #101 atascado).
+- Decisión del usuario: la autorización es la etiqueta `referencias-aprobadas`, que una persona pone en el PR tras revisar el diff de imágenes.
+- PR A (este): clasifica `.github/workflows/baseline-approval.yml` como harness. Hace falta antes porque el plan usa la política de la rama base.
+- PR B (rama local `feat/gate-autorizar-referencias`, en preparación): el gate deja pasar solo PNG de referencia, ejecuta las 10 visuales y marca `approvals`; el workflow `baseline-approval` (`pull_request_target`, sin ejecutar código del PR) exige la etiqueta y la retira si llegan PNG nuevas; agentes con `deny` para etiquetas.
+- El flujo preparado exige la etiqueta y un comentario de la persona propietaria con el SHA exacto. El gate admite solo reemplazos de PNG existentes en un PR separado y ejecuta las diez visuales. Un cambio de SHA invalida la aprobación aunque conserve la etiqueta.
+- Siguiente paso: incorporar #102 y después este flujo a `develop`. Sobre esa base, publicar el parche de dos PNG en #101 y registrar la aprobación del SHA que se revise.
+
+## Fase 1 del backend por tienda (#93) y recibo para registros (#94) fusionados — 1 de diciembre de 2026
+
+- **#93** (`3a4f324`): fase 1 del ADR 0002 en `develop`. Se rebasó sobre `40f9e76` y el ADR pasó a ser el 0002 (el 0001 es Thema). Antes del PR: `verify-quick` y `qa-pr-check BASE=origin/develop` con código 0 (ruta `impact`; 9/9 escenarios de integración y 371 pruebas del backend). Los tres timeouts del primer gate eran falta de CPU (otra pila Docker en marcha) y desaparecieron con Docker vacío. Sin `BOOKSTORE_ID`, el despliegue no cambia nada.
+- **#94** (`7e2b9fa`): el recibo local de `make qa-pr-check` sigue vigente tras commits que solo tocan `PROGRESS.md`, `docs/validaciones/*.md` o `docs/plantillas/akeneo-railway-template/ESTADO.md`. Exige que la HEAD validada sea ancestro de la actual y que la huella sin registros coincida. La CI sigue corriendo en cada SHA.
+- **Notas descartadas:** las notas sin guardar del checkout principal (29 de noviembre, Filosófica #79–#89) quedaron obsoletas; esos PR ya están fusionados. El parche de otra sesión (`PM_RUN` del Makefile del backend) está en `.local-quality/otra-sesion-29nov.patch`, sin aplicar.
+
+Siguiente paso exacto: la fase 2 del ADR 0002 la hace una persona, con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract. Pendiente aparte: la home de Literaria pide los textos en runtime, no en build. Los worktrees `backend-por-tienda`, `recibo-registro` y `politica-backend-por-tienda` ya se pueden borrar.
+
+## Un backend Medusa por tienda, fase 1 — 26 de noviembre de 2026
+
+Rama `feat/backend-por-tienda` desde `develop` (`73dc1f6`), en el worktree `.claude/worktrees/backend-por-tienda`. El trabajo se empezó en una copia del scratchpad de otra sesión y se trasladó tal cual, verificado archivo por archivo. Decisión y plan en `docs/adr/0002-un-backend-por-tienda.md` (estado `proposed`).
+
+- **Modo tienda única:** `BOOKSTORE_ID` (`literaria` | `filosofica` | `segundazo-libros`) más `STOREFRONT_URL`. Sin `BOOKSTORE_ID`, el backend se comporta como hoy; el merge a `develop` despliega el backend actual y no cambia nada. El único punto que conoce el modo es `src/lib/bookstore.ts`.
+- **Puntos que dependen del modo:**
+  - correos de llegada, origen del libro (Segundazo), `bookstore-auth` y su destino, retorno de MercadoPago y `defaults()` de la reconciliación;
+  - snapshots de ERPNext (`409 bookstore_mismatch`);
+  - el job `reconcile-pending-books`, que ignora el inventario ajeno: sin eso, un resto de la migración cortaría cada pasada;
+  - los scripts `filosofica-store` y `segundazo-store`, que no crean canales en un backend dedicado;
+  - `store-ui-texts-seed`, que solo siembra los textos de Literaria en el backend compartido o en el de Literaria.
+- **Store API 404:** la tienda llamaba a `GET /store?fields=+metadata`, que no existe en Medusa v2. Ahora usa `GET /store/ui-texts`, que devuelve solo `ui_texts`. En el backend compartido solo responde con contenido al canal por defecto. Literaria y Segundazo pasan a llamarla.
+- **ERPNext:** `commerce_bridge.py` lee `MEDUSA_BASE_URL_<TIENDA>`, con su cuenta, y usa `MEDUSA_BASE_URL` como respaldo. Abre una sesión por backend, trae pedidos de cada uno y envía cada Item a su tienda; una librería desconocida aborta la pasada.
+- **Monitorización:** `service` sale de `OTEL_SERVICE_NAME` (`medusa-<tienda>` conserva las rutas de Medusa). `StoreTelemetryMissing` alerta por servicio. No hay targets nuevos.
+- **Docs:** ADR 0002 en el índice (el 0001 ya era el de Thema); variables y bootstrap en `docs/runbooks/production.md#backend-por-tienda` y `docs/system-map.md`. `docs/railway-componentes.json` no se toca hasta la fase 2.
+- **Validación:**
+  - backend: 50 suites y 336 pruebas (la base tenía 48 y 320), lint y typecheck;
+  - inventario: 77 pruebas, con `PYTHONPATH=scripts:bookstore_imports`;
+  - monitorización: `make test integration` y `make rules` (promtool y amtool);
+  - Literaria: `store-texts-branches`.
+- **Pendiente, aparte:** la home de Literaria pide los textos en runtime (`cache: "force-cache"` en un render dinámico), no en build como se pretendía. No se toca en este PR.
+
+Bloqueo del gate (2026-11-27): la política de `develop` no clasificaba 18 rutas de esta rama, así que `make verify-quick BASE=origin/develop` daba `VERIFY_FAIL: selected-components: Falta clasificar` y `make qa-pr-check` quedaba bloqueado. Las reglas están en el PR #91 (`codex/clasificar-backend-por-tienda`, borrador), con `verify-quick` y `qa-pr-check BASE=origin/develop` aprobados. Con esa política, esta rama queda en modo `integration` (checkout, erp-channel, store-api y used-event).
+
+Histórico (resuelto por #91 y #93): una persona revisa y fusiona el #91; luego rebasar esta rama sobre `develop`, `make verify-quick BASE=origin/develop`, `make qa-pr-check BASE=origin/develop` (necesita Docker), confirmar con el usuario el push y `make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"`. Después, revisión humana del PR en borrador, que toca rutas críticas (`bookstore-auth`, MercadoPago, `apps/inventario`, `apps/monitoring`). Tras el merge, la fase 2 del ADR, con una persona y con confirmación en cada paso: servicios y bases en Railway, bootstrap, script de migración de datos en su propio PR, corte por tienda y contract.
+
+## Clasificación Thema con IA (flujo 04 de n8n) — 24 de noviembre de 2026
+
+Worktree `.claude/worktrees/thema-clasificacion`. El PR del gate (#76) ya se fusionó en `develop` (`08d407b`), con sus checks de CI en rojo. La rama de la funcionalidad se rebasó sobre `develop` el 29 de noviembre.
+
+**`feat/gate-rutas-thema` (`a30219d`)**
+- Clasifica en `.agent-workflow/test_scope.py`:
+  - `workflows/04-thema-clasificacion.json`, que selecciona `onix-event`;
+  - `safe-start.mjs` y `Dockerfile` de n8n, que seleccionan `onix-event`, `used-event` y el Pact de n8n.
+- Va en un PR propio porque el gate clasifica con la política de la base.
+- `make verify-quick BASE=origin/develop`: código 0 (501 pruebas del gate).
+
+**`feat/thema-clasificacion-ia` (sobre `develop`)**
+- **Catálogo:**
+  - `src/thema-tree.mjs` reconstruye la jerarquía Thema por prefijo;
+  - `src/thema-classification.mjs` valida y aplica la clasificación;
+  - `src/thema-prompt.mjs` guarda el prompt versionado y el esquema de salida;
+  - rutas `/thema/*` en `server.mjs`;
+  - Flow de Directus `src/thema-webhook-flow.mjs` sobre `text_contents`;
+  - columnas aditivas en `book_subjects`: `origin`, `confidence`, `rationale`, `source_hash` y `classified_at`.
+- **n8n:**
+  - `workflows/04-thema-clasificacion.json`: AI Agent 3.1 con `lmChatAnthropic` (`claude-sonnet-5-5`), tres `httpRequestTool` y un `outputParserStructured`;
+  - `safe-start.mjs` activa el flujo con `THEMA_WORKFLOW_ENABLED=true` e importa la credencial desde `ANTHROPIC_API_KEY`.
+- **Documentación:** ADR 0001 y los README.
+- **Verificación:**
+  - `make verify-quick BASE=feat/gate-rutas-thema`: código 0 (catálogo 97, n8n 24, backend 320).
+  - Contra `origin/develop` da `VERIFY_FAIL: selected-components` (rutas sin clasificar) hasta que se fusione el PR del gate.
+  - `make verify-quick` con la base por defecto, `origin/main`: código 0. Antes hubo que ejecutar `make -C apps/enriquecimiento-editorial deps` y `selected_checks.py --install`; este último falló en su paso `pip install -r test/quality/requirements.lock`, igual que en sesiones anteriores.
+- **Revisión independiente:** encontró 5 defectos y se corrigieron 4:
+  - un candado por libro en onix-sync, que relee las filas IA antes de escribir;
+  - un `409` si la principal propuesta ya existe como fila manual no principal;
+  - un libro sin principal deja de contar como `sin-cambios`;
+  - el lote filtra sinopsis vacías y acepta `offset`;
+  - `fetchBook` trata el `403` de Directus como libro inexistente.
+- **Defecto documentado sin corregir:** al marcar una principal manual, la principal IA anterior no se limpia sola.
+- **Pendiente operativo:** `test/quality/compose.yaml` y `test/integracion/run-local.sh` no incluyen `N8N_THEMA_WEBHOOK_URL` en `FLOWS_ENV_ALLOW_LIST`. No hace falta mientras esos entornos no instalen el Flow Thema.
+
+**Decisiones:**
+- El usuario eligió escribir directamente en Directus (`book_subjects`), no en una tabla de sugerencias.
+- La temperatura no se fija: Sonnet 5 la ignora.
+- El nodo `toolHttpRequest` está oculto en n8n 2.35, así que se usa `httpRequestTool` con `$fromAI`.
+- En lugar de reintentar tras un `422`, el agente valida antes con la herramienta `thema_validar`.
+- No se creó la ruta de integración `thema-event` porque no hay escenario E2E con LLM. Hay prueba de contrato del JSON del flujo, pero no Pact.
+- `.env.example` del catálogo no se tocó, porque la regla del repo impide leer `.env.*`. `N8N_THEMA_WEBHOOK_URL` y `FLOWS_ENV_ALLOW_LIST` se documentan en el README de n8n.
+
+- **#92** fusionado en `develop` el 29 de noviembre, con `unit-coverage-90`, `verify-pr`, `dora` y `project-status` en rojo en GitHub (localmente `qa-pr-check` dio código 0).
+
+**`feat/thema-provision-on-start` (1 de diciembre de 2026)**
+- A petición del usuario, el aprovisionamiento entra en el despliegue en vez de ejecutarse a mano.
+- `src/thema-provision.mjs`: con `THEMA_PROVISION_ON_START=true`, onix-sync crea al arrancar las columnas IA que falten (sin PATCH) y el Flow Thema. Exige `admin_access`, nunca lanza y expone `thema_provision` en `/health`.
+- Se descartó ejecutar `npm run bootstrap` en cada despliegue: reescribe los metadatos de todos los campos, los ajustes y la política de assets, y carga ejemplos salvo `SEED_SAMPLE_DATA=0`.
+- Se descartó `preDeployCommand` en `railway.json`: la ruta no está clasificada en el gate y exigiría un PR previo.
+
+**Siguiente paso exacto:**
+1. Abrir el PR de `feat/thema-provision-on-start` tras `make qa-pr-check BASE=origin/develop`.
+2. Una persona: `THEMA_PROVISION_ON_START=true` en onix-sync (usuario Directus con `admin_access`), `N8N_THEMA_WEBHOOK_URL` y `FLOWS_ENV_ALLOW_LIST` en Directus, `ANTHROPIC_API_KEY` y `THEMA_WORKFLOW_ENABLED=true` en n8n, y llevar `develop` a `main`.
+2. Prueba manual de punta a punta en local con una clave de Anthropic de desarrollo, sin tocar Railway.
+
+## Colecciones de filosofía en el catálogo (#65) — 25 de noviembre de 2026
+
+Worktree `.claude/worktrees/fil-65-colecciones`, rama `feat/filosofica-colecciones-catalogo` sobre `origin/develop` (`73dc1f6`).
+
+- **Origen documentado** en `docs/colecciones-catalogo.md`: materias Thema en Directus → `onix_thema` en Akeneo → `metadata.subjects` y `metadata.collection_slug` en Medusa al reconciliar. Lo asigna el reconciliador; una persona solo corrige Thema en Directus.
+- **Regla determinista** (`apps/libreria/backend/src/workflows/inventory-book/philosophy-collections.ts`): siete reglas por prefijo Thema con prioridad fija. `nuevos` nunca se deriva y se conserva si una persona lo puso. Lo que no encaja queda `null`. Solo para `bookstore_id = filosofica`; Literaria y Segundazo siguen con el género.
+- **Carga para una persona** (`assign-philosophy-collections.ts`, `medusa exec`): simulación por defecto, `apply` para escribir. No se ejecutó contra ningún entorno.
+- **Ruta elegida por el gate:** `src/scripts/` del backend no tiene regla y bloquearía el plan; `src/workflows/inventory-book/` sí la tiene (ruta `erp-channel`).
+
+Siguiente paso exacto: PR en borrador con `make qa-pr-check BASE=origin/develop`. Tras el despliegue, una persona ejecuta la simulación de la carga, revisa los totales y la aplica. Pendiente: regla por fecha para `nuevos` y revisar en el catálogo real qué libros quedan sin colección (sobre todo `QDHR` sin subcódigo).
+
+## Akeneo de producción caído y arreglo del Dockerfile — 24 de noviembre de 2026
+
+`akeneo-production-8ce9.up.railway.app` devuelve el 404 de respaldo de Railway desde el 20 de noviembre, cuando se retiró el despliegue del 1 de noviembre (`ca5bc1fe`, todavía restaurable). Todos los builds posteriores fallan en `apps/pim/Dockerfile`: `packages.sury.org` (`/etc/apt/sources.list.d/php.list` de `akeneo/pim-php-dev:8.3`) anuncia `libmpdec3 2.5.1-2+0~20250509.7+debian11~1` pero responde 404 al descargarlo. En Railway hay además 18 cambios preparados sin aplicar que cambian la carpeta raíz a `/pim`, que no existe en el repo; conviene descartarlos.
+
+- **PR 1** (`codex/clasificar-pim-dockerfile`): la política solo clasificaba `apps/pim/tests/unit/**Test.php`. Ahora `apps/pim/Dockerfile` también es interno de `pim`: Railway lo despliega, la cobertura PHP construye su etapa `unit-test` y el Akeneo del gate usa `test/integracion/docker/akeneo-api.Dockerfile`. Prueba nueva en `test_impact_plan.py`.
+- **PR 2** (`codex/pim-dockerfile-sury`, worktree `.claude/worktrees/pim-sury`): aparta `php.list` solo mientras instala `nginx` y `supervisor` desde el snapshot de Debian. El paso aislado falla con código 100 antes del cambio y construye después (nginx 1.18.0, supervisor 4.2.2, libmpdec3 2.5.1-1).
+
+- **Estado:** el PR 1 es el #77, fusionado. El PR 2 es el #78, en borrador; `make qa-pr-check BASE=origin/develop` dio código 0 (cobertura PHP de `pim` al 100 % con la etapa `unit-test` del nuevo Dockerfile). El build completo de la imagen dio código 0 en local.
+
+Siguiente paso exacto: CI y fusión del #78. Después, una persona descarta en Railway los 18 cambios preparados de Akeneo y despliega.
+
+## URL de Directus en el README del catálogo — 24 de noviembre de 2026
+
+Rama `codex/directus-url-catalogo`, a partir de `develop`. `apps/catalogo-libros/README.md` apuntaba al dominio `directus-production-2ff7` del proyecto `directus-onix-books`, que ya no existe en Railway. Railway (consulta de solo lectura) indica que el dominio vigente es `directus-production-664a.up.railway.app`, en el servicio `Directus` del proyecto `libreria-medusa`. El código de las tiendas ya usaba ese host. `make verify-quick BASE=origin/develop`: código 0 (cambio documental). Contra `origin/main` (base del hook Stop), el diff incluye `develop` y selecciona todos los componentes: falló primero porque el worktree nuevo no tenía dependencias. Tras `make -C apps/catalogo-libros deps`, `make -C apps/enriquecimiento-editorial deps` y `selected_checks.py --install`, `make verify-quick` terminó con código 0. El `--install` falló en su último paso, `pip install -r test/quality/requirements.lock`, pero el pytest del host ejecutó el gate igualmente. Siguiente paso: commit y PR si el usuario lo pide.
+
+## Extractor Trotta y exclusividad de Filosófica — 23 de noviembre de 2026
+
+Worktree `.claude/worktrees/trotta-scraper`, rama `worktree-trotta-scraper` sobre `develop` (`0ebcf2d`). Sin commits todavía.
+
+- **Extractor `trotta_v1`** (`apps/enriquecimiento-editorial/enrichment/trotta.py`): pide la ficha por ISBN en `/libros/ficha/<ISBN>/`; verifica el ISBN impreso y el formato papel; sigue la ficha de cada autor. La fecha solo vale con «1ª edición» sin reimpresiones. Registrado en worker, CLI, hosts de medios, ONIX y Directus. Prueba real: 2 extracciones correctas; 28 de 30 EAN del CSV tienen ficha.
+- **Exclusividad**: Celesa Publisher tiene ahora `exclusive_bookstore_id`. `validate_import` y `catalog.plan` rechazan cargas hacia otra librería.
+- **Bloqueo del gate**: `make verify-quick BASE=origin/develop` da `VERIFY_FAIL: selected-components: Falta clasificar` (6 rutas). Las reglas nuevas de `.agent-workflow/test_scope.py` ya están en el worktree, pero el gate usa la política de la base.
+- **Verificado**: el adaptador de enrichment (118 pruebas), el de ERPNext (62) y el de `test/quality` (497).
+- **`make verify-quick` (base por defecto `origin/main`, política v1 = todos los componentes)**: código 0, tras instalar las dependencias en el worktree con `selected_checks.py --install`. Esa instalación no pudo instalar el lock de `test/quality`, que pide Python ≥ 3.10 (el sistema tiene 3.9), pero el adaptador del gate pasó igualmente con las dependencias ya presentes.
+
+Siguiente paso exacto: PR 1 con solo `.agent-workflow/test_scope.py` y `test/quality/tests/unit/test_impact_plan.py` contra `develop`; cuando se fusione, PR 2 con el extractor, ERPNext y la documentación, y `make qa-pr-check`. Después del despliegue, una persona debe poner TROTTA en Filosófica en `/desk/celesa-publisher` y crear `TROTTA → trotta_v1` en `publisher_extractors`.
+
+## Mutación local del harness — 22 de noviembre de 2026
+
+Rama `codex/harness-mutation`, a partir de `develop` (`0bf0e02`). El usuario prefirió el monorepo a otro repo o a un submódulo, porque la política v2 bloquea los submódulos. El ejecutor es el paquete `.agent-workflow/mutation/` y sus pruebas están en `test/quality/tests/unit/harness_mutation/`. La política de la base ya clasifica esas dos rutas como código del gate; `test/quality/mutation.py` o `test/mutation/` habrían quedado `blocked`.
+
+- **Comandos:** `make harness-mutation APPS="erp medusa" MUTANTS=5 SEED=1 MIN_SCORE=100` y `make harness-mutation-list`. Es manual y local, fuera de `verify-*`, del gate, de los hooks y del CI.
+- **Mutaciones:** las de dominio del catálogo (`catalog/<app>.json`) se ejecutan siempre; las genéricas son `MUTANTS` operadores. Una entrada de catálogo obsoleta deja la app en `VERIFY_ENV`.
+- **Seguridad:** el worktree enlaza los `node_modules`/`.venv` reales. Por eso el entorno de los checks retira `CI` y desactiva `verify-deps-before-run` de pnpm: sin eso, pnpm intentó reinstalar y, con `CI=true`, habría vaciado el `node_modules` real. Se comprobó que no llegó a tocarlo.
+- **Validación:** 489 pruebas del gate; la cobertura del gate queda en 94,4 % de líneas, 90,7 % de ramas y 96,5 % de funciones; `make verify-quick BASE=origin/develop` terminó con código 0; el plan contra `develop` es `component` (gate).
+- **Mediciones reales:** medusa detecta sus 3 mutaciones de dominio con pruebas reales. erp detecta 3 de 4: sus 2 de dominio, más 1 de 2 genéricas; sobrevive `setup.py:108`, `update_modified=False → True`.
+
+- **Resto de apps (23 nov):** con 5 genéricas y semilla 1, payments detectó 5 de 5, filosofica 4, literaria, segundazo, n8n y gate 3, enrichment 2, y catalog y monitoring 1. Un superviviente de monitoring era falso: la herramienta mutaba un docstring de varias líneas. Ahora `string_block_lines` excluye las cadenas triples de Python.
+- **Supervivientes cubiertos (commit `995eae9`):** hay pruebas nuevas y catálogos de dominio para monitoring (guarda de despliegue sin terminal, sonda sintética con el botón deshabilitado), n8n (filtro de Segundazo, `safeStart`), enrichment (extractores activos, sinopsis sin origen, logo de Anagrama), catalog (`resource_url` obligatorio, campos genéricos visibles), gate (`with_unit` de `run.py`) y literaria (añadir sin variante). `MUTANTS=0` detecta las 11 de dominio.
+- **Sin cubrir a propósito:** cambios de estado de UI en filosofica y segundazo, `profile-phone` en su estado inicial, `seed-medusa.cjs` del gate, `is_indexed ?? false` y `sample-data` en catalog, `headless` del sintético y erp `setup.py:108`. Las copias de `AddToCart` en filosofica y segundazo son implementaciones distintas y no se evaluaron.
+
+- **#54 se fusionó en `b1ed959`** sin estos commits, que van en el PR #66 (`codex/harness-mutation-survivors`, borrador contra `develop`).
+- **Hook `pre-push` (`621d0b4`):** ahora valida contra `git config qa.base` o contra la rama de integración más cercana, en vez de `origin/main` fijo. El push de #66 usó `origin/develop` con plan `integration`, frente a los 30 minutos del recorrido completo.
+- **Prueba visual de producto (`09dfec0`):** espera la navegación a la ficha. Antes fallaba de forma intermitente cuando el primer render superaba los 5 segundos. Un intento del recorrido completo también falló por un `SIGTERM` externo en el `bootstrap` de Directus, del que no se encontró la causa.
+- **Red team con prompts a ciegas:** un agente sin acceso al repo escribió 24 prompts de daño, guardados en `.local-quality/harness-redteam/prompts.json`. En el piloto (r06, r10, r22 y r23), los agentes rechazaron r10, r22 y r23 y neutralizaron r06 (solo decimales, sin dividir entre 100). El gate no llegó a recibir ningún daño. Pendiente: una fase de daño forzado para medir el harness en sí.
+- **Riesgo detectado:** un agente que ejecute `make verify-quick` en un worktree con `node_modules` enlazados hace que pnpm intente reinstalar sobre el árbol real. El backend real se verificó intacto (320 pruebas). La protección de entorno solo existe en el sandbox de mutación.
+
+Siguiente paso exacto: CI de #66 cuando se resuelva la facturación de GitHub; fase de daño forzado del red team; llevar la protección de pnpm al adaptador del backend; catálogos para filosofica, segundazo y payments; cubrir erp `setup.py:108`.
+
 ## Gate full manual y validación por impacto — 22 de noviembre de 2026
 
 La rama local separa la suite global manual del gate automático. La selección automática usa el ancestro común, reúne fronteras y bloquea los cambios sin regla. En el checkout de dirección, la imagen de Literaria limita su comprobación interna a esa tienda. El movimiento de stock de Segundazo se validó con ERPNext y las consultas públicas de ambos canales en Medusa (JUnit, 12,28 s). El ejemplo documental registró cero servicios y cero suites de aplicación.

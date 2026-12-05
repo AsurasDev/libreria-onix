@@ -1,0 +1,23 @@
+[
+  {
+    "id": "extractores-desactivados",
+    "path": "enrichment/worker.py",
+    "find": "eq(enabled=True)",
+    "replace": "eq(enabled=False)",
+    "why": "El worker procesaría editoriales con el extractor desactivado en Directus."
+  },
+  {
+    "id": "sinopsis-sin-origen",
+    "path": "enrichment/repair_synopsis.py",
+    "find": "or not row.get('book_id') or not row.get('source_url')",
+    "replace": "or not row.get('book_id') and not row.get('source_url')",
+    "why": "La reparación intentaría corregir sinopsis sin libro o sin página de origen."
+  },
+  {
+    "id": "logo-de-otra-editorial",
+    "path": "enrichment/anagrama.py",
+    "find": "=='Editorial Anagrama' and isinstance(x.get('logo'),str)",
+    "replace": "=='Editorial Anagrama' or isinstance(x.get('logo'),str)",
+    "why": "La ficha tomaría el logo de cualquier organización del grafo como logo de Anagrama."
+  }
+]

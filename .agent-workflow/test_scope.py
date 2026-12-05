@@ -87,14 +87,21 @@ COMPONENTS = {
 INTERNAL = {
     **{name: ('src/modules/common/components/**', 'src/lib/hooks/use-toggle-state.tsx', 'src/styles/**',
               'tests/unit/*.test.mjs') for name in STORES},
-    'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts'),
-    'catalog': ('tests/unit/*.test.mjs',),
-    'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs'),
-    'erp': ('bookstore_imports/tests/unit/test_*.py',),
-    'enrichment': ('tests/unit/test_*.py',),
+    # railway.json is the service's Railway config (watch paths, healthcheck); the
+    # gate's images do not read it, so it reruns only the owner's own checks.
+    'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts', 'railway.json'),
+    'catalog': ('tests/unit/*.test.mjs', 'railway.json'),
+    'n8n': ('tests/unit/*.test.mjs', 'tests/workflows/*.test.mjs', 'railway.json'),
+    'erp': ('bookstore_imports/tests/unit/test_*.py', 'scripts/tests/unit/test_*.py', 'railway.json'),
+    'enrichment': ('tests/unit/test_*.py', 'railway.json'),
     'payments': ('tests/unit/*.test.cjs',),
-    'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs'),
-    'pim': ('tests/unit/**Test.php',),
+    # promtool checks and tests the rules in verify-full; sync-check compares the
+    # agent with its copies, and tests/integration runs it against a real process.
+    'monitoring': ('tests/unit/*.test.cjs', 'tests/unit/*.test.mjs', 'agent/*.cjs',
+                   'prometheus/alerts.yml', 'prometheus/alerts.test.yml'),
+    # Railway deploys apps/pim/Dockerfile and PHP coverage builds its unit-test
+    # stage; the gate's Akeneo comes from test/integracion/docker/akeneo-api.Dockerfile.
+    'pim': ('tests/unit/**Test.php', 'Dockerfile', 'railway.json'),
 }
 # This module is also executed from the base Git object via stdin. Keep the
 # inventory here so a PR cannot edit the policy used to classify itself.
@@ -106,6 +113,7 @@ EDITORIAL = INTEGRATION + 'test_editorial.py::'
 ERP_VISIBILITY = INTEGRATION + 'test_secondhand.py::test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos'
 CATALOG_TEST = INTEGRATION + 'test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing'
 WEBHOOK = INTEGRATION + 'test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync'
+THEMA = INTEGRATION + 'test_thema.py::test_synopsis_change_is_classified_through_n8n_with_fake_claude'
 CHECKOUT = 'test/quality/tests/e2e/test_storefront.py::test_checkout_address_survives_abandoned_payment_and_retry[chromium]'
 SERVICES = {
     'checkout': ('directus', 'medusa', 'storefront'),
@@ -114,6 +122,15 @@ SERVICES = {
     'catalog': ('directus', 'akeneo', 'onix-sync'),
     'onix-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
     'used-event': ('directus', 'akeneo', 'onix-sync', 'medusa', 'n8n'),
+    'thema-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
+    'visual': ('directus', 'medusa', 'storefront'),
+}
+VISUAL_BASELINES = 'test/quality/baselines/'
+VISUAL_PAGE = 'test/quality/tests/visual/test_pages.py::test_visual_page'
+VISUAL_PAGES = ('home-/', 'catalog-/coleccion/todos', 'search-/busqueda?q=Atlas', 'cart-/bolsa', 'product-None')
+VISUAL_REFERENCES = {
+    VISUAL_BASELINES + page.split('-', 1)[0] + '-' + dimensions + '.png'
+    for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 CASES = {
     'checkout': (
@@ -128,20 +145,73 @@ CASES = {
     'catalog': (CATALOG_TEST,),
     'onix-event': (WEBHOOK,),
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
+    'thema-event': (THEMA,),
+    # An approved reference only counts once every visual page is compared against it.
+    'visual': tuple(f'{VISUAL_PAGE}[chromium-{page}-{size}]'
+                    for page in VISUAL_PAGES for size in ('desktop', 'mobile')),
 }
-HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push',
+# .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
+# .gitignore decides which untracked files the receipt fingerprint and the hooks see.
+# baseline-approval.yml requires a human label for regenerated visual references.
+HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json', '.gitignore',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
-           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml'}
+           '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml',
+           '.github/workflows/baseline-approval.yml'}
 
 
 def blocked(reason):
     return {'version': 2, 'mode': 'blocked', 'reasons': [reason]}
 
 
-def plan_paths(paths):
+# Every versioned n8n workflow has a route whose scenarios run it in a real n8n.
+# A route that exercises a different workflow of the same service does not count:
+# its scenario file must call this workflow's own webhook.
+WORKFLOW_ROUTES = {
+    'workflows/01-onix-a-akeneo.json': 'onix-event',
+    'workflows/03-segundazo-inventory.json': 'used-event',
+    'workflows/04-thema-clasificacion.json': 'thema-event',
+}
+
+
+def working_tree_reader(root=None):
+    base = root or git('.', 'rev-parse', '--show-toplevel').decode().strip()
+    def read(path):
+        try:
+            with open(os.path.join(base, path), encoding='utf-8') as source:
+                return source.read()
+        except OSError:
+            return None
+    return read
+
+
+def unexercised_workflow(rel, read):
+    """Why the workflow `rel` has no scenario that triggers it, or None."""
+    path = COMPONENTS['n8n'] + '/' + rel
+    text = read(path)
+    if text is None:
+        return None  # Deleted: nothing left to run.
+    try:
+        nodes = json.loads(text).get('nodes', [])
+    except (ValueError, AttributeError):
+        return path + ' no es un flujo JSON válido'
+    hooks = sorted({node.get('parameters', {}).get('path') for node in nodes
+                    if node.get('type') == 'n8n-nodes-base.webhook'} - {None})
+    if not hooks:
+        return path + ' no tiene un webhook que una prueba pueda disparar'
+    route = WORKFLOW_ROUTES[rel]
+    sources = [read(name) for name in sorted({node.split('::')[0] for node in CASES[route]})]
+    missing = [hook for hook in hooks
+               if not any(source and '/webhook/' + hook in source for source in sources)]
+    if missing:
+        return path + ': ningún escenario de ' + route + ' dispara ' + ', '.join(
+            '/webhook/' + hook for hook in missing)
+    return None
+
+
+def plan_paths(paths, read=None):
     if not paths:
         return blocked('No se pudo identificar ningún cambio')
-    apps, routes, pacts, unknown = set(), set(), set(), []
+    apps, routes, pacts, unknown, unexercised = set(), set(), set(), [], []
     for path in sorted(set(paths)):
         if review_document(path):
             continue
@@ -168,9 +238,27 @@ def plan_paths(paths):
                 apps.update(('n8n', 'catalog'))
                 pacts.add('n8n')
             continue
+        if path.startswith(VISUAL_BASELINES) and path.endswith('.png'):
+            apps.add('gate')
+            routes.add('visual')
+            continue
         if path == 'test/quality/extras.py':
             apps.add('gate')
-            routes.update(('erp-channel', 'onix-event', 'used-event'))
+            routes.update(('erp-channel', 'onix-event', 'used-event', 'thema-event'))
+            continue
+        if path == 'test/quality/scripts/fake-anthropic.mjs':
+            # Stands in for Claude in the gate's n8n; only flow 04 talks to it.
+            apps.add('gate')
+            routes.add('thema-event')
+            continue
+        if path == 'apps/libreria/railway.json':
+            # Shared Railway config of the three store services; no component owns it.
+            apps.update(STORES)
+            continue
+        if path == 'test/quality/compose.yaml':
+            # Defines every service of every route, so any edit reruns all of them.
+            apps.add('gate')
+            routes.update(CASES)
             continue
         owner = next((k for k,v in COMPONENTS.items() if path.startswith(v+'/')), None)
         if not owner:
@@ -178,7 +266,17 @@ def plan_paths(paths):
             continue
         rel = path[len(COMPONENTS[owner])+1:]
         apps.add(owner)
-        if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py'}:
+        if owner == 'n8n' and rel in WORKFLOW_ROUTES:
+            reason = unexercised_workflow(rel, read or working_tree_reader())
+            if reason:
+                unexercised.append(reason)
+        if owner in {'medusa', *STORES} and rel == 'telemetry/preload.cjs':
+            # Copy of apps/monitoring/agent; the gate's images do not load it.
+            apps.add('monitoring')
+            continue
+        # integration-scenarios.json is checked against pytest's collection by the gate's unit tests.
+        if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py',
+                                       'integration-scenarios.json'}:
             continue
         if any(fnmatch.fnmatchcase(rel, pattern) for pattern in INTERNAL.get(owner, ())):
             if owner in STORES:
@@ -191,13 +289,31 @@ def plan_paths(paths):
         elif owner == 'medusa' and rel.startswith(('src/api/admin/erpnext/', 'src/workflows/inventory-book/')):
             apps.add('erp')
             routes.add('erp-channel')
-        elif owner == 'medusa' and rel.startswith(('src/api/store/products/', 'src/api/store/featured-books/')):
+        elif owner == 'medusa' and rel.startswith(('src/api/store/products/', 'src/api/store/featured-books/',
+                                                    'src/api/store/ui-texts/', 'src/api/store/bookstore-auth/',
+                                                    'src/api/hooks/bookstore-auth/', 'src/lib/book-origin.ts')):
             apps.update(STORES)
             pacts.update(STORES)
             routes.add('store-api')
+        elif owner == 'medusa' and rel.startswith(('src/jobs/reconcile-pending-books.ts',
+                                                    'src/subscribers/import-stage-arrived.ts')):
+            apps.add('erp')
+            routes.add('erp-channel')
+        elif owner == 'medusa' and rel.startswith('src/api/hooks/mercadopago/'):
+            apps.update(('payments', *STORES))
+            routes.add('checkout')
+        elif owner == 'medusa' and (rel == 'src/lib/bookstore.ts' or rel.startswith('src/migration-scripts/')):
+            # Every store's channel, auth, payment return and ERP snapshot depend on
+            # them, and the gate's Medusa runs the migration scripts on boot.
+            apps.update(('erp', 'payments', *STORES))
+            pacts.update(STORES)
+            routes.update(('checkout', 'store-api', 'erp-channel', 'used-event'))
         elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
-                                          'bookstore_imports/bookstore_imports/bookstores.py'}:
+                                          'bookstore_imports/bookstore_imports/bookstores.py',
+                                          # Celesa imports decide each item's bookstore before Medusa sees it.
+                                          'bookstore_imports/bookstore_imports/catalog.py',
+                                          'bookstore_imports/bookstore_imports/setup.py'}:
             apps.add('medusa')
             routes.add('erp-channel')
         elif owner == 'n8n' and rel == 'workflows/01-onix-a-akeneo.json':
@@ -207,16 +323,30 @@ def plan_paths(paths):
         elif owner == 'n8n' and rel == 'workflows/03-segundazo-inventory.json':
             apps.add('medusa')
             routes.add('used-event')
+        elif owner == 'n8n' and rel == 'workflows/04-thema-clasificacion.json':
+            # Writes subjects through onix-sync; flow 01 then carries them to Akeneo.
+            apps.add('catalog')
+            routes.update(('thema-event', 'onix-event'))
+        elif owner == 'n8n' and rel in {'safe-start.mjs', 'Dockerfile'}:
+            # Decide which versioned workflows are imported and active on every boot.
+            apps.update(('catalog', 'medusa'))
+            pacts.add('n8n')
+            routes.update(('onix-event', 'used-event'))
         elif owner == 'catalog' and (rel == 'server.mjs' or rel.startswith(('src/', 'scripts/'))):
             apps.add('n8n')
             routes.add('onix-event')
             pacts.add('n8n')
-        elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py'}:
+        elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py',
+                                                 'enrichment/worker.py', 'enrichment/scrape.py',
+                                                 'enrichment/directus.py', 'enrichment/trotta.py',
+                                                 'enrichment/abada.py'}:
             continue
         else:
             unknown.append(path)
     if unknown:
         return blocked('Falta clasificar: ' + ', '.join(unknown))
+    if unexercised:
+        return blocked('Flujo sin prueba que lo ejecute: ' + '; '.join(unexercised))
     services = {s for r in routes for s in SERVICES[r]}
     scenarios = {n for r in routes for n in CASES[r]}
     return {'version': 2, 'mode': 'integration' if routes else 'component' if apps else 'review-only',
@@ -235,12 +365,22 @@ def impact_plan(root, base, head=None):
         paths += git(root, 'diff', '--name-only', '--no-renames', '-z', 'HEAD').split(b'\0')
         paths += git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')
     names = sorted({os.fsdecode(path) for path in paths if path})
-    result = plan_paths(names)
+    if head:
+        def read(path):
+            try:
+                return git(root, 'show', head + ':' + path).decode()
+            except subprocess.CalledProcessError:
+                return None
+    else:
+        read = working_tree_reader(root)
+    result = plan_paths(names, read)
     if document_only or result['mode'] == 'blocked':
         return result
     if result['mode'] == 'review-only':
         return blocked('Modo de archivo documental no permitido: ' + ', '.join(names))
 
+    baselines = {name for name in names if name.startswith(VISUAL_BASELINES)}
+    replacements = set()
     ranges = [(ancestor, head or 'HEAD')]
     if head is None:
         ranges.append(('HEAD',))
@@ -248,6 +388,11 @@ def impact_plan(root, base, head=None):
         raw = git(root, 'diff', '--raw', '--no-renames', '-z', *revision).split(b'\0')
         for header, name in zip(raw[::2], raw[1::2]):
             old_mode, new_mode = header.lstrip(b':').split()[:2]
+            path = os.fsdecode(name)
+            if path in baselines:
+                if old_mode != b'100644' or new_mode != b'100644':
+                    return blocked('Solo se pueden reemplazar referencias visuales existentes: ' + path)
+                replacements.add(path)
             if any(mode not in {b'000000', b'100644', b'100755'} for mode in (old_mode, new_mode)):
                 return blocked('Enlace o submódulo: ' + os.fsdecode(name))
             if old_mode != new_mode and b'100755' in (old_mode, new_mode):
@@ -257,14 +402,22 @@ def impact_plan(root, base, head=None):
             mode = os.lstat(os.path.join(root, os.fsdecode(value))).st_mode
             if not stat.S_ISREG(mode) or mode & 0o111:
                 return blocked('Modo de archivo no clasificado: ' + os.fsdecode(value))
+    if baselines and (baselines != replacements or not baselines <= VISUAL_REFERENCES
+                      or any(name not in baselines and not review_document(name) for name in names)):
+        return blocked('Las referencias visuales requieren un PR separado de solo PNG existentes y documentación')
     command = [sys.executable, '-', '--root', str(root), '--base', ancestor, '--output', 'json']
     if head:
         command += ['--head', head]
     guard = git(root, 'show', ancestor + ':.agent-workflow/diff_guard.py')
     findings = json.loads(subprocess.check_output(command, input=guard))
+    if baselines:
+        findings = [item for item in findings
+                    if item['rule'] != 'check-config' or item['path'] not in baselines]
     if findings:
         return blocked('Protección de la base: ' + ', '.join(
             finding['path'] + ' (' + finding['rule'] + ')' for finding in findings))
+    if baselines:
+        result['baseline_approval'] = True
     return result
 
 

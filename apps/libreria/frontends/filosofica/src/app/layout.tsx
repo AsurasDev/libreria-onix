@@ -6,6 +6,9 @@ import {
   Bricolage_Grotesque,
   Newsreader,
   JetBrains_Mono,
+  DM_Serif_Display,
+  Source_Serif_4,
+  IBM_Plex_Mono,
 } from "next/font/google"
 import "styles/globals.css"
 
@@ -31,6 +34,29 @@ const jetbrains = JetBrains_Mono({
   display: "swap",
 })
 
+// Filosófica's own type system (docs/design/filosofica/vrin.css). The tokens in
+// styles/filosofica.css read these variables inside .fi.
+const dmSerif = DM_Serif_Display({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-dm-serif",
+  display: "swap",
+})
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  style: ["normal", "italic"],
+  variable: "--font-source-serif",
+  display: "swap",
+})
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+  display: "swap",
+})
+
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteURL()),
   title: {
@@ -47,7 +73,7 @@ export default function RootLayout(props: { children: React.ReactNode }) {
       lang="es"
       data-mode="dark"
       data-bookstore={isSegundazo ? "segundazo-libros" : isFilosofica ? "filosofica" : "literaria"}
-      className={`${bricolage.variable} ${newsreader.variable} ${jetbrains.variable}`}
+      className={`${bricolage.variable} ${newsreader.variable} ${jetbrains.variable} ${dmSerif.variable} ${sourceSerif.variable} ${plexMono.variable}`}
     >
       <body>
         {process.env.STORE_TELEMETRY_ENABLED === "true" && (

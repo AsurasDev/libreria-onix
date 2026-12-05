@@ -227,6 +227,7 @@ def test_diff_guard_parsing_findings_collection_and_outputs(monkeypatch,capsys):
 def test_pr_gate_component_review_and_full_paths(tmp_path,monkeypatch):
     from quality import pr_gate as gate
     monkeypatch.setattr(gate,'STATE',tmp_path);monkeypatch.setattr(gate,'RECEIPT',tmp_path/'receipt.json');monkeypatch.setattr(gate,'fingerprint',lambda:'hash')
+    monkeypatch.setattr(gate,'record_free_fingerprint',lambda:'record-free');monkeypatch.setattr(gate,'git',lambda *args:'head')
     gate.validate_or_run('review-only',plan={'mode':'review-only'});data=json.loads(gate.RECEIPT.read_text());assert data['review_required'] is False
     monkeypatch.setattr(gate,'require_coverage',lambda:'coverage-digest')
     calls=[];monkeypatch.setattr(gate.subprocess,'run',lambda args,**kwargs:calls.append(args) or SimpleNamespace())
@@ -567,6 +568,14 @@ def test_risk_cli_commands_changed_files_and_fallback_scan(tmp_path, monkeypatch
     assert risk.changed_files(str(tmp_path), 'base', 'head') == ['docs/a.md', 'old.py', 'src/a.py']
     monkeypatch.setattr(risk, 'git', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('no git')))
     (tmp_path / '.git').mkdir(); (tmp_path / '.git/ignored').write_text('x')
+    walk = risk.os.walk
+
+    def reverse_walk(root):
+        for directory, subdirs, files in walk(root):
+            subdirs.sort(reverse=True)
+            yield directory, subdirs, sorted(files, reverse=True)
+
+    monkeypatch.setattr(risk.os, 'walk', reverse_walk)
     assert risk.tracked_files(str(tmp_path)) == ['agent-risk.yml', 'docs/a.md', 'src/a.py']
 
 
@@ -724,6 +733,18 @@ def test_quality_runner_additional_branch_outcomes(tmp_path, monkeypatch):
     runner.main()
     assert ('prepare', True) in events
     assert [event[1] for event in events if event[0] == 'tests'] == ['unit', 'visual', 'all']
+    # Unit suites ride along with a full run only: never with a single suite, a bring-up
+    # or the catalog path, which has its own runner.
+    (state / 'source.json').write_text('{}')
+    for argv, expected in [
+        (['run.py', 'test', '--path', 'core'], [('tests', 'visual'), ('tests', 'all')]),
+        (['run.py', 'up', '--path', 'core'], [('prepare', False)]),
+        (['run.py', 'all', '--path', 'directus-akeneo'], [('prepare', False), ('tests', 'all')]),
+    ]:
+        events.clear()
+        monkeypatch.setattr(sys, 'argv', argv)
+        runner.main()
+        assert [event[:2] for event in events] == expected, argv
     (state / 'fixture.json').unlink()
     monkeypatch.setattr(sys, 'argv', ['run.py', 'test', '--path', 'core'])
     with pytest.raises(RuntimeError, match='qa-up'): runner.main()

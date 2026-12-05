@@ -124,8 +124,12 @@ def test_every_action_is_pinned_to_a_full_commit_sha():
 def test_full_is_manual_and_scoped_checks_are_required():
     automatic = workflow('quality.yml')
     assert set(automatic['on']) == {'push', 'pull_request'}
-    assert set(automatic['jobs']['verify-pr']['needs']) == {'quality-gate','unit-coverage'}
+    assert set(automatic['jobs']['verify-pr']['needs']) == {'quality-gate','unit-coverage','baseline-approval'}
     assert automatic['jobs']['verify-pr']['if'] == 'always()'
+    approval = automatic['jobs']['baseline-approval']
+    assert approval['if'] == "needs.unit-coverage.outputs.baseline_approval == 'true'"
+    assert approval['uses'] == './.github/workflows/baseline-approval.yml'
+    assert approval['permissions'] == {'pull-requests': 'read'}
     manual = workflow('verify-full.yml')
     assert set(manual['on']) == {'workflow_dispatch'}
     assert 'make verify-full' in str(manual['jobs']['verify-full']['steps'])

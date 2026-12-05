@@ -1,0 +1,16 @@
+[
+  {
+    "id": "segundazo-retirado",
+    "path": "safe-start.mjs",
+    "find": "&& workflow.name === segundazoName",
+    "replace": "&& workflow.name !== segundazoName",
+    "why": "El arranque seguro desactivaría el flujo de inventario de Segundazo habilitado y mantendría activos los flujos retirados."
+  },
+  {
+    "id": "arranque-no-seguro",
+    "path": "safe-start.mjs",
+    "find": "safeStart: true,",
+    "replace": "safeStart: false,",
+    "why": "El informe de arranque dejaría de declarar el modo seguro del que dependen el entrypoint y las comprobaciones."
+  }
+]

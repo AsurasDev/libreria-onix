@@ -1,0 +1,593 @@
+/* ============================================
+   Filosófica — sistema visual (docs/design/filosofica/vrin.css)
+   Los tokens viven bajo .fi para no alterar las páginas que todavía
+   usan el estilo heredado de Literaria. Cada pieza nueva se monta dentro
+   de un elemento .fi (inicio, nav, pie).
+   ============================================ */
+
+.fi {
+  --paper: #E2DCCF;
+  --ink: #1B1814;
+  --spine: #A9A7A2;
+  --bg: #E2DCCF;
+  --fg: #1E1A16;
+  --fg-soft: #3D372F;
+  --fg-muted: #6E665A;
+  --accent: #C2914F;
+  --alt: #6B6458;
+  --gold: #C2914F;
+
+  --font-display: var(--font-dm-serif), "DM Serif Display", Georgia, serif;
+  --font-serif: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  --plate: url("./filosofica/plate.svg");
+  --plate-cover: url("./filosofica/plate-cover.svg");
+  --facets: url("./filosofica/facets.svg");
+
+  /* Sombreado facetado: tres planos sobre el color de fondo del bloque. */
+  --facet-shade:
+    linear-gradient(118deg, transparent 58%, color-mix(in oklab, var(--ink) 11%, transparent) 58%),
+    linear-gradient(62deg, color-mix(in oklab, #fff 14%, transparent) 0 24%, transparent 24%),
+    linear-gradient(160deg, transparent 70%, color-mix(in oklab, var(--ink) 7%, transparent) 70%);
+
+  /* Polígonos de los bloques facetados. */
+  --facet-clip: polygon(0 8%, 100% 0, 96% 100%, 3% 90%);
+  --facet-clip-tile: polygon(0 6%, 100% 0, 97% 100%, 3% 94%);
+
+  color: var(--fg);
+  font-family: var(--font-serif);
+}
+
+/* Bloque de acento facetado reutilizable. */
+.fi-facet {
+  background: var(--facet-shade), var(--facet-color, var(--accent));
+  clip-path: var(--facet-clip);
+}
+
+/* Superficie con textura de portada sobre un color (--surface). */
+.fi-plate {
+  background-color: var(--surface, var(--paper));
+  background-image: var(--plate-cover), var(--facets), linear-gradient(var(--paper), var(--paper));
+  background-size: cover, cover, auto;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.fi :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Navegación y logo (vrin.css: «Logo destacado») ---------- */
+.fi-nav {
+  align-items: center;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: .08em;
+  color: var(--fg);
+}
+.fi-nav .nav__account { font-family: var(--font-serif); color: var(--fg); }
+.fi-nav .nav__account:hover,
+.fi-nav .nav__cart:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.fi-nav .nav__brand {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(24px, 2.3vw, 34px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+.fi-nav .nav__brand .nav__brand-blk {
+  display: inline-block;
+  padding: .1em .42em .18em;
+  color: var(--ink);
+  background: var(--facet-shade), var(--accent);
+  clip-path: var(--facet-clip);
+  transition: background var(--t-fast, 240ms) var(--ease, ease), color var(--t-fast, 240ms) var(--ease, ease);
+}
+.fi-nav .nav__brand:hover .nav__brand-blk,
+.fi-nav .nav__brand:focus-visible .nav__brand-blk {
+  color: var(--paper);
+  background: var(--facet-shade), var(--ink);
+}
+
+/* ---------- Tarjeta de libro (vitrina.css «Tarjeta», minimal.css) ---------- */
+.vt-card {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(140px, 14vw, 200px);
+  scroll-snap-align: start;
+  z-index: 1;
+  transition: transform var(--t-base, 480ms) var(--ease, ease), z-index 0s var(--t-base, 480ms);
+}
+.vt-card:hover,
+.vt-card:focus-within {
+  transform: scale(1.14);
+  z-index: 5;
+  transition: transform var(--t-base, 480ms) var(--ease, ease), z-index 0s;
+}
+.vt-card__cover {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  padding: 12px 10px;
+  overflow: hidden;
+  text-decoration: none;
+  font-family: var(--font-display);
+}
+.vt-card__cover .book-cover-image { object-fit: cover; }
+.vt-card__foot {
+  font-family: var(--font-serif);
+  font-size: 8px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  opacity: .7;
+}
+.vt-card__foot--end { text-align: right; }
+/* The cover stays paper under the textures; the book color lives in the
+   faceted title block (vrin.css: .cover>div:not([class]) inherits it). */
+.vt-card__body {
+  display: grid;
+  gap: 4px;
+  margin-inline: -4px;
+  padding: .45em .6em .55em;
+  background: var(--facet-shade), var(--surface, var(--accent));
+  clip-path: var(--facet-clip-tile);
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease);
+}
+.vt-card__title {
+  font-size: clamp(14px, 1.2vw, 17px);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.vt-card__author { font-style: italic; font-size: 11px; }
+.vt-card:hover .vt-card__body,
+.vt-card:focus-within .vt-card__body { opacity: 0; }
+.vt-card .save-btn--card { position: absolute; top: 6px; right: 6px; z-index: 4; width: 30px; height: 30px; }
+
+.vt-card__ficha {
+  position: absolute;
+  left: 6px; right: 6px; bottom: 6px;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  padding: 12px 12px 10px;
+  color: var(--ink);
+  background: var(--facet-shade), var(--paper);
+  clip-path: polygon(0 4%, 100% 0, 98% 100%, 2% 97%);
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--ink) 22%, transparent);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease), transform var(--t-fast, 240ms) var(--ease, ease);
+}
+.vt-card:hover .vt-card__ficha,
+.vt-card:focus-within .vt-card__ficha { opacity: 1; transform: none; pointer-events: auto; }
+.vt-card__ficha-title { font-family: var(--font-display); font-size: 15px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.vt-card__ficha-author { font-family: var(--font-display); font-style: italic; font-size: 12px; }
+.vt-card__ficha-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+.vt-card__price { font-family: var(--font-serif); font-size: 12px; font-weight: 600; }
+.vt-card__add {
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--facet-shade), var(--accent);
+  padding: 5px 9px 6px;
+  clip-path: polygon(0 8%, 100% 0, 95% 100%, 4% 92%);
+}
+.vt-card__add:hover,
+.vt-card__add:focus-visible { background: var(--ink); color: var(--paper); }
+.vt-card__add:disabled { cursor: progress; opacity: .7; }
+.vt-card__status { font-family: var(--font-serif); font-size: 10px; color: var(--fg-soft); }
+.vt-card__status:empty { display: none; }
+
+/* Solo crece: sin ficha, el título de la portada sigue visible. */
+.mn-hover-zoom .vt-card__ficha { display: none; }
+.mn-hover-zoom .vt-card:hover .vt-card__body,
+.mn-hover-zoom .vt-card:focus-within .vt-card__body { opacity: 1; }
+
+@media (max-width: 860px) {
+  .vt-card { width: clamp(128px, 36vw, 170px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-card, .vt-card:hover, .vt-card:focus-within,
+  .vt-card__ficha, .vt-card__body { transition: none; }
+  .vt-card:hover, .vt-card:focus-within { transform: none; }
+}
+
+/* ---------- Filas horizontales (vitrina.css «Filas», minimal.css) ---------- */
+.mn-rows { padding-top: 8px; }
+.vt-row { position: relative; margin-top: 2px; }
+.vt-row:hover,
+.vt-row:focus-within { z-index: 4; }
+.vt-row__head { display: flex; align-items: baseline; gap: 14px; padding: 0 var(--pad-x, 20px); }
+.mn-row__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(18px, 1.6vw, 24px);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.vt-row__all {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--t-fast, 240ms) var(--ease, ease);
+}
+.vt-row__all:hover,
+.vt-row__all:focus-visible { border-color: var(--ink); }
+
+.vt-row__viewport { position: relative; }
+.vt-row__track {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 30px var(--pad-x, 20px) 34px;
+  scroll-padding-inline: var(--pad-x, 20px);
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.vt-row__track::-webkit-scrollbar { display: none; }
+
+.vt-row__arrow {
+  position: absolute;
+  top: 30px; bottom: 34px;
+  z-index: 6;
+  width: max(44px, calc(var(--pad-x, 20px) - 8px));
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease);
+}
+.vt-row__arrow--prev { left: 0; background: linear-gradient(to right, var(--bg) 35%, transparent); }
+.vt-row__arrow--next { right: 0; background: linear-gradient(to left, var(--bg) 35%, transparent); }
+.vt-row__viewport:hover .vt-row__arrow:not(:disabled),
+.vt-row__arrow:focus-visible { opacity: 1; }
+.vt-row__arrow:disabled { pointer-events: none; opacity: 0; }
+@media (hover: none) {
+  .vt-row__arrow { display: none; }
+}
+
+/* ---------- Top 10 (vitrina.css «Top 10») ---------- */
+.vt-row--top .vt-row__track { gap: 6px; }
+.vt-top { display: flex; align-items: flex-end; flex: 0 0 auto; scroll-snap-align: start; }
+.vt-top__n {
+  position: relative;
+  z-index: 0;
+  font-family: var(--font-display);
+  font-size: clamp(150px, 15vw, 230px);
+  line-height: .72;
+  letter-spacing: -0.06em;
+  color: var(--bg);
+  -webkit-text-stroke: 3px var(--ink);
+  text-shadow: 7px 7px 0 var(--accent);
+  margin-right: -0.16em;
+  user-select: none;
+}
+.vt-top:first-child .vt-top__n { margin-left: -0.04em; }
+.vt-top:nth-child(10) .vt-top__n { letter-spacing: -0.12em; }
+/* Números sólidos (home-config: topNumbers «solido»). */
+.mn-top-solid .vt-top__n { color: var(--ink); -webkit-text-stroke: 0; text-shadow: 6px 6px 0 var(--accent); }
+
+@media (max-width: 860px) {
+  .vt-top__n { font-size: clamp(120px, 34vw, 170px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-row__track { scroll-behavior: auto; }
+  .vt-row__arrow, .vt-row__all { transition: none; }
+}
+
+/* ---------- Inicio (minimal.css) ---------- */
+.mn {
+  padding-top: clamp(84px, 11vh, 110px);
+  padding-bottom: clamp(40px, 7vh, 80px);
+  background: var(--bg);
+  min-height: 80vh;
+}
+.mn__sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Barra de categorías ---------- */
+/* El Nav de la tienda no es fijo: la barra se queda pegada arriba del todo. */
+.mn-cats {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in oklab, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+.mn-cats__track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 14px var(--pad-x, 20px) 16px;
+  scrollbar-width: none;
+}
+.mn-cats__track::-webkit-scrollbar { display: none; }
+.mn-cat {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(150px, 13vw, 190px);
+  height: clamp(78px, 7.5vw, 96px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+  cursor: pointer;
+  color: var(--ink);
+  text-align: left;
+  background-color: var(--cat, var(--paper));
+  background-image: var(--plate-cover), var(--facets), linear-gradient(var(--paper), var(--paper));
+  background-size: cover, cover, auto;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: transform var(--t-fast, 240ms) var(--ease, ease), box-shadow var(--t-fast, 240ms) var(--ease, ease);
+}
+.mn-cat:hover,
+.mn-cat:focus-visible { transform: translateY(-3px); }
+.mn-cat:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mn-cat.is-active { box-shadow: 0 0 0 2px var(--ink), 6px 6px 0 var(--accent); }
+.mn-cat__name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.05;
+  background: var(--facet-shade), var(--cat, var(--accent));
+  padding: .25em .45em .3em;
+  clip-path: polygon(0 6%, 100% 0, 97% 100%, 3% 94%);
+}
+.mn-cat__n { font-family: var(--font-serif); font-size: 12px; background: var(--paper); padding: 2px 6px; }
+.mn-cat--search { background-image: var(--facets), linear-gradient(var(--paper), var(--paper)); }
+.mn-cat--search .mn-cat__name {
+  display: inline-flex;
+  align-items: center;
+  gap: .35em;
+  font-size: 18px;
+  background: var(--facet-shade), var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.mn-cat__icon { flex: none; }
+.mn-cat--saved .mn-cat__icon { font-size: 18px; line-height: 1; }
+
+/* Dos líneas (home-config: categoryLines 2): rejilla con flujo por columnas. */
+.mn-cats-2 .mn-cats__track {
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: 10px 12px;
+}
+.mn-cats-2 .mn-cat { height: clamp(58px, 5.2vw, 70px); }
+
+/* Categorías como texto (home-config: categoryStyle «texto»). */
+.mn-cats-text .mn-cat { width: auto; height: auto; padding: 6px 2px; border: 0; background: none; align-items: baseline; gap: 6px; }
+.mn-cats-text .mn-cat:hover,
+.mn-cats-text .mn-cat:focus-visible { transform: none; }
+.mn-cats-text .mn-cat__name { background: none; clip-path: none; padding: 0; font-size: 18px; border-bottom: 2px solid transparent; box-shadow: none; }
+.mn-cats-text .mn-cat.is-active { box-shadow: none; }
+.mn-cats-text .mn-cat.is-active .mn-cat__name { border-color: var(--ink); }
+.mn-cats-text .mn-cat__n { background: none; padding: 0; color: var(--fg-muted); }
+.mn-cats-text .mn-cats__track { gap: 22px; }
+.mn-cats-2.mn-cats-text .mn-cat { height: auto; }
+.mn-cats-2.mn-cats-text .mn-cats__track { gap: 6px 22px; }
+
+/* ---------- Cuadrícula de una categoría ---------- */
+.mn-grid { padding-top: 22px; }
+.mn-grid__books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 14vw, 200px), 1fr));
+  gap: 34px 22px;
+  padding: 26px var(--pad-x, 20px) 20px;
+}
+.mn-grid__books .vt-card { width: auto; }
+.mn-grid__empty {
+  padding: 26px var(--pad-x, 20px);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 20px;
+  color: var(--fg-soft);
+}
+
+@media (max-width: 860px) {
+  .mn-grid__books { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-cat, .mn-cat:hover, .mn-cat:focus-visible { transition: none; transform: none; }
+}
+
+/* ============================================
+   Buscador universal y categoría «Buscar» (minimal.css, mn-search)
+   El campo usa las clases footer-find del buscador heredado; .fi-find solo
+   ajusta la tipografía y el color al sistema de Filosófica. La cuadrícula
+   de resultados es la de las categorías (.mn-grid__books).
+   ============================================ */
+.fi-find .footer-find__input,
+.fi-find .footer-find__ghost { font-family: var(--font-display); }
+.fi-find .footer-find__go .dot { color: var(--accent); }
+.fi-find .footer-find__chips button { font-family: var(--font-serif); }
+.mn-search__find { padding: 0 var(--pad-x, 20px); }
+.mn-search__empty {
+  padding: 32px var(--pad-x, 20px);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 22px;
+  color: var(--fg-soft);
+}
+.mn-search__more {
+  display: inline-block;
+  margin: 0 var(--pad-x, 20px) 32px;
+  font-family: var(--font-serif);
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Autores y Editoriales (minimal.css, #62) ---------- */
+.mn-groups { padding-top: 22px; }
+.mn-groups__head { margin-top: 22px; }
+.mn-groups__books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 14vw, 200px), 1fr));
+  gap: 34px 22px;
+  padding: 26px var(--pad-x, 20px) 20px;
+}
+.mn-groups__books .vt-card { width: auto; }
+
+/* Barra de una sola línea con desvanecido en los bordes. */
+.mn-chipbar { display: flex; align-items: center; gap: 8px; padding: 0 var(--pad-x, 20px); }
+.mn-chips--line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 0;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.mn-chips--line::-webkit-scrollbar { display: none; }
+.mn-chipbar__arrow {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  transition: opacity var(--t-fast, 240ms) var(--ease, ease), background var(--t-fast, 240ms) var(--ease, ease);
+}
+.mn-chipbar__arrow:hover,
+.mn-chipbar__arrow:focus-visible { background: var(--facet-shade), var(--accent); }
+.mn-chipbar__arrow:disabled { opacity: .25; cursor: default; background: var(--paper); }
+@media (hover: none) {
+  .mn-chipbar__arrow { display: none; }
+}
+
+/* Autor: monograma facetado en el color de su obra. */
+.mn-author {
+  flex: 0 0 auto;
+  width: 118px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 4px 8px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  text-align: center;
+  scroll-snap-align: start;
+}
+.mn-author:first-child { margin-left: 20px; }
+.mn-author:last-child { margin-right: 20px; }
+.mn-author__img {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 104px;
+  background-color: var(--a, var(--accent));
+  background-image: var(--plate-cover), var(--facets), var(--facet-shade);
+  background-size: cover, cover, auto;
+  background-position: center;
+  clip-path: polygon(4% 0, 100% 5%, 96% 100%, 0 95%);
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform var(--t-fast, 240ms) var(--ease, ease);
+}
+.mn-author__ini {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  background: var(--facet-shade), var(--paper);
+  padding: .12em .28em .18em;
+  clip-path: polygon(0 6%, 100% 0, 95% 100%, 4% 94%);
+}
+.mn-author__mark { position: absolute; left: 8px; bottom: 4px; font-family: var(--font-display); font-size: 20px; opacity: .55; }
+.mn-author__name { font-family: var(--font-display); font-size: 13px; line-height: 1.1; max-width: 110px; text-wrap: balance; }
+.mn-author__n { font-family: var(--font-serif); font-size: 10px; letter-spacing: .06em; color: var(--fg-soft); }
+.mn-author:hover .mn-author__img,
+.mn-author:focus-visible .mn-author__img { transform: rotate(0deg) scale(1.06); }
+.mn-author.is-active .mn-author__img { transform: rotate(0deg) scale(1.08); }
+.mn-author.is-active .mn-author__ini { background: var(--facet-shade), var(--accent); }
+.mn-author.is-active .mn-author__name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* Editorial: sello circular facetado. */
+.mn-author--seal .mn-author__img {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  clip-path: none;
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px color-mix(in oklab, var(--ink) 40%, transparent);
+}
+.mn-author--seal .mn-author__ini { font-size: 26px; letter-spacing: -0.02em; }
+.mn-author--seal .mn-author__mark { left: 50%; bottom: 6px; transform: translateX(-50%); font-size: 14px; }
+
+@media (max-width: 860px) {
+  .mn-groups__books { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-chips--line { scroll-behavior: auto; }
+  .mn-author__img, .mn-chipbar__arrow { transition: none; }
+}
+
+/* ---------- ♡ Guardados (minimal.css, .mn-saved) ----------
+   La cabecera y la cuadrícula son las de las filas y categorías
+   (.vt-row__head, .mn-grid__books); aquí solo los estados vacíos. */
+.mn-saved__empty {
+  padding: 26px var(--pad-x, 20px) 10px;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.mn-saved__empty p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(20px, 2vw, 26px);
+  color: var(--fg-soft);
+  max-width: 40ch;
+}
+.mn-saved__cta {
+  font-family: var(--font-display);
+  font-size: 17px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--facet-shade), var(--accent);
+  padding: 10px 16px 12px;
+  clip-path: polygon(0 8%, 100% 0, 96% 100%, 3% 92%);
+}
+.mn-saved__cta:hover,
+.mn-saved__cta:focus-visible { background: var(--ink); color: var(--paper); }

@@ -110,6 +110,8 @@ def test_bootstrap_receipt_runs_adapters_and_binds_the_plan(tmp_path, monkeypatc
     monkeypatch.setattr(pr_gate, 'STATE', tmp_path)
     monkeypatch.setattr(pr_gate, 'RECEIPT', tmp_path / 'receipt.json')
     monkeypatch.setattr(pr_gate, 'fingerprint', lambda: 'source')
+    monkeypatch.setattr(pr_gate, 'record_free_fingerprint', lambda: 'record-free')
+    monkeypatch.setattr(pr_gate, 'git', lambda *args: 'head')
     monkeypatch.setattr(pr_gate, 'require_coverage', lambda expected=None: 'digest')
     monkeypatch.setattr(pr_gate.subprocess, 'run', lambda cmd, **kwargs: commands.append(cmd))
     pr_gate.validate_or_run('full', True, 'origin/main', plan)

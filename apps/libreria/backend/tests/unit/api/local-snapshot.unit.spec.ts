@@ -104,3 +104,15 @@ test("conflicts never update metadata and a failed new level removes its provisi
   const nullFailure = fixture(); nullFailure.inventory.createInventoryLevels.mockRejectedValue(null)
   await expect(POST(nullFailure.req, nullFailure.res)).rejects.toBeNull()
 })
+
+test("a dedicated backend other than Literaria refuses local stock before any write", async () => {
+  process.env.BOOKSTORE_ID = "segundazo-libros"
+  try {
+    const state = fixture()
+    await POST(state.req, state.res)
+    expect(state.response.status).toHaveBeenCalledWith(409)
+    expect(state.response.json).toHaveBeenCalledWith(expect.objectContaining({ code: "bookstore_mismatch" }))
+    expect(state.db.raw).not.toHaveBeenCalled()
+    expect(state.inventory.createInventoryItems).not.toHaveBeenCalled()
+  } finally { delete process.env.BOOKSTORE_ID }
+})

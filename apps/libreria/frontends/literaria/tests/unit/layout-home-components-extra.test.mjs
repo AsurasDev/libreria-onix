@@ -34,7 +34,8 @@ test('root layout exports branded metadata and toggles telemetry for each store 
         const module = createLoader({
           '@lib/store-brand': { ...identity, storeName: 'Marca', storeDescription: 'Descripción' }, '@lib/util/env': { getSiteURL: () => 'https://example.test' },
           'next/script': { __esModule: true, default: props => h('script', props) },
-          'next/font/google': { Bricolage_Grotesque: font('bricolage'), Newsreader: font('newsreader'), JetBrains_Mono: font('mono') },
+          // Filosófica reuses this test and also loads its own design fonts.
+          'next/font/google': { Bricolage_Grotesque: font('bricolage'), Newsreader: font('newsreader'), JetBrains_Mono: font('mono'), DM_Serif_Display: font('dm-serif'), Source_Serif_4: font('source-serif'), IBM_Plex_Mono: font('plex-mono') },
           'styles/globals.css': {},
         })('app/layout.tsx')
         assert.equal(module.metadata.title.default, 'Marca — Librería · Bogotá')

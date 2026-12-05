@@ -1,4 +1,5 @@
 import importlib.util, json, sys
+from types import SimpleNamespace
 from pathlib import Path
 import pytest
 from PIL import Image
@@ -34,7 +35,8 @@ def test_pr_receipt_requires_all_suites_exact_sources_scope_and_freshness():
 
 def test_changed_application_boundaries_select_observable_scenarios(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT/'.agent-workflow'))
-    from test_scope import plan_paths
+    from test_scope import plan_paths, working_tree_reader
+    read = working_tree_reader(ROOT)
     for path, mode, route in (
         ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', 'store-api'),
         ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', 'erp-channel'),
@@ -44,7 +46,7 @@ def test_changed_application_boundaries_select_observable_scenarios(monkeypatch)
         ('.github/workflows/quality.yml', 'component', None),
         ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', 'onix-event'),
     ):
-        plan = plan_paths([path])
+        plan = plan_paths([path], read=read)
         assert plan['mode'] == mode
         assert plan.get('routes', []) == ([route] if route else [])
 
@@ -84,6 +86,31 @@ def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
         assert not step.get('continue-on-error')
 
 
+@pytest.mark.parametrize('case', ['approved', 'old-comment', 'old-head', 'missing-label', 'bot', 'other-user'])
+def test_visual_approval_requires_the_owner_and_current_sha_from_live_github_data(tmp_path, case):
+    import os
+    import subprocess
+    import yaml
+    checker = yaml.safe_load((ROOT/'.github/workflows/baseline-approval.yml').read_text())
+    script = checker['jobs']['require-owner-approval']['steps'][0]['run']
+    sha, old = 'a' * 40, 'b' * 40
+    pr = {'state': 'open', 'head': {'sha': old if case == 'old-head' else sha},
+          'labels': [] if case == 'missing-label' else [{'name': 'referencias-aprobadas'}]}
+    comment = {'body': '/referencias-aprobadas ' + (old if case == 'old-comment' else sha),
+               'author_association': 'OWNER',
+               'user': {'id': 99 if case == 'other-user' else 42,
+                        'type': 'Bot' if case == 'bot' else 'User'}}
+    gh = tmp_path / 'gh'
+    gh.write_text('#!/bin/sh\ncase "$*" in *issues/*) printf "%s" "$COMMENTS";;'
+                  ' *pulls/*) printf "%s" "$PR";; *) exit 1;; esac\n')
+    gh.chmod(0o755)
+    env = {**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+           'PR': json.dumps(pr), 'COMMENTS': json.dumps([[], [comment]]),
+           'GITHUB_REPOSITORY': 'example/books', 'PR_NUMBER': '101', 'PR_HEAD': sha, 'OWNER_ID': '42'}
+    result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
+    assert (result.returncode == 0) == (case == 'approved'), result.stdout + result.stderr
+
+
 def test_ci_enforces_ninety_percent_coverage_for_every_application():
     import yaml
     workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
@@ -100,6 +127,12 @@ def test_ci_enforces_ninety_percent_coverage_for_every_application():
     upload=next(step for step in job['steps'] if 'upload-artifact' in step.get('uses',''))
     assert upload['with']['path']=='.local-quality/coverage/summary.json'
     assert upload['with']['if-no-files-found']=='error'
+    diagnostics=next(step for step in job['steps'] if step.get('with',{}).get('name')=='unit-coverage-diagnostics')
+    assert diagnostics['if']==f"failure() && steps.{measure['id']}.outcome == 'failure'"
+    assert diagnostics['with']['include-hidden-files'] is True
+    assert diagnostics['with']['path'].splitlines()==[
+        '.local-quality/coverage/summary.json', '.local-quality/coverage/*/tests.log',
+    ]
     makefile=(ROOT/'Makefile').read_text()
     assert 'test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)' in makefile
     runner=(ROOT/'test/unit-coverage/run.py').read_text()
@@ -235,3 +268,94 @@ def test_deployment_inputs_must_be_tracked_even_when_present_but_ignored(tmp_pat
     (tmp_path/'.gitignore').write_text('')
     subprocess.run(['git','-C',str(tmp_path),'add','app/telemetry/preload.cjs'],check=True)
     assert check(tmp_path)==[{'path':'app'}]
+
+
+@pytest.mark.parametrize('path,record',[
+    ('PROGRESS.md',True),('docs/validaciones/informe.md',True),
+    ('docs/plantillas/akeneo-railway-template/ESTADO.md',True),
+    ('docs/validaciones/sub/informe.md',False),('docs/validaciones/datos.json',False),
+    ('apps/libreria/PROGRESS.md',False),('README.md',False),('AGENTS.md',False),
+    ('docs/adr/0001-decision.md',False),('docs/runbooks/production.md',False),
+])
+def test_only_named_record_documents_are_records(path,record):
+    from quality.pr_gate import record_document
+    assert record_document(path) is record
+
+
+def test_receipt_survives_record_only_commits_and_nothing_else(tmp_path):
+    import subprocess
+    from quality import pr_gate as gate
+    def git(*args):return subprocess.check_output(['git','-C',str(tmp_path),*args],text=True).strip()
+    git('init','-q');git('config','user.name','Quality');git('config','user.email','quality@example.com')
+    (tmp_path/'docs/validaciones').mkdir(parents=True)
+    for name in ('PROGRESS.md','app.py','README.md','docs/validaciones/informe.md'):
+        (tmp_path/name).write_text('first\n')
+    git('add','.');git('commit','-qm','validated')
+    receipt={'head':git('rev-parse','HEAD'),'record_free_hash':gate.record_free_fingerprint(tmp_path)}
+    exact=gate.fingerprint(tmp_path)
+    assert gate.record_only_update(receipt,tmp_path)
+
+    (tmp_path/'PROGRESS.md').write_text('progress\n');(tmp_path/'docs/validaciones/informe.md').write_text('report\n')
+    git('commit','-qam','record progress')
+    assert gate.fingerprint(tmp_path)!=exact
+    assert gate.record_only_update(receipt,tmp_path)
+
+    (tmp_path/'docs/validaciones/nuevo.md').write_text('new report\n')
+    assert gate.record_only_update(receipt,tmp_path)
+    (tmp_path/'README.md').write_text('changed\n')
+    assert not gate.record_only_update(receipt,tmp_path)
+    git('checkout','--','README.md')
+    (tmp_path/'notes.txt').write_text('untracked source\n')
+    assert not gate.record_only_update(receipt,tmp_path)
+    (tmp_path/'notes.txt').unlink()
+    (tmp_path/'app.py').chmod(0o755)
+    assert not gate.record_only_update(receipt,tmp_path)
+    (tmp_path/'app.py').chmod(0o644)
+
+    (tmp_path/'app.py').write_text('second\n');git('commit','-qam','code')
+    assert not gate.record_only_update(receipt,tmp_path)
+    git('reset','-q','--hard','HEAD~1')
+    assert gate.record_only_update(receipt,tmp_path)
+
+    # Rewritten history: same files, but the validated commit is no longer an ancestor.
+    git('checkout','-q','--orphan','rewritten');git('commit','-qm','rewritten')
+    assert gate.record_free_fingerprint(tmp_path)==receipt['record_free_hash']
+    assert not gate.record_only_update(receipt,tmp_path)
+    assert not gate.record_only_update({'head':receipt['head']},tmp_path)
+    assert not gate.record_only_update({'record_free_hash':receipt['record_free_hash']},tmp_path)
+
+
+def test_plan_comparison_ignores_only_record_paths():
+    from quality.pr_gate import valid_receipt, without_records
+    plan={'version':2,'mode':'integration','coverage':['backend'],'reasons':['PROGRESS.md','apps/x.ts']}
+    receipt={'source_hash':'abc','path':'impact','passed':['impact','coverage'],'coverage_summary_sha256':'d',
+             'finished_at':100,'plan':{**plan,'reasons':['apps/x.ts']}}
+    assert without_records(plan)['reasons']==['apps/x.ts']
+    assert valid_receipt(receipt,'abc','impact',now=101,plan=plan)
+    assert not valid_receipt(receipt,'abc','impact',now=101,plan={**plan,'reasons':['apps/x.ts','apps/y.ts']})
+    assert not valid_receipt(receipt,'abc','impact',now=101,plan={**plan,'coverage':['gate']})
+    blocked={'version':2,'mode':'blocked','reasons':['Falta clasificar: PROGRESS.md']}
+    assert without_records(blocked)==blocked and without_records(None) is None
+
+
+@pytest.mark.parametrize('record_only',[True,False])
+def test_gate_reuses_a_receipt_only_after_record_only_changes(record_only,tmp_path,monkeypatch,capsys):
+    from quality import pr_gate as gate
+    receipt=tmp_path/'receipt.json'
+    stored={'source_hash':'validated','head':'h','record_free_hash':'r','path':'impact','passed':['impact','coverage'],
+            'coverage_summary_sha256':'d','plan':{'version':2,'mode':'component','coverage':['gate'],'reasons':['a.py']},
+            'finished_at':__import__('time').time()}
+    receipt.write_text(json.dumps(stored))
+    monkeypatch.setattr(gate,'RECEIPT',receipt)
+    monkeypatch.setattr(gate,'fingerprint',lambda:'after-progress-commit')
+    monkeypatch.setattr(gate,'record_only_update',lambda previous:record_only and previous==stored)
+    monkeypatch.setitem(sys.modules,'impact_run',SimpleNamespace(execute=lambda *a:None))
+    monkeypatch.setattr(gate,'clean',lambda root:pytest.fail('ran the validation again'))
+    plan={**stored['plan'],'reasons':['PROGRESS.md','a.py']}
+    if record_only:
+        gate.validate_or_run('impact',plan=plan)
+        assert 'solo cambiaron documentos de registro' in capsys.readouterr().out
+        assert json.loads(receipt.read_text())==stored
+    else:
+        with pytest.raises(BaseException,match='ran the validation again'):gate.validate_or_run('impact',plan=plan)
+        assert not receipt.exists()

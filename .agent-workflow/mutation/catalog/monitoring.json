@@ -1,0 +1,16 @@
+[
+  {
+    "id": "despliegue-sin-terminal",
+    "path": "deploy-service.py",
+    "find": "or not sys.stdin.isatty():",
+    "replace": "or sys.stdin.isatty():",
+    "why": "Un agente o un job de CI sin terminal podría desplegar en producción con solo CONFIRM_PRODUCTION=yes."
+  },
+  {
+    "id": "producto-no-comprable",
+    "path": "synthetic/runner.mjs",
+    "find": "|| !await add.isEnabled()",
+    "replace": "&& !await add.isEnabled()",
+    "why": "La sonda sintética daría por buena una ficha con el botón de compra deshabilitado."
+  }
+]

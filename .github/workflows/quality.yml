@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
+      baseline_approval: ${{ steps.plan.outputs.baseline_approval }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -36,6 +37,7 @@ jobs:
           jq -e --arg rev "$policy_revision" --slurpfile base .local-quality/base-plan.json \
             '.policy_revision == $rev and del(.policy_revision, .base_policy) == $base[0] and (.version == 2 or (.base_policy == 1 and .mode == "full" and (has("version") | not)))' .local-quality/impact.json
           echo "mode=$(jq -r .mode .local-quality/impact.json)" >> "$GITHUB_OUTPUT"
+          echo "baseline_approval=$(jq -r '.baseline_approval // false' .local-quality/impact.json)" >> "$GITHUB_OUTPUT"
           cat .local-quality/impact.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         if: steps.plan.outputs.mode != 'review-only'
@@ -46,6 +48,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Measure selected coverage
+        id: coverage
         if: steps.plan.outputs.mode != 'review-only'
         run: |
           corepack enable
@@ -59,6 +62,15 @@ jobs:
           include-hidden-files: true
           path: .local-quality/coverage/summary.json
           if-no-files-found: error
+      - name: Upload failed coverage diagnostics
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure() && steps.coverage.outcome == 'failure'
+        with:
+          name: unit-coverage-diagnostics
+          include-hidden-files: true
+          path: |
+            .local-quality/coverage/summary.json
+            .local-quality/coverage/*/tests.log
   quality-gate:
     name: quality-gate
     needs: unit-coverage
@@ -103,14 +115,27 @@ jobs:
             .local-quality/pacts/*.json
           include-hidden-files: true
           if-no-files-found: error
+  baseline-approval:
+    needs: unit-coverage
+    if: needs.unit-coverage.outputs.baseline_approval == 'true'
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/baseline-approval.yml
   verify-pr:
     name: verify-pr
-    needs: [unit-coverage, quality-gate]
+    needs: [unit-coverage, quality-gate, baseline-approval]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - name: Require both successful checks for this revision
+      - name: Require successful checks for this revision
         env:
           COVERAGE_RESULT: ${{ needs.unit-coverage.result }}
           QUALITY_RESULT: ${{ needs.quality-gate.result }}
-        run: test "$COVERAGE_RESULT" = success && test "$QUALITY_RESULT" = success
+          BASELINE_REQUIRED: ${{ needs.unit-coverage.outputs.baseline_approval }}
+          BASELINE_RESULT: ${{ needs.baseline-approval.result }}
+        run: |
+          test "$COVERAGE_RESULT" = success
+          test "$QUALITY_RESULT" = success
+          if [ "$BASELINE_REQUIRED" = true ]; then
+            test "$BASELINE_RESULT" = success
+          fi
