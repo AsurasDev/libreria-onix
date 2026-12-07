@@ -7,22 +7,44 @@ spec=importlib.util.spec_from_file_location('dora',ROOT/'.agent-workflow/dora.py
 dora=importlib.util.module_from_spec(spec);spec.loader.exec_module(dora)
 
 
-def pr_event(action='closed',merged=True,base='main'):
-    return {'action':action,'pull_request':{'number':18,'merged':merged,'base':{'ref':base}}}
-
-
 def issue_event(action,labels=('incident',),label=None):
     payload={'action':action,'issue':{'number':7,'labels':[{'name':n} for n in labels]}}
     if label:payload['label']={'name':label}
     return payload
 
 
-def test_only_merges_into_the_default_branch_are_deployments():
-    assert dora.decide('pull_request_target',pr_event())==('pr',18)
-    assert dora.decide('pull_request_target',pr_event(merged=False))==('none',None)
-    assert dora.decide('pull_request_target',pr_event(base='release'))==('none',None)
-    assert dora.decide('pull_request_target',pr_event(base='trunk'),'trunk')==('pr',18)
-    assert dora.decide('pull_request_target',pr_event(action='opened'))==('none',None)
+def test_only_updates_to_the_default_branch_are_processed():
+    payload = {'ref': 'refs/heads/main', 'before': 'a' * 40, 'after': 'b' * 40}
+    assert dora.decide('push', payload) == ('push', ('a' * 40, 'b' * 40))
+    assert dora.decide('push', {**payload, 'ref': 'refs/heads/release'}) == ('none', None)
+    assert dora.decide('push', {**payload, 'ref': 'refs/tags/main'}) == ('none', None)
+    assert dora.decide('push', {**payload, 'created': True}) == ('none', None)
+    assert dora.decide('push', {**payload, 'deleted': True}) == ('none', None)
+    assert dora.decide('push', {**payload, 'ref': 'refs/heads/trunk'}, 'trunk')[0] == 'push'
+
+
+def test_push_records_only_merges_landed_in_this_push(monkeypatch):
+    def pull(number, oid, branch='main', merged_at='2026-11-06T22:00:00Z'):
+        return {'id': f'p{number}', 'number': number, 'baseRefName': branch,
+                'mergedAt': merged_at, 'mergeCommit': {'oid': oid},
+                'createdAt': '2026-11-06T12:00:00Z', 'commits': {'nodes': []}}
+
+    def page(nodes, cursor=None):
+        return {'repository': {'object': {'associatedPullRequests': {
+            'nodes': nodes, 'pageInfo': {'hasNextPage': cursor is not None, 'endCursor': cursor},
+        }}}}
+
+    pages = {
+        ('first', None): page([pull(10, 'older'), pull(11, 'first', 'develop')], 'next'),
+        ('first', 'next'): page([pull(12, 'first'), pull(13, 'first', merged_at=None)]),
+        ('second', None): page([pull(12, 'first'), pull(14, 'second')]),
+        ('direct-push', None): page([]),
+    }
+    monkeypatch.setattr(dora, 'graphql', lambda token, query, args: pages[args['oid'], args['cursor']])
+    records = dora.fetch_push('token', 'owner/repo', 'main', ['first', 'second', 'direct-push'])
+    assert [(item, record['number'], record['lead']) for item, record in records] == [
+        ('p12', 12, 10.0), ('p14', 14, 10.0),
+    ]
 
 
 def test_only_issues_labeled_incident_are_incidents():
