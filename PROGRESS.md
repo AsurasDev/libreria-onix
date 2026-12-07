@@ -1,5 +1,10 @@
 # PROGRESS
 
+## Registro automático de DORA desde main
+
+- El workflow detecta los PR fusionados mediante pushes a `main`. El script recorre los commits nuevos por primer padre y verifica con GitHub que cada PR se fusionó en esa rama con el SHA correspondiente.
+- Cuando se incorpore el ajuste, ejecutar una vez `dora` manualmente para recuperar los merges omitidos por el bloqueo de `pull_request_target` y confirmar los registros en GitHub Projects.
+
 ## CI limitado a smoke y DORA — fase 1
 
 - Se retiran `Quality`, `verify-full`, `project-status` y la aprobación automática de referencias de `.github/workflows/`. Las definiciones se conservan como fixtures para las pruebas del harness. Los comandos de verificación local siguen disponibles.
