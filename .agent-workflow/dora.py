@@ -73,6 +73,9 @@ def decide(event_name, payload, default_branch="main"):
     Returns a push range, an incident number, or an action without arguments."""
     action = payload.get("action")
     if event_name == "workflow_dispatch":
+        number = (payload.get("inputs") or {}).get("incident_number")
+        if number and int(number) > 0:
+            return "issue", int(number)
         return "backfill", None
     if (event_name == "push" and payload.get("ref") == "refs/heads/" + default_branch
             and not (payload.get("created") or payload.get("deleted"))):
@@ -101,7 +104,8 @@ def _pr_dict(node):
 
 def fetch_one(token, repo, kind, number):
     owner, name = repo.split("/")
-    field, fields = ("pullRequest", PR_FIELDS) if kind == "pr" else ("issue", ISSUE_FIELDS)
+    field, fields = ("pullRequest", PR_FIELDS) if kind == "pr" else (
+        "issue", ISSUE_FIELDS + " labels(first: 100) { nodes { name } }")
     data = graphql(token, """
       query($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) { %s(number: $number) { %s } }
@@ -110,6 +114,8 @@ def fetch_one(token, repo, kind, number):
     if not repository or not repository.get(field):
         raise RuntimeError("%s #%s is not readable: PROJECT_TOKEN needs read access to %s" % (kind, number, repo))
     node = repository[field]
+    if kind == "issue" and not any(label["name"] == INCIDENT_LABEL for label in node["labels"]["nodes"]):
+        raise RuntimeError("Issue #%s must have the incident label" % number)
     return node["id"], (deploy_record(_pr_dict(node)) if kind == "pr" else incident_record(node))
 
 
