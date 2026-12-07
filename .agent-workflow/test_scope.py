@@ -103,6 +103,8 @@ INTERNAL = {
     # stage; the gate's Akeneo comes from test/integracion/docker/akeneo-api.Dockerfile.
     'pim': ('tests/unit/**Test.php', 'Dockerfile', 'railway.json'),
 }
+# The home receives its catalog from the page and only controls presentation.
+INTERNAL['filosofica'] += ('src/modules/filosofica/components/home/FilosoficaHome.tsx',)
 # This module is also executed from the base Git object via stdin. Keep the
 # inventory here so a PR cannot edit the policy used to classify itself.
 COMPONENTS.update(gate='test/quality', pim='apps/pim')
@@ -282,7 +284,9 @@ def plan_paths(paths, read=None):
             if owner in STORES:
                 pacts.add(owner)
             continue
-        if owner in STORES and rel.startswith(('src/', 'tests/integration/')):
+        # The Pact runner executes this exact consumer file for each storefront.
+        if owner in STORES and (rel.startswith(('src/', 'tests/integration/'))
+                                or rel == 'tests/pact/consumer/catalog.test.mjs'):
             apps.add('medusa')
             routes.add('checkout' if owner == 'literaria' and ('checkout' in rel or 'cart' in rel) else 'store-api')
             pacts.add(owner)

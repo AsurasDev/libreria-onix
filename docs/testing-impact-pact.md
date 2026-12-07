@@ -11,6 +11,8 @@ La selección se calcula sobre el diff y la política versionada de la rama base
 
 Un cambio en estilos de Literaria selecciona esa tienda y su contrato consumidor. El selector de dirección añade Medusa y el checkout real de Literaria. Un cambio en el puente de inventario de ERPNext comprueba en la API pública de Medusa qué canal ve el ejemplar. El recorrido ONIX comprueba el webhook desde Directus, n8n y el estado final en Akeneo. El plan distingue componentes sujetos a cobertura de servicios necesarios para preparar los datos de prueba.
 
+El componente de presentación `FilosoficaHome.tsx` y su prueba de categorías seleccionan las comprobaciones y el Pact consumidor de Filosófica. Los cambios en el cliente de catálogo, las rutas HTTP o `tests/pact/consumer/catalog.test.mjs` activan la integración con Medusa y la verificación del contrato del consumidor contra el proveedor real.
+
 Las modificaciones mixtas se validan con la unión de sus componentes, servicios y casos. Una base sin política v2, un diff vacío o una ruta sin clasificación bloquean el gate. Para incorporar una frontera nueva, la rama base debe disponer primero de una regla revisada y de un escenario que observe su efecto.
 
 **Cada flujo de n8n debe ejecutarse.**
