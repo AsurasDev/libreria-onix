@@ -22,7 +22,7 @@ El workflow los crea la primera vez que se ejecuta.
 
 ## Cuándo se actualiza
 
-- Al fusionar un PR en `main`.
+- Con cada push a `main`, el workflow revisa los commits que llegaron a la rama y registra solo los PR fusionados en ese push.
 - Al abrir, etiquetar con `incident`, cerrar o reabrir una issue de incidente.
 - A mano: Actions → `dora` → **Run workflow** recalcula todos los PR fusionados y todos los incidentes. Úsalo la primera vez y si se pierde algún dato.
 
