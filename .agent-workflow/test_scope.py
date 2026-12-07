@@ -156,7 +156,8 @@ CASES = {
 HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json', '.gitignore',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
            '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml',
-           '.github/workflows/baseline-approval.yml', '.github/workflows/dora.yml'}
+           '.github/workflows/baseline-approval.yml', '.github/workflows/dora.yml',
+           '.github/workflows/smoke.yml'}
 
 
 def blocked(reason):
