@@ -172,12 +172,12 @@ const homeLoader = (wishlist, react = React) => createLoader({
   './HomeViews': { __esModule: true, default: ({ view, books, countryCode, groupPages, savedBooks }) => h('div', { 'data-view': view, 'data-books': books.length, 'data-country': countryCode, 'data-pages': groupPages ? JSON.stringify(groupPages) : undefined, 'data-saved': savedBooks ? savedBooks.map(b => b.id).join(',') : String(savedBooks) }) },
 })('modules/filosofica/components/home/FilosoficaHome.tsx')
 
-test('#60: the home starts on the rows, under the config classes, and counts saved books when signed in', async () => {
+test('#60: the home exposes the collections anchor, starts on the rows, and counts saved books when signed in', async () => {
   const books = [book('1'), book('2', { collection: 'etica' })]
   // #63: 'x' no se vende en esta tienda; la ficha cuenta lo que muestra Guardados.
   const { default: FilosoficaHome } = homeLoader({ signedIn: true, state: { saved: new Set(['2', 'x']), known: true } })
   const html = await renderHtml(h(FilosoficaHome, { books, demand: { 1: 2 }, countryCode: 'co' }))
-  assert.match(html, /^<div class="fi mn mn-cats-2"><h1 class="mn__sr">Filosófica — libros de filosofía<\/h1><nav class="mn-cats"/)
+  assert.match(html, /^<div id="colecciones" class="fi mn mn-cats-2"><h1 class="mn__sr">Filosófica — libros de filosofía<\/h1><nav class="mn-cats"/)
   assert.match(html, /<div id="mn-panel" role="tabpanel" aria-label="Portadas destacadas"><div data-rows="2" data-demand="\{&quot;1&quot;:2\}" data-top="true"><\/div><\/div>/)
   assert.match(html, /Guardados<\/span><span class="mn-cat__n">1<\/span>/)
   assert.doesNotMatch(html, /aria-selected="true"/)
