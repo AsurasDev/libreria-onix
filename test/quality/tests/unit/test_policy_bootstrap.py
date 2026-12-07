@@ -9,7 +9,7 @@ import sys
 import pytest
 import yaml
 
-from test_test_scope import ROOT, SCRIPT, repo  # noqa: F401 (shared fixture)
+from test_test_scope import RETIRED_WORKFLOWS, ROOT, SCRIPT, repo  # noqa: F401 (shared fixture)
 
 V1_FULL = {'mode': 'full', 'components': [], 'pacts': [], 'integration_path': 'full',
            'reasons': ['Shared, configuration or unclassified path: .agent-workflow/project_status.py']}
@@ -52,7 +52,7 @@ def test_other_base_verdicts_stay_blocked(repo, plan):
 def test_ci_accepts_bootstrap_only_when_it_matches_the_base_verdict():
     if not shutil.which('jq'):
         pytest.fail('jq is required to evaluate the CI plan check')
-    steps = yaml.safe_load((ROOT / '.github/workflows/quality.yml').read_text())['jobs']['unit-coverage']['steps']
+    steps = yaml.safe_load((RETIRED_WORKFLOWS / 'quality.yml').read_text())['jobs']['unit-coverage']['steps']
     script = next(step['run'] for step in steps if step.get('id') == 'plan')
     expression = re.search(r"base-plan\.json \\\s*'([^']+)'", script).group(1)
 

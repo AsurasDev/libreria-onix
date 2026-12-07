@@ -6,6 +6,7 @@ import pytest, yaml
 
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
 WORKFLOWS=ROOT/'.github/workflows'
+RETIRED_WORKFLOWS=Path(__file__).parent/'fixtures/retired-workflows'
 
 
 def load(name,path):
@@ -109,20 +110,26 @@ def test_monitoring_deploy_script_refuses_without_confirmation():
 
 # ---- CI: one Docker gate, pinned actions, labels never cancel verify-pr -------------
 
-def workflow(name):
-    data=yaml.safe_load((WORKFLOWS/name).read_text())
+def retired_workflow(name):
+    data=yaml.safe_load((RETIRED_WORKFLOWS/name).read_text())
     data['on']=data.pop(True,data.get('on'))
     return data
 
 
 def test_every_action_is_pinned_to_a_full_commit_sha():
-    for path in WORKFLOWS.glob('*.yml'):
+    for path in [*WORKFLOWS.glob('*.yml'), *RETIRED_WORKFLOWS.glob('*.yml')]:
         for uses in re.findall(r'^\s*-?\s*uses:\s*(\S+)',path.read_text(),re.M):
             assert uses.startswith('./') or re.fullmatch(r'[\w.-]+/[\w./-]+@[0-9a-f]{40}',uses), f'{path.name}: {uses}'
 
 
-def test_full_is_manual_and_scoped_checks_are_required():
-    automatic = workflow('quality.yml')
+def test_only_smoke_and_dora_are_installed_as_workflows():
+    assert {path.name for path in WORKFLOWS.iterdir() if path.suffix in {'.yml', '.yaml'}} == {
+        'smoke.yml', 'dora.yml',
+    }
+
+
+def test_retired_quality_and_manual_workflow_contracts():
+    automatic = retired_workflow('quality.yml')
     assert set(automatic['on']) == {'push', 'pull_request'}
     assert set(automatic['jobs']['verify-pr']['needs']) == {'quality-gate','unit-coverage','baseline-approval'}
     assert automatic['jobs']['verify-pr']['if'] == 'always()'
@@ -130,14 +137,14 @@ def test_full_is_manual_and_scoped_checks_are_required():
     assert approval['if'] == "needs.unit-coverage.outputs.baseline_approval == 'true'"
     assert approval['uses'] == './.github/workflows/baseline-approval.yml'
     assert approval['permissions'] == {'pull-requests': 'read'}
-    manual = workflow('verify-full.yml')
+    manual = retired_workflow('verify-full.yml')
     assert set(manual['on']) == {'workflow_dispatch'}
     assert 'make verify-full' in str(manual['jobs']['verify-full']['steps'])
-    assert 'Quality' in workflow('project-status.yml')['on']['workflow_run']['workflows']
+    assert 'Quality' in retired_workflow('project-status.yml')['on']['workflow_run']['workflows']
 
 
 def test_automatic_jobs_use_the_base_policy_and_never_select_full():
-    body = (WORKFLOWS/'quality.yml').read_text()
+    body = (RETIRED_WORKFLOWS/'quality.yml').read_text()
     assert 'make qa-pr-check BASE="$BASE_SHA"' in body
     assert 'pr_gate.py plan --base "$BASE_SHA"' in body
     for forbidden in ('make verify-full','make qa-ci','QA_PATH=full','--path full'):

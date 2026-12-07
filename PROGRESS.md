@@ -1,5 +1,10 @@
 # PROGRESS
 
+## CI limitado a smoke y DORA — fase 1
+
+- Se retiran `Quality`, `verify-full`, `project-status` y la aprobación automática de referencias de `.github/workflows/`. Las definiciones se conservan como fixtures para las pruebas del harness. Los comandos de verificación local siguen disponibles.
+- La fase 2 queda pendiente de configurar `SMOKE_ENVIRONMENTS` y recuperar el registro de merges de DORA afectado por la política de GitHub para `pull_request_target`.
+
 ## Referencias visuales del inicio de Literaria — 1 de diciembre de 2026
 
 - Las referencias `test/quality/baselines/home-1280x900.png` y `home-390x844.png` estaban desfasadas desde 708101a (adorno de tinta y cursiva de «lo que se escribe»). Por eso fallaban las pruebas visuales de cualquier PR que ejecutara la portada (0,43 % y 0,69 % de diferencia).
