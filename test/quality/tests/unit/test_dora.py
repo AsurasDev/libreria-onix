@@ -1,6 +1,8 @@
 import importlib.util, sys
 from pathlib import Path
 
+import pytest
+
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
 sys.path.insert(0,str(ROOT/'.agent-workflow'))
 spec=importlib.util.spec_from_file_location('dora',ROOT/'.agent-workflow/dora.py')
@@ -54,6 +56,18 @@ def test_only_issues_labeled_incident_are_incidents():
         assert dora.decide('issues',issue_event(action))==('issue',7)
         assert dora.decide('issues',issue_event(action,labels=('bug',)))==('none',None)
     assert dora.decide('workflow_dispatch',{})==('backfill',None)
+    assert dora.decide('workflow_dispatch', {'inputs': {'incident_number': '7'}}) == ('issue', 7)
+    assert dora.decide('workflow_dispatch', {'inputs': {'incident_number': '0'}}) == ('backfill', None)
+
+
+def test_recording_a_single_issue_checks_its_incident_label(monkeypatch):
+    issue = {'id': 'i', 'number': 7, 'createdAt': '2026-12-07T00:00:00Z',
+             'state': 'OPEN', 'labels': {'nodes': []}}
+    monkeypatch.setattr(dora, 'graphql', lambda *args: {'repository': {'issue': issue}})
+    with pytest.raises(RuntimeError, match='must have the incident label'):
+        dora.fetch_one('token', 'owner/repo', 'issue', 7)
+    issue['labels']['nodes'].append({'name': 'incident'})
+    assert dora.fetch_one('token', 'owner/repo', 'issue', 7)[1]['dora'] == 'Incidente'
 
 
 def test_lead_time_starts_at_the_first_commit_and_week_is_the_iso_week_of_the_merge():
