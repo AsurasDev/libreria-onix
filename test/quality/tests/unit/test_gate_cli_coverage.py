@@ -538,14 +538,23 @@ def test_dora_project_creation_options_records_and_main(tmp_path, monkeypatch, c
     event = tmp_path / 'event.json'
     event.write_text(json.dumps({'repository': {'default_branch': 'main'}}))
     monkeypatch.setenv('PROJECT_TOKEN', 't'); monkeypatch.setenv('PROJECT_OWNER', 'o'); monkeypatch.setenv('PROJECT_NUMBER', '1'); monkeypatch.setenv('GITHUB_REPOSITORY', 'o/r')
-    monkeypatch.setattr(dora, 'fetch_all', lambda *a: [('one', {'dora': dora.DEPLOY, 'kind': 'pr', 'number': 2, 'week': '2026-W01', 'lead': 4})])
+    output = tmp_path / 'output'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setattr(dora, 'fetch_all', lambda *a: [('one', {
+        'dora': dora.DEPLOY, 'kind': 'pr', 'number': 2, 'week': '2026-W01', 'month': '2026-01', 'lead': 4,
+    })])
     recorded = []
+    summaries = []
     class FakeProject:
         def __init__(self, *args): pass
         def record(self, *args): recorded.append(args)
+        def record_summaries(self, rows): summaries.extend(rows)
     monkeypatch.setattr(dora, 'Project', FakeProject)
     assert dora.main(['--event-name', 'workflow_dispatch', '--event-path', str(event)]) == 0
     assert recorded and '1 items recorded' in capsys.readouterr().out
+    assert output.read_text() == 'updated=true\n'
+    assert dora.main(['--summaries', '--event-name', 'workflow_dispatch', '--event-path', str(event)]) == 0
+    assert {row[1] for row in summaries} == {dora.WEEK_SUMMARY, dora.MONTH_SUMMARY}
 
 
 def test_risk_cli_commands_changed_files_and_fallback_scan(tmp_path, monkeypatch, capsys):

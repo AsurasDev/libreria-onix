@@ -1,5 +1,10 @@
 # PROGRESS
 
+## Resúmenes DORA por semana y mes
+
+- Se incorpora una fila por período en GitHub Projects con PR fusionados, incidentes registrados y promedios de tiempo hasta merge y recuperación. La automatización actualiza el borrador existente de cada período.
+- Tras fusionar el cambio, ejecutar DORA manualmente para actualizar el histórico y verificar el agrupamiento semanal y mensual.
+
 ## Tablero DORA y smoke por servicio
 
 - Se documentaron las vistas de entrega a main, tiempo hasta merge, incidentes y recuperación en GitHub Projects.
