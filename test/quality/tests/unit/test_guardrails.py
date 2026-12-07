@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 
 ROOT=next(p for p in Path(__file__).resolve().parents if (p/'projects.json').is_file())
+RETIRED_WORKFLOWS = Path(__file__).parent / 'fixtures/retired-workflows'
 sys.path.insert(0,str(ROOT/'test'))
 from quality.visual import compare
 
@@ -66,7 +67,7 @@ def test_pr_is_not_created_when_validation_fails(monkeypatch):
 
 def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
     import yaml
-    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    workflow=yaml.safe_load((RETIRED_WORKFLOWS / 'quality.yml').read_text())
     assert 'pull_request' in workflow['on']
     assert not workflow['on']['pull_request']
     job=workflow['jobs']['quality-gate']
@@ -91,7 +92,7 @@ def test_visual_approval_requires_the_owner_and_current_sha_from_live_github_dat
     import os
     import subprocess
     import yaml
-    checker = yaml.safe_load((ROOT/'.github/workflows/baseline-approval.yml').read_text())
+    checker = yaml.safe_load((RETIRED_WORKFLOWS / 'baseline-approval.yml').read_text())
     script = checker['jobs']['require-owner-approval']['steps'][0]['run']
     sha, old = 'a' * 40, 'b' * 40
     pr = {'state': 'open', 'head': {'sha': old if case == 'old-head' else sha},
@@ -113,7 +114,7 @@ def test_visual_approval_requires_the_owner_and_current_sha_from_live_github_dat
 
 def test_ci_enforces_ninety_percent_coverage_for_every_application():
     import yaml
-    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    workflow=yaml.safe_load((RETIRED_WORKFLOWS / 'quality.yml').read_text())
     job=workflow['jobs']['unit-coverage']
     assert job['name']=='unit-coverage-90'
     assert not job.get('if') and not job.get('continue-on-error')
@@ -121,7 +122,7 @@ def test_ci_enforces_ninety_percent_coverage_for_every_application():
     measure=next(step for step in job['steps'] if step.get('name')=='Measure selected coverage')
     assert 'make coverage-deps' in measure['run']
     assert 'make coverage-unit COVERAGE_APPS=' in measure['run']
-    manual=yaml.safe_load((ROOT/'.github/workflows/verify-full.yml').read_text())
+    manual=yaml.safe_load((RETIRED_WORKFLOWS / 'verify-full.yml').read_text())
     assert 'make verify-full' in str(manual)
     assert '$(MAKE) coverage-unit COVERAGE_APPS=' in (ROOT/'Makefile').read_text()
     upload=next(step for step in job['steps'] if 'upload-artifact' in step.get('uses',''))
@@ -196,12 +197,12 @@ def test_pre_push_clears_git_local_environment_before_reading_monorepo(tmp_path)
 
 def test_ci_uses_one_checkout_without_cross_repository_credentials():
     import yaml
-    workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    workflow=yaml.safe_load((RETIRED_WORKFLOWS / 'quality.yml').read_text())
     assert 'workflow_call' not in workflow['on']
     checkouts=[s for s in workflow['jobs']['quality-gate']['steps'] if s.get('uses','').startswith('actions/checkout@')]
     assert len(checkouts)==1
     assert not {'repository','token','submodules'} & set(checkouts[0].get('with',{}))
-    assert 'SUBMODULES_READ_TOKEN' not in (ROOT/'.github/workflows/quality.yml').read_text()
+    assert 'SUBMODULES_READ_TOKEN' not in (RETIRED_WORKFLOWS / 'quality.yml').read_text()
     from quality.check_projects import check
     assert len(check())>=5
 

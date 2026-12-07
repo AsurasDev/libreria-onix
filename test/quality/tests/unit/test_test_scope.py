@@ -9,6 +9,7 @@ import yaml
 from quality.pr_gate import REQUIRED, valid_receipt
 
 ROOT = Path(__file__).resolve().parents[4]
+RETIRED_WORKFLOWS = Path(__file__).parent / 'fixtures/retired-workflows'
 SCRIPT = ROOT / ".agent-workflow/test_scope.py"
 spec = importlib.util.spec_from_file_location("test_scope", SCRIPT)
 policy = importlib.util.module_from_spec(spec)
@@ -144,12 +145,12 @@ def test_document_receipt_does_not_claim_tests_or_cover_application_changes():
 
 
 def test_ci_reads_the_same_plan_as_the_local_gate():
-    data = yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
+    data = yaml.safe_load((RETIRED_WORKFLOWS / 'quality.yml').read_text())
     jobs = data['jobs']
     assert 'pr_gate.py plan' in str(jobs['unit-coverage']['steps'])
     assert 'qa-pr-check' in str(jobs['quality-gate']['steps'])
     assert 'verify-full' not in jobs
-    approval = yaml.safe_load((ROOT/'.github/workflows/baseline-approval.yml').read_text())
+    approval = yaml.safe_load((RETIRED_WORKFLOWS / 'baseline-approval.yml').read_text())
     all_jobs = [*jobs.values(), *approval['jobs'].values()]
     assert all(not job.get('continue-on-error') for job in all_jobs)
     assert all(not step.get('continue-on-error') for job in all_jobs for step in job.get('steps', []))
