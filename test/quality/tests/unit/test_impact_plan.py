@@ -10,6 +10,9 @@ spec = importlib.util.spec_from_file_location('impact_policy', ROOT/'.agent-work
 policy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(policy)
 
+FILOSOFICA = 'apps/libreria/frontends/filosofica'
+FILOSOFICA_HOME = f'{FILOSOFICA}/src/modules/filosofica/components/home/FilosoficaHome.tsx'
+
 
 @pytest.mark.parametrize('store', policy.STORES)
 def test_isolated_storefront_uses_its_own_checks_and_consumer_pact(store):
@@ -21,6 +24,56 @@ def test_isolated_storefront_uses_its_own_checks_and_consumer_pact(store):
     assert plan['components'] == [f'apps/libreria/frontends/{store}']
     assert plan['pacts'] == [store]
     assert plan['scenarios'] == []
+
+
+def test_filosofica_home_presentation_only_uses_its_component_checks():
+    plan = policy.plan_paths([
+        FILOSOFICA_HOME,
+        f'{FILOSOFICA}/tests/unit/filosofica-categories.test.mjs',
+    ])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == [FILOSOFICA]
+    assert plan['coverage'] == ['filosofica']
+    assert plan['pacts'] == ['filosofica']
+    assert plan['services'] == plan['routes'] == plan['scenarios'] == []
+
+
+@pytest.mark.parametrize('path', [
+    'src/app/api/catalog-search/route.ts',
+    'src/lib/data/catalog-client.mjs',
+    'src/modules/filosofica/data/demand.ts',
+    'src/modules/filosofica/lib/saved-data.ts',
+])
+def test_filosofica_home_with_an_api_boundary_retains_medusa_integration(path):
+    plan = policy.plan_paths([FILOSOFICA_HOME, f'{FILOSOFICA}/{path}'])
+    assert plan['mode'] == 'integration'
+    assert plan['components'] == ['apps/libreria/backend', FILOSOFICA]
+    assert plan['coverage'] == ['backend', 'filosofica']
+    assert plan['pacts'] == ['filosofica']
+    assert plan['services'] == ['directus', 'medusa']
+    assert plan['routes'] == ['store-api']
+    assert plan['scenarios'] == sorted(policy.CASES['store-api'])
+
+
+@pytest.mark.parametrize('store', policy.STORES)
+def test_storefront_catalog_pact_runs_against_its_provider(store):
+    storefront = f'apps/libreria/frontends/{store}'
+    plan = policy.plan_paths([f'{storefront}/tests/pact/consumer/catalog.test.mjs'])
+    assert plan['mode'] == 'integration'
+    assert plan['components'] == ['apps/libreria/backend', storefront]
+    assert plan['pacts'] == [store]
+    assert plan['services'] == ['directus', 'medusa']
+    assert plan['routes'] == ['store-api']
+    assert plan['scenarios'] == sorted(policy.CASES['store-api'])
+    assert len(plan['scenarios']) == 2
+
+
+@pytest.mark.parametrize('store', policy.STORES)
+def test_unregistered_storefront_pact_is_blocked(store):
+    path = f'apps/libreria/frontends/{store}/tests/pact/consumer/checkout.test.mjs'
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'blocked'
+    assert plan['reasons'] == [f'Falta clasificar: {path}']
 
 
 def test_two_isolated_apps_do_not_trigger_full_stack():

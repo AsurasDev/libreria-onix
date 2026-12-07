@@ -39,7 +39,7 @@ const FilosoficaHome = ({ books, demand, countryCode, groupPages, savedBooks = n
   const classes = ["fi", "mn", ...homeConfigClasses(HOME_CONFIG)].join(" ")
 
   return (
-    <div className={classes}>
+    <div id="colecciones" className={classes}>
       <h1 className="mn__sr">Filosófica — libros de filosofía</h1>
       <CategoryBar tabs={tabs} active={active} onPick={(key) => setActive((current) => toggleCategory(current, key))} />
       <div
