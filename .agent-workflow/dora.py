@@ -32,6 +32,8 @@ import os
 import re
 import subprocess
 import sys
+from collections import defaultdict
+from statistics import mean
 
 from project_status import graphql
 
@@ -39,6 +41,8 @@ INCIDENT_LABEL = "incident"
 DORA_FIELD, WEEK_FIELD = "DORA", "Semana"
 LEAD_FIELD, RECOVERY_FIELD = "Lead time (h)", "Recuperación (h)"
 DEPLOY, INCIDENT = "Despliegue", "Incidente"
+WEEK_SUMMARY, MONTH_SUMMARY = "Resumen semanal", "Resumen mensual"
+MERGES_FIELD, INCIDENTS_FIELD = "PR fusionados", "Incidentes registrados"
 
 
 def parse_time(value):
@@ -58,13 +62,31 @@ def deploy_record(pr):
     """pr: number, mergedAt, createdAt and the authoredDate of its first commit (or None)."""
     start = pr.get("firstCommitAt") or pr["createdAt"]
     return {"kind": "pr", "number": pr["number"], "dora": DEPLOY, "week": week_label(pr["mergedAt"]),
+            "month": parse_time(pr["mergedAt"]).strftime("%Y-%m"),
             "lead": hours_between(start, pr["mergedAt"])}
 
 
 def incident_record(issue):
     closed = issue.get("closedAt") if issue.get("state", "").upper() == "CLOSED" else None
     return {"kind": "issue", "number": issue["number"], "dora": INCIDENT, "week": week_label(issue["createdAt"]),
+            "month": parse_time(issue["createdAt"]).strftime("%Y-%m"),
             "recovery": hours_between(issue["createdAt"], closed) if closed else None}
+
+
+def period_summaries(records):
+    periods = defaultdict(list)
+    for row in records:
+        periods[(WEEK_SUMMARY, row["week"])].append(row)
+        periods[(MONTH_SUMMARY, row["month"])].append(row)
+    for (kind, period), rows in sorted(periods.items()):
+        merges = [row["lead"] for row in rows if row["dora"] == DEPLOY]
+        incidents = [row["recovery"] for row in rows if row["dora"] == INCIDENT]
+        recoveries = [hours for hours in incidents if hours is not None]
+        yield f"DORA · {kind} · {period}", kind, {
+            MERGES_FIELD: len(merges), INCIDENTS_FIELD: len(incidents),
+            LEAD_FIELD: round(mean(merges), 1) if merges else None,
+            RECOVERY_FIELD: round(mean(recoveries), 1) if recoveries else None,
+        }
 
 
 def decide(event_name, payload, default_branch="main"):
@@ -199,11 +221,13 @@ class Project(object):
     def __init__(self, token, owner, number):
         self.token, self.owner, self.number = token, owner, number
         self._load()
+        self.ensure_fields(((DORA_FIELD, "SINGLE_SELECT", [DEPLOY, INCIDENT]),
+                            (WEEK_FIELD, "SINGLE_SELECT", []),
+                            (LEAD_FIELD, "NUMBER", None), (RECOVERY_FIELD, "NUMBER", None)))
+
+    def ensure_fields(self, fields):
         changed = False
-        for name, data_type, options in ((DORA_FIELD, "SINGLE_SELECT", [DEPLOY, INCIDENT]),
-                                         (WEEK_FIELD, "SINGLE_SELECT", []),
-                                         (LEAD_FIELD, "NUMBER", None),
-                                         (RECOVERY_FIELD, "NUMBER", None)):
+        for name, data_type, options in fields:
             if name not in self.fields:
                 self._create_field(name, data_type, options)
                 changed = True
@@ -255,25 +279,65 @@ class Project(object):
                   (WEEK_FIELD, {"singleSelectOptionId": self.option_id(WEEK_FIELD, record["week"])})]
         number_field = LEAD_FIELD if record["dora"] == DEPLOY else RECOVERY_FIELD
         number = record.get("lead") if record["dora"] == DEPLOY else record.get("recovery")
-        if number is not None:
-            values.append((number_field, {"number": number}))
+        values.append((number_field, {"number": number} if number is not None else None))
+        self.set_values(item, values)
+
+    def set_values(self, item, values):
         for name, value in values:
-            graphql(self.token, """
-              mutation($project: ID!, $item: ID!, $field: ID!, $value: ProjectV2FieldValue!) {
-                updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
-                  value: $value}) { projectV2Item { id } }
-              }""", {"project": self.id, "item": item, "field": self.fields[name]["id"], "value": value})
-        if number is None:
-            # A reopened incident is not recovered yet.
-            graphql(self.token, """
-              mutation($project: ID!, $item: ID!, $field: ID!) {
-                clearProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field}) {
-                  projectV2Item { id } }
-              }""", {"project": self.id, "item": item, "field": self.fields[number_field]["id"]})
+            variables = {"project": self.id, "item": item, "field": self.fields[name]["id"]}
+            if value is None:
+                graphql(self.token, """
+                  mutation($project: ID!, $item: ID!, $field: ID!) {
+                    clearProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field}) {
+                      projectV2Item { id }
+                    }
+                  }""", variables)
+            else:
+                graphql(self.token, """
+                  mutation($project: ID!, $item: ID!, $field: ID!, $value: ProjectV2FieldValue!) {
+                    updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
+                      value: $value}) { projectV2Item { id } }
+                  }""", {**variables, "value": value})
+
+    def record_summaries(self, summaries):
+        self.ensure_fields(((MERGES_FIELD, "NUMBER", None), (INCIDENTS_FIELD, "NUMBER", None)))
+        existing = {}
+        cursor = None
+        while True:
+            data = graphql(self.token, """
+              query($project: ID!, $cursor: String) {
+                node(id: $project) { ... on ProjectV2 {
+                  items(first: 100, after: $cursor) {
+                    pageInfo { hasNextPage endCursor }
+                    nodes { id content { ... on DraftIssue { title } } }
+                  }
+                } }
+              }""", {"project": self.id, "cursor": cursor})["node"]["items"]
+            for item in data["nodes"]:
+                title = (item["content"] or {}).get("title")
+                if title:
+                    existing[title] = item["id"]
+            if not data["pageInfo"]["hasNextPage"]:
+                break
+            cursor = data["pageInfo"]["endCursor"]
+
+        for title, kind, numbers in summaries:
+            item = existing.get(title)
+            if item is None:
+                item = graphql(self.token, """
+                  mutation($input: AddProjectV2DraftIssueInput!) {
+                    addProjectV2DraftIssue(input: $input) { projectItem { id } }
+                  }""", {"input": {"projectId": self.id, "title": title}})["addProjectV2DraftIssue"]["projectItem"]["id"]
+            values = [(DORA_FIELD, {"singleSelectOptionId": self.option_id(DORA_FIELD, kind)})]
+            values.extend((field, {"number": number} if number is not None else None)
+                          for field, number in numbers.items())
+            self.set_values(item, values)
+            print(f"Resumen DORA guardado: {title}")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="record DORA metrics in the Project")
+    parser.add_argument("--summaries", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--event-name", default=os.environ.get("GITHUB_EVENT_NAME", ""))
     parser.add_argument("--event-path", default=os.environ.get("GITHUB_EVENT_PATH", ""))
@@ -294,6 +358,10 @@ def main(argv=None):
         print("::error::PROJECT_TOKEN, PROJECT_OWNER and PROJECT_NUMBER are required")
         return 1
     repo = os.environ["GITHUB_REPOSITORY"]
+    if args.summaries:
+        records = [record for _, record in fetch_all(token, repo, default_branch)]
+        Project(token, owner, int(project_number)).record_summaries(period_summaries(records))
+        return 0
     if action == "backfill":
         found = fetch_all(token, repo, default_branch)
     elif action == "push":
@@ -309,6 +377,9 @@ def main(argv=None):
         print("DORA %s %s #%s %s %s" % (record["dora"], record["kind"], record["number"], record["week"],
                                          record.get("lead", record.get("recovery"))))
     print("%d items recorded" % len(found))
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as fh:
+            print("updated=true", file=fh)
     return 0
 
 

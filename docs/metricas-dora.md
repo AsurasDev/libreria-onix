@@ -29,6 +29,10 @@ El workflow los crea la primera vez que se ejecuta.
 
 ## Gráficas y vistas en GitHub Projects
 
+Las vistas **DORA · Semanal** y **DORA · Mensual** tienen una fila por período con PR fusionados, promedio de horas hasta merge, incidentes registrados y promedio de recuperación de los incidentes cerrados. Cada resumen usa la fecha de fusión del PR o de apertura del incidente en UTC. Las celdas de tiempo quedan vacías si no hay mediciones en el período.
+
+El job `summaries` actualiza un borrador por período después de registrar entregas o incidentes. Estos resúmenes usan los registros del repositorio y no calculan tasas de producción sin datos que vinculen los despliegues y los incidentes.
+
 En [Insights](https://github.com/users/AsurasDev/projects/2/insights), configura estas gráficas con los campos existentes.
 
 | Gráfica | Filtro | Eje X | Valor |
