@@ -1,5 +1,10 @@
 # PROGRESS
 
+## Tablero DORA y smoke por servicio
+
+- Se documentaron las vistas de entrega a main, tiempo hasta merge, incidentes y recuperación en GitHub Projects.
+- El smoke automático prepara un resumen por servicio a partir de los estados de Railway para el SHA desplegado. Tras fusionarlo en main, habilitar `SMOKE_ENVIRONMENTS` y verificar el primer evento terminal de Railway.
+
 ## Registro automático de DORA desde main
 
 - El workflow detecta los PR fusionados mediante pushes a `main`. El script recorre los commits nuevos por primer padre y verifica con GitHub que cada PR se fusionó en esa rama con el SHA correspondiente.

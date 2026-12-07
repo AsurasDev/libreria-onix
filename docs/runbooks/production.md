@@ -35,8 +35,9 @@ Railway llama al healthcheck solo durante el despliegue: si la versión nueva no
 1. Cada SHA del PR ejecuta automáticamente `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full`. Los cuatro checks y la rama actualizada son obligatorios en el ruleset de `main`; no se exige aprobación humana ni etiqueta. Antes de crear el PR, `make qa-pr-check` y `make pr` (ver `AGENTS.md`).
 2. La persona fusiona. Railway despliega `main`; con **Wait for CI** activado espera a GitHub Actions del commit fusionado y no despliega si fallan.
 3. El healthcheck de Railway debe pasar antes de cambiar el tráfico; si falla, sigue activo el despliegue anterior.
-4. Tras el despliegue, Railway envía `deployment_status` y `.github/workflows/smoke.yml` ejecuta `make verify-smoke` contra la URL del entorno: `/health`, `/version` y el commit esperado. Solo hace GET. Corre automáticamente únicamente para los entornos listados en la variable de repositorio `SMOKE_ENVIRONMENTS` (nombres exactos separados por comas: backend y las tres tiendas); a mano, con `workflow_dispatch`, siempre. A 2026-11-04 GitHub no tiene deployments registrados (Railway despliega sin crearlos), así que el evento no llega: deja la variable sin definir y lanza el smoke a mano hasta que Railway publique deployments en GitHub.
-5. La persona observa errores, latencia y el monitor sintético (`store_synthetic_success`) durante la ventana acordada y luego ejecuta `project-status` con `smoke_passed` y `observed`.
+4. Tras el despliegue, Railway envía un `deployment_status` del entorno. El workflow consulta los estados de Railway del mismo SHA y comprueba `/health` y `/version` para los servicios web que reportaron éxito. El resumen distingue smoke aprobado, fallido u omitido.
+5. Para habilitar el flujo automático, configura la variable de repositorio `SMOKE_ENVIRONMENTS` con el nombre exacto `libreria-medusa / production`. El evento del entorno trae una URL al panel de Railway y los dominios públicos de backend, Literaria, Filosófica y Segundazo se definen en `.agent-workflow/smoke_release.py`. El smoke manual acepta una URL y un SHA.
+6. La persona observa errores, latencia y el monitor sintético (`store_synthetic_success`) durante la ventana acordada.
 
 Comprobación manual de una tienda:
 

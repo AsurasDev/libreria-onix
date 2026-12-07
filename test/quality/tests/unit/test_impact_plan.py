@@ -253,6 +253,7 @@ def test_known_harness_change_and_mixed_frontiers():
     approval = policy.plan_paths(['.github/workflows/baseline-approval.yml'])
     assert approval['mode'] == 'component' and approval['components'] == ['test/quality']
     assert policy.plan_paths(['.github/workflows/dora.yml'])['coverage'] == ['gate']
+    assert policy.plan_paths(['.github/workflows/smoke.yml'])['coverage'] == ['gate']
     assert policy.plan_paths(['.github/workflows/other.yml'])['mode'] == 'blocked'
     ignore = policy.plan_paths(['.gitignore'])
     assert ignore['mode'] == 'component' and ignore['components'] == ['test/quality']
