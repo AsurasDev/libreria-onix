@@ -316,6 +316,13 @@ def test_known_harness_change_and_mixed_frontiers():
     assert not 'storefront' in plan['services']
 
 
+@pytest.mark.parametrize('path', ['.github/workflows/dora.yml', '.github/workflows/smoke.yml'])
+def test_release_workflows_select_the_quality_gate(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == ['test/quality']
+
+
 def test_review_only_has_no_test_commands_or_fake_success():
     plan = policy.plan_paths(['AGENTS.md', 'docs/adr/decision.md'])
     assert plan['mode'] == 'review-only'
