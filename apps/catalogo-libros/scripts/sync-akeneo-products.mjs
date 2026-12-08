@@ -12,7 +12,7 @@ const since = argument('since');
 const isbns = argument('isbn')?.split(',').map((value) => value.trim()).filter(Boolean) ?? null;
 const log = (message) => process.stdout.write(`${message}\n`);
 
-export async function syncProducts({ since = null, isbns = null } = {}) {
+export async function syncProducts({ since = null, isbns = null, reportMissingIsbns = false } = {}) {
   const pool = poolFromEnvironment();
   const client = akeneoClientFromEnvironment();
   const report = {
@@ -24,6 +24,10 @@ export async function syncProducts({ since = null, isbns = null } = {}) {
   try {
     const books = await readBooks(pool, { since, isbns });
     report.books = books.length;
+    if (reportMissingIsbns && isbns?.length) {
+      const found = new Set(books.map(({ isbn13 }) => isbn13));
+      report.missingIsbns = [...new Set(isbns)].filter((isbn) => !found.has(isbn));
+    }
     if (!books.length) return report;
 
     const mapped = books.map(toAkeneoProduct);
@@ -84,14 +88,17 @@ export async function syncProducts({ since = null, isbns = null } = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const report = await syncProducts({ since, isbns });
+  if (isbns?.length === 0) throw new Error('--isbn requiere al menos un ISBN.');
+  const report = await syncProducts({ since, isbns, reportMissingIsbns: true });
+  const missingIsbns = report.missingIsbns ?? [];
   log('\n── Sincronización de productos ──');
   log(`  libros leídos en Directus: ${report.books}`);
+  if (missingIsbns.length) log(`  ISBN no encontrados en Directus: ${missingIsbns.join(', ')}`);
   log(`  opciones dinámicas: ${report.options}`);
   log(`  productos: ${report.products.ok} correctos, ${report.products.failed} fallidos`);
   if (report.products.failed) {
     log(`  errores:\n${JSON.stringify(report.products.errors, null, 2)}`);
   }
   log(`  asociaciones: ${report.associations.ok} correctas, ${report.associations.failed} fallidas`);
-  process.exit(report.products.failed ? 1 : 0);
+  process.exit(report.products.failed || missingIsbns.length ? 1 : 0);
 }

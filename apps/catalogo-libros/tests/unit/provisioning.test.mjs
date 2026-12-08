@@ -70,6 +70,56 @@ test('orphan audit defaults to dry run and blocks empty or unconfirmed destructi
   assert.match(empty.error?.message ?? '', /borrado total/); assert.equal(closed, 4);
 });
 
+test('targeted Akeneo CLI synchronizes available books and fails for ISBNs missing in Directus', async () => {
+  const available = '9788413642574';
+  const missing = '9791387521493';
+  const selections = [];
+  const writes = [];
+  const imports = {
+    '../src/directus-read.mjs': {
+      poolFromEnvironment: () => ({ end: async () => {} }),
+      readBooks: async (_pool, { isbns }) => {
+        selections.push(serialize(isbns));
+        return !isbns || isbns.includes(available) ? [{ isbn13: available }] : [];
+      },
+    },
+    '../src/akeneo-client.mjs': { akeneoClientFromEnvironment: () => ({
+      upsertMany: async (collection, rows) => {
+        assert.equal(collection, 'products');
+        writes.push(serialize(rows));
+        return { ok: rows.length, failed: 0, errors: [] };
+      },
+    }) },
+    '../src/akeneo-catalog.mjs': catalog,
+    '../src/akeneo-mapping.mjs': { toAkeneoProduct: (book) => ({
+      product: { identifier: book.isbn13 }, options: {},
+    }) },
+  };
+  const run = await executeModule(script('sync-akeneo-products'), {
+    imports, args: [`--isbn=${available},${missing},${missing}`],
+  });
+  assert.equal(run.exit, 1);
+  assert.equal(run.output.find((line) => line.includes('ISBN no encontrados'))?.trim(),
+    `ISBN no encontrados en Directus: ${missing}`);
+  assert.deepEqual(selections, [[available, missing, missing]]);
+  assert.deepEqual(writes, [[{ identifier: available }]]);
+
+  const allMissing = await executeModule(script('sync-akeneo-products'), { imports, args: [`--isbn=${missing}`] });
+  assert.equal(allMissing.exit, 1);
+  assert.equal(writes.length, 1);
+
+  const empty = await executeModule(script('sync-akeneo-products'), { imports, args: ['--isbn='] });
+  assert.match(empty.error?.message ?? '', /requiere al menos un ISBN/);
+  assert.equal(selections.length, 2);
+
+  const all = await executeModule(script('sync-akeneo-products'), { imports, cli: false });
+  const report = await all.exports.syncProducts();
+  assert.deepEqual(serialize(report), {
+    books: 1, options: 0, products: { ok: 1, failed: 0, errors: [] },
+    associations: { ok: 0, failed: 0, errors: [] },
+  });
+});
+
 test('Akeneo structure validates before writing and keeps EUR as the only catalog currency', async () => {
   const writes = [];
   const client = { request: async path => {

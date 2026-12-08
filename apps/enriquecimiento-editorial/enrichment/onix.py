@@ -6,6 +6,7 @@ from .acantilado import safe_url as acantilado_url
 from .impedimenta import safe_url as impedimenta_url
 from .seix_catalogue import safe_url as seix_barral_url
 from .trotta import safe_url as trotta_url
+from .abada import safe_url as abada_url
 from datetime import date
 
 def eq(**values):return {k:{'_eq':v} for k,v in values.items()}
@@ -15,7 +16,7 @@ def write_onix(api,data):
     provider=data.get('publisher_key','anagrama')
     publisher=data.get('publisher') or 'Editorial Anagrama'
     website=data.get('publisher_website') or 'https://www.anagrama-ed.es/'
-    validate_url={'anagrama':safe_url,'asteroide':asteroide_url,'periferica':periferica_url,'acantilado':acantilado_url,'impedimenta':impedimenta_url,'seix_barral':seix_barral_url,'trotta':trotta_url}[provider]
+    validate_url={'anagrama':safe_url,'asteroide':asteroide_url,'periferica':periferica_url,'acantilado':acantilado_url,'impedimenta':impedimenta_url,'seix_barral':seix_barral_url,'trotta':trotta_url,'abada':abada_url}[provider]
     scheme='Anagrama' if provider=='anagrama' else publisher
     book=api.ensure('books',eq(isbn13=isbn),{'identity_key':'publisher:'+provider+':'+isbn,'record_reference':isbn,'isbn13':isbn,'title':data['title'],'catalog_status':'draft','active':False},isbn)
     bid=book['id']

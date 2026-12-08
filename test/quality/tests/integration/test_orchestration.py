@@ -1,5 +1,8 @@
+from uuid import uuid4
+
 import pytest
 from conftest import API
+from quality.catalog import synthetic_isbn
 
 pytestmark=[pytest.mark.integration,pytest.mark.orchestration,pytest.mark.services('directus','akeneo','onix-sync','n8n')]
 
@@ -10,6 +13,28 @@ def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(di
     webhook=API('http://n8n:5678')
     response=webhook.session.post(webhook.url+'/webhook/onix-directus-akeneo-v1',json={'event':'items.update','collection':'books'},timeout=30)
     assert response.status_code>=400, 'n8n aceptó un evento sin firma'
+
+    isbn = synthetic_isbn(uuid4().int % 10**9)
+    product_path = f'/api/rest/v1/products/{isbn}'
+    akeneo.request(product_path, expected=404)
+    draft = directus.json('/items/books', method='POST', json={
+        'identity_key': f'erpnext:{isbn}',
+        'record_reference': isbn,
+        'isbn13': isbn,
+        'catalog_status': 'draft',
+        'active': False,
+    })['data']
+    try:
+        def check_draft(product):
+            assert product['identifier'] == isbn
+            assert product['enabled'] is False
+
+        wait_for(lambda: akeneo.json(product_path), check_draft)
+    finally:
+        directus.request(f"/items/books/{draft['id']}", method='DELETE', expected=204)
+        deleted = akeneo.session.delete(akeneo.url + product_path, timeout=30)
+        assert deleted.status_code in (204, 404), f'Limpieza del borrador en Akeneo: HTTP {deleted.status_code}'
+
     try:
         directus.json('/items/books/'+b['id'],method='PATCH',json={'title':changed})
         def check(product):assert product['values']['onix_title'][0]['data']==changed
