@@ -273,7 +273,24 @@ Directus es `publisher_text = ABADA`, `script_key = abada_v1`, `enabled = true`.
 Al habilitarla, el worker toma los ISBN de `ABADA` que sigan en estado Pendiente
 en `pending_books`. Para esos ISBN conserva el lote de origen y no requiere una nueva importación.
 
-El arranque normal de `Publisher-Enrichment` aprovisiona la asociación antes
+La migración de datos
+[`register-abada-extractor.sql`](../catalogo-libros/schema/migrations/register-abada-extractor.sql)
+registra la asociación directamente en PostgreSQL. Usa una conexión autorizada
+a la base de Directus. Crea la asignación si falta y conserva una asignación
+activa equivalente. Ante un conflicto, aborta sin modificar las filas existentes.
+
+Para el despliegue, la persona operadora aplica el archivo desde la raíz del
+monorepo en la conexión de PostgreSQL de Directus del entorno elegido.
+
+```bash
+psql -X -v ON_ERROR_STOP=1 -f apps/catalogo-libros/schema/migrations/register-abada-extractor.sql
+```
+
+Para incorporar otra editorial, incluye la migración que registra su nombre y
+su `script_key` activo en el mismo cambio del extractor. Aplica y verifica la
+migración como paso del despliegue, antes de activar el worker que la utiliza.
+
+El arranque normal de `Publisher-Enrichment` también aprovisiona la asociación antes
 de abrir `/health` cuando recibe `ABADA_DEPLOY_DIRECTUS_TOKEN`. Usa un token
 de Directus con permisos de lectura y creación limitados a
 `publisher_extractors`. Si la instancia admite reglas de validación por fila,
