@@ -7,8 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from scrapy.http import HtmlResponse
-from enrichment import worker
+from enrichment import abada, worker
 from enrichment.abada import (parse_book, safe_url, book_url, page_url, catalogue_entries, page_count,
+                              provision_abada_mapping,
                               candidates, AbadaSpider, CATALOGUE)
 from enrichment.worker import matching_mapping, apply_supplier_date
 from enrichment.onix import write_onix
@@ -21,6 +22,47 @@ URL = 'https://abadaeditores.com/filosofia/377-la-filosofia-de-el-capital.html'
 PRODUCT = {'is_virtual': '0', 'description': '<p>Primer <em>párrafo</em>.</p><p>Segundo párrafo.</p>',
            'description_short': '<p>Una línea.</p>',
            'cover': {'bySize': {'superlarge_default': {'url': 'https://abadaeditores.com/304-superlarge_default/la-filosofia-de-el-capital.jpg'}}}}
+
+
+class AbadaProvisioningTests(unittest.TestCase):
+    def test_creates_and_rechecks_the_mapping_only_once(self):
+        api = FakeAPI()
+        provision_abada_mapping(api)
+        provision_abada_mapping(api)
+        rows = api.data['publisher_extractors']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['publisher_text'], 'ABADA')
+        self.assertEqual(rows[0]['script_key'], 'abada_v1')
+        self.assertIs(rows[0]['enabled'], True)
+
+    def test_conflicts_are_reported_without_writing(self):
+        active = {'publisher_text': 'ABADA', 'script_key': 'abada_v1', 'enabled': True}
+        for rows in ([active, {**active, 'publisher_text': ' ábada '}],
+                     [{**active, 'enabled': False}],
+                     [{**active, 'script_key': 'trotta_v1'}]):
+            with self.subTest(rows=rows):
+                api = Mock()
+                api.rows.return_value = rows
+                with self.assertRaises(ValueError):
+                    provision_abada_mapping(api)
+                api.ensure.assert_not_called()
+
+    def test_command_uses_the_deploy_token_and_reports_failures(self):
+        with patch('sys.argv', ['abada', '--provision']), patch.dict('os.environ', {}, clear=True):
+            with patch('sys.stderr'), self.assertRaises(SystemExit) as missing:
+                abada.main()
+            self.assertEqual(missing.exception.code, 2)
+
+            with patch.dict('os.environ', {
+                'DIRECTUS_URL': 'http://directus.test',
+                'ABADA_DEPLOY_DIRECTUS_TOKEN': 'qa-deploy-token',
+            }), patch('enrichment.abada.Directus', return_value=FakeAPI()) as client:
+                with patch('sys.stdout'):
+                    self.assertEqual(abada.main(), 0)
+                client.assert_called_once_with(url='http://directus.test', token='qa-deploy-token')
+                client.return_value.data['publisher_extractors'][0]['enabled'] = False
+                with patch('sys.stderr'):
+                    self.assertEqual(abada.main(), 1)
 
 
 def page(product=PRODUCT, features=(('Páginas', '304'), ('Formato', '14 x 20 cm.'), ('ISBN', '978-84-17301-00-2')),
