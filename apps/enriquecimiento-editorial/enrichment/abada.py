@@ -30,7 +30,8 @@ def abada_mapping(api):
     if not matches:
         return None
     mapping = matches[0]
-    if mapping['script_key'] != 'abada_v1' or mapping['enabled'] is not True:
+    # Directus backed by SQLite can serialize boolean fields as 0 or 1.
+    if mapping['script_key'] != 'abada_v1' or mapping['enabled'] not in (True, 1):
         raise ValueError('La asociación existente de ABADA en Directus es incompatible o está desactivada.')
     return mapping
 

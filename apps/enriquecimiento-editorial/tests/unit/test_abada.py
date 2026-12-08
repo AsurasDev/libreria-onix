@@ -35,6 +35,12 @@ class AbadaProvisioningTests(unittest.TestCase):
         self.assertEqual(rows[0]['script_key'], 'abada_v1')
         self.assertIs(rows[0]['enabled'], True)
 
+    def test_accepts_an_existing_sqlite_boolean_without_writing(self):
+        api = Mock()
+        api.rows.return_value = [{'publisher_text': 'ABADA', 'script_key': 'abada_v1', 'enabled': 1}]
+        provision_abada_mapping(api)
+        api.ensure.assert_not_called()
+
     def test_conflicts_are_reported_without_writing(self):
         active = {'publisher_text': 'ABADA', 'script_key': 'abada_v1', 'enabled': True}
         for rows in ([active, {**active, 'publisher_text': ' ábada '}],
