@@ -3,7 +3,7 @@
 Worker independiente para Directus. Una sola réplica, sin solapamiento de despliegues.
 
 - `publisher_extractors`: relaciona editorial en texto (se normalizan acentos,
-  mayúsculas y espacios) con `script_key`. Están instalados `anagrama_v1`, `asteroide_v1`, `periferica_v1`, `acantilado_v1`, `impedimenta_v1`, `seix_barral_v1` y `trotta_v1`.
+  mayúsculas y espacios) con `script_key`. Están instalados `anagrama_v1`, `asteroide_v1`, `periferica_v1`, `acantilado_v1`, `impedimenta_v1`, `seix_barral_v1`, `trotta_v1` y `abada_v1`.
   `enabled` permite activar o pausar una editorial. Nunca se evalúa código almacenado
   en Directus ni se aceptan URLs arbitrarias como destinos del crawler.
 - `pending_books`: ISBN/editorial de ERPNext, estado de extracción, intentos,
@@ -247,6 +247,35 @@ importar. La asociación de Directus es `publisher_text = TROTTA`,
 ```bash
 python -m enrichment.scrape --publisher TROTTA \
   --isbn 9788498790474 --output .local-quality/trotta.json
+```
+
+
+## Abada
+
+`abada_v1` usa la tienda pública de Abada Editores (PrestaShop). Respeta robots.txt:
+no usa el buscador (`/busqueda`, `controller=search`) ni `?order=`/`?n=`. Recorre la
+categoría raíz `https://abadaeditores.com/2-inicio` (unas 7 páginas de 100 títulos,
+límite 20) con concurrencia 1 y pausas, propone hasta 12 candidatos por el título de
+Celesa y solo acepta la ficha cuya ficha técnica imprime ese mismo ISBN y que no es
+un producto virtual. Un título de Celesa con erratas («LA DIVINIDAD COMEDIA») queda
+como error explícito para revisión.
+
+Obtiene título, autor (el «fabricante» de PrestaShop), páginas, encuadernación (tapa
+dura, cartoné o tela → BB), portada `superlarge_default` y sinopsis (la descripción
+larga; si está vacía, la corta). Las páginas de autor de Abada no tienen biografía ni
+retrato, así que los autores quedan `partial`. La web no publica traductores, colección
+ni fecha: la fecha se toma de `FECHA_EDICION` de Celesa con el mismo respaldo que
+Impedimenta (EAN y editorial exactos; se descartan años anteriores a 1900).
+
+Abada es exclusiva de Filosófica, como Trotta. La editorial `ABADA` debe tener
+**Librería exclusiva = filosofica** en `/desk/celesa-publisher`. La asociación de
+Directus es `publisher_text = ABADA`, `script_key = abada_v1`, `enabled = true`.
+Al habilitarla, el worker toma los ISBN de `ABADA` que sigan en estado Pendiente
+en `pending_books`. Para esos ISBN conserva el lote de origen y no requiere una nueva importación.
+
+```bash
+python -m enrichment.scrape --publisher ABADA --title 'FILOSOFIA DE EL CAPITAL,LA' \
+  --isbn 9788417301002 --output .local-quality/abada.json
 ```
 
 

@@ -36,7 +36,7 @@ class Directus:
         # Reuse the original imported file on retries, including a lost response.
         from .media_urls import safe_url
         safe_url(url)
-        title=('Seix Barral' if urlparse(url).hostname in {'proassetspdlcom.cdnstatics2.com','proassets.planetadelibros.com','www.planetadelibros.com','planetadelibros.com'} else 'Trotta' if urlparse(url).hostname in {'www.trotta.es','trotta.es'} else 'Impedimenta' if 'impedimenta.es' in url else 'Acantilado' if 'acantilado.es' in url else 'Periferica' if 'editorialperiferica.com' in url else 'Asteroide' if 'librosdelasteroide.com' in url else 'Anagrama')+' cover '+isbn
+        title=('Seix Barral' if urlparse(url).hostname in {'proassetspdlcom.cdnstatics2.com','proassets.planetadelibros.com','www.planetadelibros.com','planetadelibros.com'} else 'Trotta' if urlparse(url).hostname in {'www.trotta.es','trotta.es'} else 'Abada' if urlparse(url).hostname in {'abadaeditores.com','www.abadaeditores.com'} else 'Impedimenta' if 'impedimenta.es' in url else 'Acantilado' if 'acantilado.es' in url else 'Periferica' if 'editorialperiferica.com' in url else 'Asteroide' if 'librosdelasteroide.com' in url else 'Anagrama')+' cover '+isbn
         import json
         params={'filter':json.dumps({'title':{'_eq':title}}),'limit':1}
         files=self.call('/files',params=params)
@@ -54,7 +54,7 @@ class Directus:
         from .media_urls import safe_url
         import hashlib
         safe_url(url);safe_url(source_url)
-        title=('Seix Barral' if urlparse(source_url).hostname in {'www.planetadelibros.com','planetadelibros.com'} else 'Trotta' if urlparse(source_url).hostname in {'www.trotta.es','trotta.es'} else 'Impedimenta' if 'impedimenta.es' in source_url else 'Acantilado' if 'acantilado.es' in source_url else 'Periferica' if 'editorialperiferica.com' in source_url else 'Asteroide' if 'librosdelasteroide.com' in source_url else 'Anagrama')+' author '+hashlib.sha256(source_url.encode()).hexdigest()[:24]
+        title=('Seix Barral' if urlparse(source_url).hostname in {'www.planetadelibros.com','planetadelibros.com'} else 'Trotta' if urlparse(source_url).hostname in {'www.trotta.es','trotta.es'} else 'Abada' if urlparse(source_url).hostname in {'abadaeditores.com','www.abadaeditores.com'} else 'Impedimenta' if 'impedimenta.es' in source_url else 'Acantilado' if 'acantilado.es' in source_url else 'Periferica' if 'editorialperiferica.com' in source_url else 'Asteroide' if 'librosdelasteroide.com' in source_url else 'Anagrama')+' author '+hashlib.sha256(source_url.encode()).hexdigest()[:24]
         params={'filter':__import__('json').dumps({'title':{'_eq':title}}),'limit':1}
         files=self.call('/files',params=params)
         if files:return files[0]

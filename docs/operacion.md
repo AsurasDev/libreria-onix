@@ -98,10 +98,10 @@ las condiciones dependientes, y que no quede rastro del esquema `onix_legacy`.
 
 ## Cuando algo falla
 
-**El flujo 01 se detiene con error.** Mira la ejecución en n8n y el informe que
-devolvió `onix-sync`, que trae hasta diez errores con su identificador. Una nueva
-edición en Directus vuelve a disparar el webhook; para reintentar sin cambiar datos se
-puede guardar otra vez el mismo registro.
+**El flujo 01 se detiene con error.** Mira la ejecución en n8n y el resultado de
+`onix-sync`. El HTTP 202 confirma que se encoló el evento. La ejecución asíncrona
+puede fallar después, por lo que se comprueba el resultado en `onix-sync` y por
+identificador exacto en Akeneo.
 
 **Directus guarda muchas relaciones a la vez.** Cada escritura genera un webhook.
 `onix-sync` serializa las llamadas y fusiona las que llegan mientras hay una pasada en
@@ -110,6 +110,33 @@ curso; una reconciliación completa domina listas parciales de ISBN.
 **Akeneo rechaza un valor en silencio.** No falla la llamada: descarta el valor y sigue.
 Por eso conviene comparar recuentos entre los dos sistemas y no fiarse del código de
 respuesta.
+
+### Retomar los lotes de Filosófica de #121 y #122
+
+1. Abre `CELESA-IMP-00018` (Abada) y `CELESA-IMP-00019` (Trotta) en ERPNext y
+   verifica el estado `Importado` y el destino `filosofica`. Busca cada ISBN en
+   `Book Supplier Offer` y registra su estado de envío a Directus.
+2. Para Abada (`9791387521165` y `9791387521493`), comprueba primero `pending_books`
+   en Directus. Si falta un pendiente, revisa el estado de la oferta y la salida
+   `pending_books_retry` del puente de ERPNext. Con `abada_v1` desplegado, la
+   persona operadora verifica que `publisher_extractors` tenga un único mapping
+   activo `ABADA` → `abada_v1`. Conserva el lote original. Si un pendiente quedó
+   en error o interrumpido, revisa el motivo antes de devolverlo a `pending`.
+3. Cuando se vean los ISBN en `books`, consulta los productos por identificador
+   exacto en Akeneo, incluyendo los deshabilitados. Para Trotta (`9788413642574`
+   y `9788498797411`), Directus ya mostró borradores en la verificación de #121.
+   Akeneo representa los borradores de Directus como productos deshabilitados.
+4. Si el evento previo no se procesó, la persona operadora puede reenviar solo los
+   ISBN confirmados en Directus desde `apps/catalogo-libros`, con la configuración
+   autorizada del sincronizador. Ejemplo para los dos ISBN de Trotta:
+
+   ```bash
+   npm run sync:akeneo:products -- --isbn=9788413642574,9788498797411
+   ```
+
+   Confirma cada producto en Akeneo después del reenvío. El éxito del reenvío
+   confirma la propagación bibliográfica. La publicación en Medusa y Filosófica
+   depende de la aprobación del catálogo y de las condiciones de venta.
 
 **n8n no arranca tras un cambio.** Casi siempre es el propietario del volumen. Revisa que
 `RAILWAY_VOLUME_MOUNT_PATH` y `N8N_USER_FOLDER` apunten al mismo sitio y que el

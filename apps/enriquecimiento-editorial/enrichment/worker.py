@@ -17,8 +17,8 @@ def stop(signum,frame):
 class Interrupted(Exception):pass
 
 def apply_supplier_date(data,row):
-    # Fallback is limited to this provider and the exact validated source ISBN.
-    if data.get('publisher_key')!='impedimenta' or data.get('publication_date'):return
+    # Fallback is limited to providers whose site omits the date and to the exact validated source ISBN.
+    if data.get('publisher_key') not in {'impedimenta','abada'} or data.get('publication_date'):return
     source=row.get('source_metadata') or {}
     if not isinstance(source,dict):return
     if normalize(source.get('EDITORIAL',''))!=normalize(row['publisher']):return
@@ -26,12 +26,13 @@ def apply_supplier_date(data,row):
         if isbn13(source.get('EAN',''))!=isbn13(row['isbn13']) or isbn13(data['isbn13'])!=isbn13(row['isbn13']):return
         published=datetime.strptime(str(source.get('FECHA_EDICION','')).strip(),'%d-%m-%Y').date()
     except (ValueError,TypeError):return
+    if published.year<1900:return  # Celesa occasionally exports placeholder years such as 0101.
     data.update(publication_date=published.isoformat(),publication_date_precision='day',publication_date_source='Celesa: FECHA_EDICION',publication_date_source_import=row.get('erp_import'))
 
 def matching_mapping(mappings,publisher):
     matches=[m for m in mappings if normalize(m['publisher_text'])==normalize(publisher)]
     if len(matches)!=1:raise ValueError('No hay un único extractor configurado para la editorial')
-    if matches[0]['script_key'] not in {'anagrama_v1','asteroide_v1','periferica_v1','acantilado_v1','impedimenta_v1','seix_barral_v1','trotta_v1'}:raise ValueError('Extractor no instalado')
+    if matches[0]['script_key'] not in {'anagrama_v1','asteroide_v1','periferica_v1','acantilado_v1','impedimenta_v1','seix_barral_v1','trotta_v1','abada_v1'}:raise ValueError('Extractor no instalado')
     return matches[0]
 
 def interrupted_records(api):
@@ -103,7 +104,7 @@ def backfill_authors(api,row):
     data=row.get('extracted_data') or {}
     if not isinstance(data,dict) or not data.get('authors') or data.get('author_profiles_version'):return
     run_id=str(uuid.uuid4());started=now()
-    api.call('/items/book_extraction_runs','POST',{'id':run_id,'pending_id':row['id'],'isbn13':row['isbn13'],'publisher':row['publisher'],'script_key':{'LIBROS DEL ASTEROIDE':'asteroide_v1','PERIFERICA':'periferica_v1','ACANTILADO -':'acantilado_v1','ACANTILADO':'acantilado_v1','IMPEDIMENTA':'impedimenta_v1','SEIX BARRAL':'seix_barral_v1','TROTTA':'trotta_v1','EDITORIAL TROTTA':'trotta_v1'}.get(normalize(row['publisher']),'anagrama_v1'),'status':'processing','started_at':started,'message':'Actualizando perfiles de autores.'})
+    api.call('/items/book_extraction_runs','POST',{'id':run_id,'pending_id':row['id'],'isbn13':row['isbn13'],'publisher':row['publisher'],'script_key':{'LIBROS DEL ASTEROIDE':'asteroide_v1','PERIFERICA':'periferica_v1','ACANTILADO -':'acantilado_v1','ACANTILADO':'acantilado_v1','IMPEDIMENTA':'impedimenta_v1','SEIX BARRAL':'seix_barral_v1','TROTTA':'trotta_v1','EDITORIAL TROTTA':'trotta_v1','ABADA':'abada_v1','ABADA EDITORES':'abada_v1'}.get(normalize(row['publisher']),'anagrama_v1'),'status':'processing','started_at':started,'message':'Actualizando perfiles de autores.'})
     status='completed';message='Perfiles de autores actualizados.'
     try:
         with tempfile.TemporaryDirectory() as tmp:

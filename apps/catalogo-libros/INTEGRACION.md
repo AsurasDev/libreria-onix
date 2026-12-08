@@ -63,6 +63,9 @@ npm run sync:akeneo:products -- --isbn=9797553066508
 npm run audit:akeneo:orphans
 ```
 
+En una recuperación por `--isbn`, la CLI sincroniza los registros encontrados,
+muestra cuáles siguen ausentes en Directus y termina con código 1 si falta alguno.
+
 La sincronización estructural retira los cuatro atributos obsoletos de la
 familia `libro` y los elimina después de preservar atributos externos como
 `marketing_copy`. El flujo 01 de n8n llama `/sync/products/async` sin `withCovers` y
