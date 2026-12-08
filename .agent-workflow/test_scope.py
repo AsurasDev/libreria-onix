@@ -337,6 +337,10 @@ def plan_paths(paths, read=None):
             apps.update(('catalog', 'medusa'))
             pacts.add('n8n')
             routes.update(('onix-event', 'used-event'))
+        elif owner == 'catalog' and rel == 'schema/migrations/register-abada-extractor.sql':
+            # The mapping enables Abada in the worker and feeds Directus → Akeneo.
+            apps.add('enrichment')
+            routes.add('catalog')
         elif owner == 'catalog' and (rel == 'server.mjs' or rel.startswith(('src/', 'scripts/'))):
             apps.add('n8n')
             routes.add('onix-event')
