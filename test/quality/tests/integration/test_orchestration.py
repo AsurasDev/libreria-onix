@@ -11,8 +11,20 @@ def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(di
     b=source_books[0]
     original=b['title'];changed=original+' · evento automático'
     webhook=API('http://n8n:5678')
-    response=webhook.session.post(webhook.url+'/webhook/onix-directus-akeneo-v1',json={'event':'items.update','collection':'books'},timeout=30)
-    assert response.status_code>=400, 'n8n aceptó un evento sin firma'
+
+    def probe_webhook():
+        webhook.request('/healthz/readiness')
+        return webhook.session.post(
+            webhook.url + '/webhook/onix-directus-akeneo-v1',
+            json={'event': 'items.update', 'collection': 'books'},
+            timeout=30,
+        )
+
+    def check_registered(response):
+        assert response.status_code not in (404, 503), 'n8n aún no atiende el webhook ONIX'
+
+    response = wait_for(probe_webhook, check_registered)
+    assert response.status_code >= 400, 'n8n aceptó un evento sin firma'
 
     isbn = synthetic_isbn(uuid4().int % 10**9)
     product_path = f'/api/rest/v1/products/{isbn}'

@@ -1,7 +1,6 @@
 import argparse,json,os,signal,subprocess,sys,tempfile,time,uuid
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
-from .abada import provision_abada_mapping
 from .directus import Directus
 from .anagrama import normalize,isbn13
 from .onix import write_onix,eq
@@ -126,19 +125,10 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--once',action='store_true');parser.add_argument('--isbn');parser.add_argument('--publisher');args=parser.parse_args()
     if bool(args.isbn)!=bool(args.publisher):parser.error('Usa --publisher y --isbn juntos')
     signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
-    # Scraper subprocesses only need the worker credentials.
-    deploy_token = os.environ.pop('ABADA_DEPLOY_DIRECTUS_TOKEN', None)
+    # Keep legacy deploy credentials out of scraper subprocesses.
+    os.environ.pop('ABADA_DEPLOY_DIRECTUS_TOKEN', None)
     api=Directus();last_recovery=0;author_backlog=None
     if not args.once and not args.isbn:
-        if deploy_token:
-            try:
-                provision_abada_mapping(Directus(token=deploy_token))
-            except (RuntimeError, ValueError) as error:
-                print(json.dumps({'status': 'abada_mapping_failed', 'message': str(error)}, ensure_ascii=False), flush=True)
-                return 1
-            print(json.dumps({'status': 'abada_mapping_ready'}), flush=True)
-        else:
-            print(json.dumps({'status': 'abada_mapping_skipped', 'reason': 'ABADA_DEPLOY_DIRECTUS_TOKEN ausente'}), flush=True)
         from http.server import BaseHTTPRequestHandler,HTTPServer
         from threading import Thread
         class Health(BaseHTTPRequestHandler):
