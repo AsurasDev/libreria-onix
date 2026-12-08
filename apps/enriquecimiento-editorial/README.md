@@ -273,14 +273,18 @@ Directus es `publisher_text = ABADA`, `script_key = abada_v1`, `enabled = true`.
 Al habilitarla, el worker toma los ISBN de `ABADA` que sigan en estado Pendiente
 en `pending_books`. Para esos ISBN conserva el lote de origen y no requiere una nueva importación.
 
-Configura `python -m enrichment.abada --provision` como comando de predespliegue
-de `Publisher-Enrichment`. Usa `DIRECTUS_URL` y un
-`ABADA_DEPLOY_DIRECTUS_TOKEN` de Directus con permisos de lectura y creación
-limitados a `publisher_extractors`. Si la instancia admite reglas de validación
-por fila, limita la creación a la asociación activa `ABADA` → `abada_v1`.
-El comando verifica el registro tras crearlo y termina
-con error si la asociación está desactivada, es incompatible o está duplicada.
-Consulta el registro de predespliegue para comprobar el resultado. La recuperación
+El arranque normal de `Publisher-Enrichment` aprovisiona la asociación antes
+de abrir `/health` cuando recibe `ABADA_DEPLOY_DIRECTUS_TOKEN`. Usa un token
+de Directus con permisos de lectura y creación limitados a
+`publisher_extractors`. Si la instancia admite reglas de validación por fila,
+limita la creación a la asociación activa `ABADA` → `abada_v1`.
+
+El log `abada_mapping_ready` confirma la asociación activa. Ante un conflicto
+o error de Directus, el servicio registra `abada_mapping_failed` y termina
+antes de anunciar disponibilidad. Sin el token registra `abada_mapping_skipped`
+y sigue usando las asociaciones existentes. `python -m enrichment.abada --provision`
+también permite ejecutar la misma comprobación de forma independiente.
+La recuperación
 de ISBN de lotes previos sigue el procedimiento de [operación](../../docs/operacion.md#retomar-los-lotes-de-filosófica-de-121-y-122).
 
 ```bash

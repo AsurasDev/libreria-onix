@@ -15,6 +15,37 @@ TEMP_ROOT.mkdir(parents=True, exist_ok=True)
 
 
 class WorkerLifecycleTests(unittest.TestCase):
+    def test_normal_start_provisions_abada_before_advertising_health(self):
+        with patch('sys.argv', ['worker']), patch.dict('os.environ', {
+            'ABADA_DEPLOY_DIRECTUS_TOKEN': 'qa-deploy-token',
+        }, clear=True), patch.object(worker, 'Directus') as directus, \
+             patch.object(worker, 'provision_abada_mapping') as provision, \
+             patch.object(worker.signal, 'signal'), patch.object(worker, 'STOP', True), \
+             patch('http.server.HTTPServer') as health, patch('threading.Thread'), patch('builtins.print'):
+            def verify_before_health(api):
+                self.assertNotIn('ABADA_DEPLOY_DIRECTUS_TOKEN', worker.os.environ)
+                health.assert_not_called()
+            provision.side_effect = verify_before_health
+            self.assertEqual(worker.main(), 0)
+        self.assertEqual([call.kwargs for call in directus.call_args_list], [{}, {'token': 'qa-deploy-token'}])
+        provision.assert_called_once_with(directus.return_value)
+        health.assert_called_once()
+
+    def test_normal_start_skips_without_a_deploy_token_and_fails_on_conflict(self):
+        for env, status, exit_code in [
+            ({}, 'abada_mapping_skipped', 0),
+            ({'ABADA_DEPLOY_DIRECTUS_TOKEN': 'qa-deploy-token'}, 'abada_mapping_failed', 1),
+        ]:
+            with self.subTest(status=status), patch('sys.argv', ['worker']), \
+                 patch.dict('os.environ', env, clear=True), patch.object(worker, 'Directus'), \
+                 patch.object(worker, 'provision_abada_mapping', side_effect=ValueError('conflict')) as provision, \
+                 patch.object(worker.signal, 'signal'), patch.object(worker, 'STOP', True), \
+                 patch('http.server.HTTPServer') as health, patch('threading.Thread'), patch('builtins.print') as log:
+                self.assertEqual(worker.main(), exit_code)
+            self.assertEqual(json.loads(log.call_args.args[0])['status'], status)
+            self.assertEqual(health.call_count, int(exit_code == 0))
+            self.assertEqual(provision.call_count, int(bool(env)))
+
     def test_shutdown_terminates_only_a_running_child(self):
         child = Mock(); child.poll.return_value = None
         with patch.object(worker, 'STOP', False), patch.object(worker, 'CHILD', child):
@@ -95,11 +126,15 @@ class WorkerLifecycleTests(unittest.TestCase):
         api.rows.side_effect = lambda collection, *args, **kwargs: (
             [{'publisher_text': 'ANAGRAMA', 'script_key': 'anagrama_v1'}] if collection == 'publisher_extractors' and mappings is None
             else mappings if collection == 'publisher_extractors' else rows)
-        with patch('sys.argv', ['worker', *argv]), patch.object(worker, 'Directus', return_value=api), \
+        with patch('sys.argv', ['worker', *argv]), patch.dict('os.environ', {
+            'ABADA_DEPLOY_DIRECTUS_TOKEN': 'qa-deploy-token',
+        }), patch.object(worker, 'Directus', return_value=api), \
+             patch.object(worker, 'provision_abada_mapping') as provision, \
              patch.object(worker.signal, 'signal'), patch.object(worker, 'STOP', False), \
              patch.object(worker, 'interrupted_records'), patch.object(worker, 'process_one', return_value=status) as process, \
              patch('builtins.print'):
             result = worker.main()
+        provision.assert_not_called()
         # A disabled extractor is never offered to the worker: Directus filters it out.
         api.rows.assert_any_call('publisher_extractors', {'enabled': {'_eq': True}})
         return result, process
