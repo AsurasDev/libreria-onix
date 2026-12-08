@@ -1,13 +1,17 @@
 """Abada Editores (PrestaShop): the public catalogue locates candidates by title and
 the ficha técnica must print the requested ISBN. robots.txt forbids the site search."""
+import argparse
 import json
+import os
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
 import scrapy
 from parsel import Selector
 from .anagrama import isbn13, normalize, safe_url as validate_url, paragraph_text, video_urls, AnagramaSpider
 from .asteroide import title_key
+from .directus import Directus
 
 HOME='https://abadaeditores.com'
 HOSTS={'abadaeditores.com','www.abadaeditores.com'}
@@ -16,6 +20,53 @@ HOSTS={'abadaeditores.com','www.abadaeditores.com'}
 CATALOGUE=HOME+'/2-inicio'
 MAX_PAGES=20
 LOGO=HOME+'/img/logo-17353300701.jpg'
+
+
+def abada_mapping(api):
+    rows = api.rows('publisher_extractors', fields='publisher_text,script_key,enabled')
+    matches = [row for row in rows if normalize(row['publisher_text']) == 'ABADA']
+    if len(matches) > 1:
+        raise ValueError('Hay asociaciones duplicadas para ABADA en Directus.')
+    if not matches:
+        return None
+    mapping = matches[0]
+    # Directus backed by SQLite can serialize boolean fields as 0 or 1.
+    if mapping['script_key'] != 'abada_v1' or mapping['enabled'] not in (True, 1):
+        raise ValueError('La asociación existente de ABADA en Directus es incompatible o está desactivada.')
+    return mapping
+
+
+def provision_abada_mapping(api):
+    if abada_mapping(api) is None:
+        # A deterministic ID and the unique publisher field protect concurrent deployments.
+        api.ensure(
+            'publisher_extractors',
+            {'publisher_text': {'_eq': 'ABADA'}},
+            {'publisher_text': 'ABADA', 'script_key': 'abada_v1', 'enabled': True},
+            'ABADA',
+        )
+        if abada_mapping(api) is None:
+            raise RuntimeError('Directus no confirmó la asociación activa para ABADA.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Aprovisiona la asociación de Abada en Directus.')
+    parser.add_argument('--provision', action='store_true', required=True)
+    parser.parse_args()
+
+    url = os.environ.get('DIRECTUS_URL')
+    token = os.environ.get('ABADA_DEPLOY_DIRECTUS_TOKEN')
+    if not url or not token:
+        parser.error('Se requieren DIRECTUS_URL y ABADA_DEPLOY_DIRECTUS_TOKEN.')
+    try:
+        provision_abada_mapping(Directus(url=url, token=token))
+    except (RuntimeError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print('Directus confirmó una asociación activa ABADA → abada_v1.')
+    return 0
+
+
 def safe_url(url):return validate_url(url,HOSTS)
 
 def book_url(url):
@@ -128,3 +179,7 @@ class AbadaSpider(scrapy.Spider):
             if self.profile_input:raise
             yield from self.next_book();return
         yield result
+
+
+if __name__ == '__main__':
+    sys.exit(main())
