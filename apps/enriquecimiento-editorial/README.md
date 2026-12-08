@@ -275,9 +275,10 @@ en `pending_books`. Para esos ISBN conserva el lote de origen y no requiere una 
 
 Configura `python -m enrichment.abada --provision` como comando de predespliegue
 de `Publisher-Enrichment`. Usa `DIRECTUS_URL` y un
-`ABADA_DEPLOY_DIRECTUS_TOKEN` de Directus con permiso de lectura en
-`publisher_extractors` y creación limitada a la asociación activa
-`ABADA` → `abada_v1`. El comando verifica el registro tras crearlo y termina
+`ABADA_DEPLOY_DIRECTUS_TOKEN` de Directus con permisos de lectura y creación
+limitados a `publisher_extractors`. Si la instancia admite reglas de validación
+por fila, limita la creación a la asociación activa `ABADA` → `abada_v1`.
+El comando verifica el registro tras crearlo y termina
 con error si la asociación está desactivada, es incompatible o está duplicada.
 Consulta el registro de predespliegue para comprobar el resultado. La recuperación
 de ISBN de lotes previos sigue el procedimiento de [operación](../../docs/operacion.md#retomar-los-lotes-de-filosófica-de-121-y-122).
