@@ -129,14 +129,30 @@ test('el agente usa Claude, las tres herramientas Thema y el esquema del catálo
   assert.deepEqual(feeds('Salida Thema', 'ai_outputParser'), ['Clasificador Thema']);
 });
 
+test('acepta objetos y JSON serializado, y conserva fallos del agente sin enviarlos a Directus', () => {
+  const classification = { main: { code: 'FV', confidence: 0.9, rationale: 'Novela histórica.' }, qualifiers: [] };
+  for (const output of [classification, JSON.stringify(classification)]) {
+    assert.deepEqual(run('Preparar clasificación', { $json: { output } }), { json: { classification } });
+  }
+  for (const input of [{ output: '{' }, { output: '[]' }, { output: null }, {}]) {
+    assert.match(run('Preparar clasificación', { $json: input }).json.error, /agente Thema/);
+  }
+  assert.deepEqual(run('Preparar clasificación', { $json: { error: 'Proveedor temporalmente indisponible' } }), {
+    json: { error: 'Proveedor temporalmente indisponible' }
+  });
+  assert.deepEqual(next('Clasificador Thema'), ['Preparar clasificación']);
+  assert.deepEqual(next('Preparar clasificación'), ['¿Hay clasificación?']);
+  assert.deepEqual(next('¿Hay clasificación?'), ['Guardar en Directus']);
+  assert.deepEqual(next('¿Hay clasificación?', 1), ['Evaluar resultado']);
+});
+
 test('guarda con la huella del contexto y resume fallos sin perder libros', () => {
   const save = byName('Guardar en Directus');
   assert.equal(save.parameters.method, 'POST');
   assert.match(save.parameters.url, /\$\('Pedir contexto'\)\.item\.json\.book_id/);
   assert.match(save.parameters.jsonBody, /source_hash: \$\('Pedir contexto'\)\.item\.json\.source_hash/);
-  assert.match(save.parameters.jsonBody, /classification: \$json\.output \?\? null/);
+  assert.match(save.parameters.jsonBody, /classification: \$json\.classification/);
   assert.equal(save.parameters.options.response.response.neverError, true);
-  assert.deepEqual(next('Clasificador Thema'), ['Guardar en Directus']);
   assert.deepEqual(next('Guardar en Directus'), ['Evaluar resultado']);
   assert.deepEqual(next('¿Sin fallos?', 0), ['Registrar éxito']);
   assert.deepEqual(next('¿Sin fallos?', 1), ['Detener con error']);

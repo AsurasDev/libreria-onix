@@ -63,7 +63,7 @@ def tree(tmp_path, monkeypatch, cases=None, selected='core'):
 def test_versioned_manifest_covers_every_current_integration_case():
     manifest = coverage.load_manifest(ROOT / 'test/quality/integration-scenarios.json')
     assert manifest['minimum'] == 90
-    assert len(manifest['scenarios']) == 36
+    assert len(manifest['scenarios']) == 37
     assert {row['dimension'] for row in manifest['scenarios']} == coverage.ALLOWED_DIMENSIONS
     assert all((ROOT / row['nodeid'].split('::', 1)[0]).is_file()
                for row in manifest['scenarios'])

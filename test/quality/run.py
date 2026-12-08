@@ -75,9 +75,66 @@ def build_images(path='core'):
             run(['docker','build','--platform','linux/amd64','--label','org.literaria.source-hash='+ENV['QUALITY_SOURCE_HASH'],'-t','libreria-quality-backend-base:local','apps/libreria/backend'])
         compose('build',*(['tools','runner'] if path=='directus-akeneo' else ['tools','medusa','runner']))
 
-def start_services(path='core', services=None):
+def configure_thema_qa():
+    # Override only the disposable QA project. The model endpoint stays on its private network.
+    overlay = STATE/'thema-compose.json'
+    overlay.write_text(json.dumps({'services': {
+        'onix-sync': {'environment': {
+            'DIRECTUS_URL': 'http://directus:8055',
+            'DIRECTUS_EMAIL': 'admin@example.com',
+            'DIRECTUS_PASSWORD': 'Quality-Directus-local-2026!',
+            'THEMA_PROVISION_ON_START': 'true',
+        }},
+        'anthropic-fixture': {
+            'image': 'libreria-quality-tools:local',
+            'entrypoint': ['node', '/fixture/fake-anthropic.mjs'],
+            'volumes': [str(ROOT/'test/quality/scripts/fake-anthropic.mjs') + ':/fixture/fake-anthropic.mjs:ro'],
+            'healthcheck': {
+                'test': ['CMD', 'node', '-e', "fetch('http://localhost:4010/health').then(r=>process.exit(r.ok?0:1))"],
+                'interval': '2s', 'timeout': '3s', 'retries': 20,
+            },
+        },
+    }}))
+    if str(overlay) not in COMPOSE:
+        COMPOSE.extend(['-f', str(overlay)])
+
+
+def prepare_thema_qa():
+    from extras import import_private_n8n
+
+    workflow_id = 'QualityThema04'
+    model_id = 'QualityAnthropic04'
+    workflow_path = STATE/'thema-workflow.json'
+    credential_path = STATE/'thema-provider.json'
+    workflow = json.loads((ROOT/'apps/integraciones/n8n/workflows/04-thema-clasificacion.json').read_text())
+    workflow.update(id=workflow_id, active=False)
+    workflow.pop('versionId', None)
+    model, = (node for node in workflow['nodes'] if node['type'].endswith('.lmChatAnthropic'))
+    model['credentials'] = {'anthropicApi': {'id': model_id, 'name': 'Anthropic QA'}}
+    workflow_path.write_text(json.dumps(workflow))
+    credential_path.touch(mode=0o600)
+    credential_path.write_text(json.dumps([{
+        'id': model_id, 'name': 'Anthropic QA', 'type': 'anthropicApi',
+        'data': {'apiKey': 'qa-synthetic-only', 'url': 'http://anthropic-fixture:4010'},
+    }]))
+    try:
+        compose('up', '-d', '--wait', '--wait-timeout', '60', 'anthropic-fixture')
+        compose('stop', 'n8n')
+        compose('run', '--rm', '-T', '--no-deps', 'n8n', 'import:workflow', '--input=/runtime/thema-workflow.json')
+        import_private_n8n(compose, 'import:credentials', '/runtime/thema-provider.json')
+        compose('run', '--rm', '-T', '--no-deps', 'n8n', 'publish:workflow', '--id='+workflow_id)
+        compose('--profile', 'orchestration', 'up', '-d', '--wait', '--wait-timeout', '300', 'n8n')
+    finally:
+        credential_path.unlink(missing_ok=True)
+        workflow_path.unlink(missing_ok=True)
+
+
+def start_services(path='core', services=None, thema=False):
     selected = set(PATHS[path]['services']) if services is None else set(services)
+    thema = thema or path == 'full'
     (STATE/'tls').mkdir(exist_ok=True)
+    if thema:
+        configure_thema_qa()
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
     with phase('directus'):
         compose('up','-d','--wait','--wait-timeout','600','directus')
@@ -91,6 +148,8 @@ def start_services(path='core', services=None):
             if 'n8n' in selected:
                 from extras import prepare_orchestration
                 prepare_orchestration(compose, include_used=False)
+                if thema:
+                    prepare_thema_qa()
             (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
             return
     if 'erpnext' in selected:
@@ -111,7 +170,10 @@ def start_services(path='core', services=None):
         with phase('erp'):prepare_erp(compose,ENV,STATE)
     if 'n8n' in selected:
         from extras import prepare_orchestration
-        with phase('orchestration'):prepare_orchestration(compose)
+        with phase('orchestration'):
+            prepare_orchestration(compose)
+            if thema:
+                prepare_thema_qa()
     if 'storefront' in selected:
         with phase('storefront'):
             if os.environ.get('QUALITY_PREBUILT') != '1':
