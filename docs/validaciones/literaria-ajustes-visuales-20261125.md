@@ -70,3 +70,27 @@ No se restauran la dirección, las cifras ni los precios ficticios del prototipo
 2. Repetir la comparación Playwright contra el original con los mismos tamaños, fuentes y estados. Separar las zonas comparables de las extensiones autorizadas descritas arriba y conservar mapas, capturas y diferencias residuales.
 
 Hasta completar ambos pasos, la issue sigue abierta: este cambio la referencia, pero no la cierra.
+
+## Validación en QA del 8 de diciembre de 2026
+
+`make qa-baselines` regeneró las diez vistas en Docker sobre `b07eefe`. Solo cambiaron las dos referencias del inicio. La inspección confirmó el adorno de tinta y la cursiva. Frente a las referencias versionadas, los cambios superiores a 16 niveles RGB abarcan el 0,4297 % del escritorio y el 0,6936 % del móvil. Frente a las capturas revisadas en `5a6463d`, ambas tienen cero píxeles que superen ese umbral. Las referencias nuevas quedaron guardadas en `c94d67d`.
+
+Playwright capturó ocho vistas y el buscador del pie tanto en la copia canónica del diseño como en Literaria, con sus servicios reales de QA. Se usaron 1280×900 y 390×844, `es-CO`, densidad 1 y movimiento reducido. La carga de fuentes se completó antes de capturar. Se abrió el menú móvil, se comprobó que muestra Guardados y se cerró con Escape.
+
+El adorno, cotejado en su propia caja, tiene cero píxeles por encima del umbral en ambos tamaños. Las letras del título suman 933,3125 px en escritorio y 289,046875 px en móvil, valores iguales a los del diseño. El subtítulo mantiene el énfasis en «lo que se escribe». El texto en cursiva de QA mide 6,97 px más de ancho en escritorio y su recorte de móvil ocupa 6 px más. La cabecera conserva la composición de Guardados y del menú acordada en A3, F1 y F2.
+
+| Vista | Escritorio | Móvil |
+| --- | ---: | ---: |
+| Inicio | 8,76 % | 9,20 % |
+| Catálogo | 18,83 % | 7,36 % |
+| Búsqueda sin resultados | 4,63 % | 13,59 % |
+| Ficha de producto | 33,60 % | 50,17 % |
+| Autor | 19,96 % | 36,59 % |
+| Editorial | 19,90 % | 37,45 % |
+| Bolsa vacía | 0,80 % | 1,74 % |
+| Cuenta | 7,11 % | 14,85 % |
+| Buscador del pie | 8,57 % | 12,09 % |
+
+Los porcentajes reflejan la diferencia de cada captura completa con umbral de 16 niveles por canal. Incluyen los datos de catálogo, el copy vigente y las extensiones de navegación de A3, F1 y F2. Producto, autor y editorial cotejan plantillas con registros distintos. Para los criterios A1 y A2 se revisaron también los recortes del adorno y del subtítulo. Las capturas, los mapas de diferencia y las medidas se conservan localmente en `.local-quality/mejoras-2-55-65/.local-quality/comparacion-literaria/` y `literaria-pie-y-menu/`.
+
+`make verify-quick BASE=origin/develop` aprobó 592 pruebas. `make qa-visual` aprobó 10/10. El primer `make qa-pr-check BASE=origin/develop` encontró un 0,24 % de diferencia por rasterización de las letras de la cabecera de escritorio. La repetición sobre el mismo commit aprobó las diez vistas y generó el recibo local. El PR queda sujeto a la aprobación humana de las referencias sobre su SHA exacto.
