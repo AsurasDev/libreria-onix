@@ -42,6 +42,7 @@
     {"id":"supply-editorial-boundary","nodeid":"test/quality/tests/integration/test_local_supply.py::test_local_stock_never_bypasses_incomplete_editorial_sources","dimension":"validation","critical":true,"paths":["full"]},
 
     {"id":"orchestration-directus-n8n-akeneo","nodeid":"test/quality/tests/integration/test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync","dimension":"success","critical":true,"paths":["full"]},
+    {"id":"orchestration-thema-classification","nodeid":"test/quality/tests/integration/test_thema.py::test_synopsis_change_is_classified_through_n8n_with_fake_claude","dimension":"success","critical":true,"paths":["full"]},
     {"id":"secondhand-two-copies","nodeid":"test/quality/tests/integration/test_secondhand.py::test_two_used_copies_do_not_replace_literaria","dimension":"validation","critical":false,"paths":["full"]},
     {"id":"secondhand-erp-photos","nodeid":"test/quality/tests/integration/test_secondhand.py::test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos","dimension":"success","critical":false,"paths":["full"]}
   ]

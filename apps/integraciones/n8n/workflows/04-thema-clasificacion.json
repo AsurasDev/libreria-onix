@@ -377,7 +377,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ source_hash: $('Pedir contexto').item.json.source_hash, classification: $json.output ?? null }) }}",
+        "jsonBody": "={{ JSON.stringify({ source_hash: $('Pedir contexto').item.json.source_hash, classification: $json.classification }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -393,9 +393,41 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1000,
+        1440,
         -100
       ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if ($json.error) {\n  const detail = typeof $json.error === 'string' ? $json.error : $json.error.message;\n  return { json: { error: typeof detail === 'string' && detail ? detail.slice(0, 300) : 'Falló el agente Thema.' } };\n}\n\nlet classification = $json.output;\nif (typeof classification === 'string') {\n  try {\n    classification = JSON.parse(classification);\n  } catch {\n    return { json: { error: 'El agente Thema devolvió JSON inválido.' } };\n  }\n}\nif (!classification || typeof classification !== 'object' || Array.isArray(classification)) {\n  return { json: { error: 'El agente Thema no devolvió un objeto de clasificación.' } };\n}\nreturn { json: { classification } };"
+      },
+      "id": "c4000000-0000-4000-8000-000000000020",
+      "name": "Preparar clasificación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, -100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "id": "cond-classification",
+              "leftValue": "={{ Boolean($json.classification) }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "c4000000-0000-4000-8000-000000000021",
+      "name": "¿Hay clasificación?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1220, -100]
     },
     {
       "parameters": {
@@ -406,7 +438,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1220,
+        1660,
         -100
       ]
     },
@@ -563,11 +595,20 @@
       "main": [
         [
           {
-            "node": "Guardar en Directus",
+            "node": "Preparar clasificación",
             "type": "main",
             "index": 0
           }
         ]
+      ]
+    },
+    "Preparar clasificación": {
+      "main": [[{ "node": "¿Hay clasificación?", "type": "main", "index": 0 }]]
+    },
+    "¿Hay clasificación?": {
+      "main": [
+        [{ "node": "Guardar en Directus", "type": "main", "index": 0 }],
+        [{ "node": "Evaluar resultado", "type": "main", "index": 0 }]
       ]
     },
     "Guardar en Directus": {

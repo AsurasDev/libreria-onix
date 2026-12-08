@@ -15,7 +15,7 @@ def execute(plan, verify_contracts=None):
     try:
         image_path = 'directus-akeneo' if 'medusa' not in services else 'directus-medusa'
         qa.build_images(image_path)
-        qa.start_services('impact', services)
+        qa.start_services('impact', services, thema='thema-event' in plan['routes'])
         nodes = plan['scenarios']
         if nodes:
             report = qa.STATE/'reports/impact.xml'
