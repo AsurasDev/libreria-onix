@@ -19,9 +19,9 @@ REQUIRED=['unit','contracts','integration','e2e','visual','performance',
           'performance-coverage','coverage']
 
 
-# Progress and validation records: nothing builds, runs or reads them, and they are
-# written after validating. Editing only these keeps a receipt (see record_only_update).
-RECORD_DOCUMENTS=frozenset({'PROGRESS.md','docs/plantillas/akeneo-railway-template/ESTADO.md'})
+# These documents are outside the inputs to builds and tests. Editing only their
+# contents can preserve a receipt for the same impact plan (see record_only_update).
+RECORD_DOCUMENTS=frozenset({'AGENTS.md','PROGRESS.md','docs/plantillas/akeneo-railway-template/ESTADO.md'})
 RECORD_FOLDERS=frozenset({'docs/validaciones'})
 
 

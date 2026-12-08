@@ -274,7 +274,8 @@ def test_deployment_inputs_must_be_tracked_even_when_present_but_ignored(tmp_pat
     ('PROGRESS.md',True),('docs/validaciones/informe.md',True),
     ('docs/plantillas/akeneo-railway-template/ESTADO.md',True),
     ('docs/validaciones/sub/informe.md',False),('docs/validaciones/datos.json',False),
-    ('apps/libreria/PROGRESS.md',False),('README.md',False),('AGENTS.md',False),
+    ('apps/libreria/PROGRESS.md',False),('README.md',False),('AGENTS.md',True),
+    ('apps/libreria/AGENTS.md',False),
     ('docs/adr/0001-decision.md',False),('docs/runbooks/production.md',False),
 ])
 def test_only_named_record_documents_are_records(path,record):
@@ -288,11 +289,16 @@ def test_receipt_survives_record_only_commits_and_nothing_else(tmp_path):
     def git(*args):return subprocess.check_output(['git','-C',str(tmp_path),*args],text=True).strip()
     git('init','-q');git('config','user.name','Quality');git('config','user.email','quality@example.com')
     (tmp_path/'docs/validaciones').mkdir(parents=True)
-    for name in ('PROGRESS.md','app.py','README.md','docs/validaciones/informe.md'):
+    for name in ('AGENTS.md','PROGRESS.md','app.py','README.md','docs/validaciones/informe.md'):
         (tmp_path/name).write_text('first\n')
     git('add','.');git('commit','-qm','validated')
     receipt={'head':git('rev-parse','HEAD'),'record_free_hash':gate.record_free_fingerprint(tmp_path)}
     exact=gate.fingerprint(tmp_path)
+    assert gate.record_only_update(receipt,tmp_path)
+
+    (tmp_path/'AGENTS.md').write_text('updated instructions\n')
+    git('commit','-qam','update repository instructions')
+    assert gate.fingerprint(tmp_path)!=exact
     assert gate.record_only_update(receipt,tmp_path)
 
     (tmp_path/'PROGRESS.md').write_text('progress\n');(tmp_path/'docs/validaciones/informe.md').write_text('report\n')
@@ -327,7 +333,7 @@ def test_receipt_survives_record_only_commits_and_nothing_else(tmp_path):
 
 def test_plan_comparison_ignores_only_record_paths():
     from quality.pr_gate import valid_receipt, without_records
-    plan={'version':2,'mode':'integration','coverage':['backend'],'reasons':['PROGRESS.md','apps/x.ts']}
+    plan={'version':2,'mode':'integration','coverage':['backend'],'reasons':['AGENTS.md','PROGRESS.md','apps/x.ts']}
     receipt={'source_hash':'abc','path':'impact','passed':['impact','coverage'],'coverage_summary_sha256':'d',
              'finished_at':100,'plan':{**plan,'reasons':['apps/x.ts']}}
     assert without_records(plan)['reasons']==['apps/x.ts']
@@ -351,7 +357,7 @@ def test_gate_reuses_a_receipt_only_after_record_only_changes(record_only,tmp_pa
     monkeypatch.setattr(gate,'record_only_update',lambda previous:record_only and previous==stored)
     monkeypatch.setitem(sys.modules,'impact_run',SimpleNamespace(execute=lambda *a:None))
     monkeypatch.setattr(gate,'clean',lambda root:pytest.fail('ran the validation again'))
-    plan={**stored['plan'],'reasons':['PROGRESS.md','a.py']}
+    plan={**stored['plan'],'reasons':['AGENTS.md','PROGRESS.md','a.py']}
     if record_only:
         gate.validate_or_run('impact',plan=plan)
         assert 'solo cambiaron documentos de registro' in capsys.readouterr().out
