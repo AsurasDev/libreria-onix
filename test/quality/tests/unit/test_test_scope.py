@@ -38,6 +38,15 @@ def test_runtime_data_and_unknown_paths_require_tests(path):
     assert not policy.review_document(path)
 
 
+def test_abada_mapping_migration_requires_catalog_and_enrichment_checks():
+    directory = 'apps/catalogo-libros/schema/migrations/'
+    plan = policy.plan_paths([directory + 'register-abada-extractor.sql'])
+    assert plan['mode'] == 'integration'
+    assert plan['components'] == ['apps/catalogo-libros', 'apps/enriquecimiento-editorial']
+    assert plan['routes'] == ['catalog']
+    assert policy.plan_paths([directory + 'unknown.sql'])['mode'] == 'blocked'
+
+
 @pytest.fixture
 def repo(monkeypatch):
     state = ROOT / ".local-quality"

@@ -8,6 +8,8 @@ Antes de crear un pull request del monorepo:
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
 5. No crees un PR si las fuentes cambiaron desde la validación. El recibo de `.local-quality/pr-receipt.json` es local, expira y se vincula a HEAD y al contenido del monorepo. La excepción documental cubre `AGENTS.md` de la raíz, `PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md` (`RECORD_DOCUMENTS` en `test/quality/pr_gate.py`). Si un commit posterior solo modifica esos documentos, el recibo puede seguir vigente mientras la huella de las demás fuentes y el plan de impacto coincidan.
 
+Si agregas una ruta que la política de impacto de la rama base aún no clasifica, abre primero un PR separado con la regla de clasificación y sus pruebas. La regla debe seleccionar los componentes, contratos y recorridos afectados. Una vez fusionado ese PR en la rama base, actualiza la rama del cambio y ejecuta de nuevo `make verify-quick` y `make qa-pr-check` antes de abrir el PR que agrega la ruta.
+
 El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90` y `verify-pr` como checks obligatorios; se explica en la documentación.
 
 ## Continuidad entre sesiones
