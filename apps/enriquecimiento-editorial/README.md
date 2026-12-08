@@ -279,30 +279,20 @@ registra la asociación directamente en PostgreSQL. Usa una conexión autorizada
 a la base de Directus. Crea la asignación si falta y conserva una asignación
 activa equivalente. Ante un conflicto, aborta sin modificar las filas existentes.
 
-Para el despliegue, la persona operadora aplica el archivo desde la raíz del
-monorepo en la conexión de PostgreSQL de Directus del entorno elegido.
+Railway ejecuta el SQL en el predespliegue de `onix-sync`, con la conexión
+`DIRECTUS_DATABASE_URL` de ese entorno y permisos de lectura, inserción y
+bloqueo `SHARE ROW EXCLUSIVE` en `public.publisher_extractors`. El evento `publisher_extractor_migration_ready`
+identifica cada archivo aplicado. Un error detiene el despliegue. El worker
+recoge el mapeo activo en su siguiente ciclo normal.
 
-```bash
-psql -X -v ON_ERROR_STOP=1 -f apps/catalogo-libros/schema/migrations/register-abada-extractor.sql
-```
+Para incorporar otra editorial, añade en el mismo PR del extractor un archivo
+`register-<editorial>-extractor.sql` a
+`apps/catalogo-libros/schema/migrations/`. El SQL debe usar una transacción,
+crear únicamente su asignación, aceptar una asignación equivalente en un
+reintento y abortar ante conflictos. Valida la ruta con el gate de la rama base
+y ejecuta dos veces el predespliegue en PostgreSQL aislado.
 
-Para incorporar otra editorial, incluye la migración que registra su nombre y
-su `script_key` activo en el mismo cambio del extractor. Aplica y verifica la
-migración como paso del despliegue, antes de activar el worker que la utiliza.
-
-El arranque normal de `Publisher-Enrichment` también aprovisiona la asociación antes
-de abrir `/health` cuando recibe `ABADA_DEPLOY_DIRECTUS_TOKEN`. Usa un token
-de Directus con permisos de lectura y creación limitados a
-`publisher_extractors`. Si la instancia admite reglas de validación por fila,
-limita la creación a la asociación activa `ABADA` → `abada_v1`.
-
-El log `abada_mapping_ready` confirma la asociación activa. Ante un conflicto
-o error de Directus, el servicio registra `abada_mapping_failed` y termina
-antes de anunciar disponibilidad. Sin el token registra `abada_mapping_skipped`
-y sigue usando las asociaciones existentes. `python -m enrichment.abada --provision`
-también permite ejecutar la misma comprobación de forma independiente.
-La recuperación
-de ISBN de lotes previos sigue el procedimiento de [operación](../../docs/operacion.md#retomar-los-lotes-de-filosófica-de-121-y-122).
+Para recuperar ISBN de lotes previos, sigue el [procedimiento de operación](../../docs/operacion.md#retomar-los-lotes-de-filosófica-de-121-y-122).
 
 ```bash
 python -m enrichment.scrape --publisher ABADA --title 'FILOSOFIA DE EL CAPITAL,LA' \
