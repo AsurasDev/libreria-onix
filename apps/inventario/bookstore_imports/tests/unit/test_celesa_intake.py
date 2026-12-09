@@ -41,6 +41,8 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(partition_csv(data, ['Abada'])['ABADA']['analysis']['error_count'], 1)
         mixed=source('Abada','Trotta').replace(b'9788433980847',b'123')
         self.assertEqual(partition_csv(mixed,['Abada','Trotta'])['TROTTA']['analysis']['issues'][0]['line'],3)
+        multiline=mixed.replace('Título; con separador'.encode('cp1252'),b'Titulo\ncon salto')
+        self.assertEqual(partition_csv(multiline,['Abada','Trotta'])['TROTTA']['analysis']['issues'][0]['line'],5)
 
     def test_destinations_never_default_or_create_used_copies(self):
         for rows in ([], [{'bookstore_id':'segundazo-libros'}],
@@ -299,3 +301,19 @@ class ReceiptServiceTests(unittest.TestCase):
         with patch('requests.post') as post:
             self.api.dispatch(self.receipt.name,'manager')
             post.assert_not_called()
+
+    def test_native_validation_rejection_is_visible_and_rolls_back_the_plan(self):
+        from unittest.mock import patch
+        self.frappe.ValidationError=type('NativeValidationError',(Exception,),{})
+        with patch.object(self.api,'_process_receipt',side_effect=self.frappe.ValidationError('Confirma la política comercial')):
+            result=self.api.process_receipt(self.receipt.name,['ABADA'],'hash')
+        self.assertEqual(result['status'],'Bloqueado')
+        self.assertEqual(self.receipt.last_error,'Confirma la política comercial')
+        self.frappe.db.rollback.assert_called()
+
+    def test_original_must_be_private_and_never_downloads_an_external_link(self):
+        for url in ['https://outside.invalid/catalog.csv','/files/public.csv',None]:
+            self.receipt.source_file=url
+            with self.assertRaisesRegex(ValueError,'archivo privado'):
+                self.api.receipt_bytes(self.receipt)
+        self.frappe.get_all.assert_not_called()

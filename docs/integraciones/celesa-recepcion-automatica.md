@@ -1,6 +1,6 @@
 # Recepción automática de CSV de Celesa
 
-La descarga en Celesa sigue siendo manual. Esta funcionalidad comienza en **ERPNext → Celesa Receipt** (`/desk/celesa-receipt`): crea una recepción, adjunta el CSV original y guarda. No selecciona librería ni solicita introducir la editorial. n8n identifica todas las editoriales del archivo; ERPNext vuelve a contrastar esa identificación contra el original y consulta las asociaciones configuradas.
+La descarga en Celesa sigue siendo manual. Esta funcionalidad comienza en **ERPNext → Celesa Receipt** (`/desk/celesa-receipt`): crea una recepción, adjunta el CSV original como archivo privado y guarda. No se aceptan archivos públicos ni enlaces web para descargar. No selecciona librería ni solicita introducir la editorial. n8n identifica todas las editoriales del archivo; ERPNext vuelve a contrastar esa identificación contra el original y consulta las asociaciones configuradas.
 
 ## Configurar una editorial
 
@@ -12,7 +12,7 @@ En **Celesa Publisher** (`/desk/celesa-publisher`):
 - Por destino, configura los costos por ejemplar y confirma expresamente su aplicación, incluido cero si corresponde. Sin confirmación se conservan los costos existentes.
 - La disponibilidad y venta bajo demanda son decisiones explícitas de la persona operadora: confirma la disponibilidad de las filas incluidas, el uso de PRECIO S/IVA como PVP base EUR, los costos y el plazo en días hábiles antes de activar venta. El archivo no acredita esas decisiones. Publicar sigue requiriendo metadatos y precio válidos.
 
-No se completa un catálogo por ausencia de filas: las recepciones automáticas son parciales y conservan ofertas omitidas, stock local y otros proveedores. Una recepción con varias editoriales conserva el original y genera archivos derivados por editorial para cada lote nativo. Una fila inválida bloquea la recepción completa antes de crear lotes; se reporta para corregirla y subir un nuevo archivo.
+No se completa un catálogo por ausencia de filas: las recepciones automáticas son parciales y conservan ofertas omitidas, stock local y otros proveedores. Una recepción con varias editoriales conserva el original y genera archivos derivados por editorial para cada lote nativo. Una fila inválida bloquea la recepción completa antes de crear lotes; se reporta para corregirla y subir un nuevo archivo. La línea indicada corresponde al original, contando también los saltos de línea dentro de celdas entre comillas. Los rechazos de la validación nativa también dejan la recepción bloqueada con el motivo visible.
 
 ## Activación técnica por la persona operadora
 
@@ -28,7 +28,7 @@ Aplicar el esquema versionado mediante el procedimiento de despliegue/migración
 
 `Pendiente` espera el archivo o su envío. `Procesando` indica que se guardó la huella del original y se notificó n8n. `Aplicando` muestra los lotes nativos en cola o procesándose. `Aplicado` confirma la importación en ERPNext, no la publicación en tienda. `Bloqueado` muestra el motivo que debe resolverse.
 
-El original queda privado y no se puede sustituir tras guardar su huella. Para corregir el CSV crea otra recepción. Para corregir configuración de editorial/destinos, usa **Reintentar tras corregir configuración** sobre la misma recepción. Se revisa la configuración antes de crear lotes; los ya creados conservan su identidad y su destino. Un cambio de configuración no revierte aplicaciones anteriores.
+El original queda privado y no se puede sustituir tras guardar su huella. Para corregir el CSV crea otra recepción. Para corregir configuración de editorial/destinos, usa **Reintentar tras corregir configuración** sobre la misma recepción. Se revisa la configuración antes de crear lotes; los ya creados conservan su identidad y su destino. Un cambio de configuración no revierte ni reconfigura aplicaciones anteriores. Para cambiar condiciones de libros ya aplicados usa su revisión nativa; volver a subir los mismos bytes reutiliza los lotes existentes.
 
 Un timeout conserva la recepción para su reintento programado cada cinco minutos. Se serializa el plan y cada lote tiene una identidad única por SHA original, editorial y librería. Una entrega repetida, incluso desde otra recepción con el mismo archivo, reutiliza los lotes; no suma inventario ni vuelve a aplicar un lote importado. Para publicar un archivo nuevo se necesita una nueva recepción y su análisis nativo.
 
@@ -43,5 +43,7 @@ Al terminar la aplicación, n8n consulta el endpoint autenticado de solo lectura
 Para verificar productos públicos, la persona operadora configura en onix-sync `CELESA_STORE_ENDPOINTS`: objeto JSON con claves `literaria` y/o `filosofica`. Cada entrada requiere `api_url` de Medusa, `publishable_key` del canal correcto, `public_url` de la tienda, `page_template` con `{handle}` y, cuando corresponda, `region_id`. La plantilla es una ruta de la tienda, por ejemplo `/co/products/{handle}` si esa es la ruta verificada del despliegue. No se deduce un dominio o canal cuando falta la configuración.
 
 Se comprueban los primeros tres ISBN de cada lote, con un máximo de diez pares ISBN/librería por recepción. Es una muestra identificada, no una certificación de todas las filas. Se contrastan identidad/título en Directus y Akeneo, estado público previsto, SKU, precio COP, disponibilidad y plazo frente a ERPNext en Medusa y presencia de ISBN, título, precio y plazo hábil en la ficha pública. Cuando no se habilitó venta, se registra **sin cambio público previsto**, no «publicado».
+
+La pantalla muestra los lotes por editorial/librería, los errores y las etapas de verificación con enlaces a las fichas. El detalle técnico queda conservado en la recepción.
 
 El informe tiene estado `pending`, `confirmed` o `expired` y resultados por etapa. n8n reconsulta cada quince segundos durante los primeros cuatro reintentos y después cada cinco minutos, durante una hora desde la aplicación. Un fallo de acceso o una configuración faltante nunca cuenta como aprobación. Si vence la ventana queda `expired`; tras resolver el motivo, el botón de reintento permite una nueva revisión usando los mismos lotes sin volver a aplicar los importados. Las esperas se persisten en n8n; el scheduler ERP recupera recepciones que quedaron sin evidencia reciente. El historial de éxito o error está desactivado. n8n puede persistir la entrada durante una ejecución activa o en espera: protege su base de datos y aplica la política de retención. El original auditable permanece privado en ERPNext.

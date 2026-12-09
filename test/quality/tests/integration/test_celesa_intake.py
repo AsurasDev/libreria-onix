@@ -66,10 +66,10 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
         item = erp.json('/api/resource/Item/'+code)['data']
         assert item['custom_bookstore_id'] == store_id
 
-    def upload_again(content):
+    def upload_again(content, private='1'):
         name = erp.json('/api/resource/Celesa Receipt',method='POST',json={})['data']['name']
         file = erp.json('/api/method/upload_file',method='POST',
-            data={'doctype':'Celesa Receipt','docname':name,'is_private':'1'},
+            data={'doctype':'Celesa Receipt','docname':name,'is_private':private},
             files={'file':('editorial.csv',content,'text/csv')})['message']
         erp.json('/api/resource/Celesa Receipt/'+name,method='PUT',json={'source_file':file['file_url']})
         return name
@@ -82,10 +82,19 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     # Unknown publishers and invalid ISBNs are held before creating any batch.
     before = erp.json('/api/resource/Celesa Import',params={'limit_page_length':1000})['data']
     for bad in [data.replace(label.encode(),b'QUALITY UNKNOWN EDITORIAL'), data.replace(isbn.encode(),b'123'),
-                data.replace(isbn.encode(),b'<img src=x onerror=alert(1)>')]:
+                data.replace(isbn.encode(),b'<img/src=x>')]:
         held=await_receipt(upload_again(bad),'Bloqueado')
         assert held.get('last_error')
     invalid_receipt=held['name']
+    public_file=await_receipt(upload_again(data,private='0'),'Bloqueado')
+    assert 'privado' in public_file['last_error'],public_file
+    invalid_policy='QUALITY INVALID POLICY'
+    exists=erp.json('/api/resource/Celesa Publisher',params={'filters':json.dumps({'name':invalid_policy})})['data']
+    if not exists:
+        erp.json('/api/resource/Celesa Publisher',method='POST',json={'publisher_name':invalid_policy,
+            'destinations':[{'bookstore_id':'literaria','activate_commerce':1}]})
+    rejected=await_receipt(upload_again(data.replace(label.encode(),invalid_policy.encode())),'Bloqueado')
+    assert 'confirma' in rejected['last_error'], rejected
     after = erp.json('/api/resource/Celesa Import',params={'limit_page_length':1000})['data']
     assert {r['name'] for r in after} == {r['name'] for r in before}
 
@@ -189,7 +198,7 @@ def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None):
             if invalid_receipt:
                 page.goto('http://erpnext:8080/desk/celesa-receipt/'+invalid_receipt)
                 summary=page.locator('[data-fieldname="summary"]')
-                expect(summary).to_contain_text('<img src=x onerror=alert(1)>')
+                expect(summary).to_contain_text('<img/src=x>')
                 assert not summary.locator('img').count()
             assert not errors, errors
         finally:

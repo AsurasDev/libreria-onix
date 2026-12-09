@@ -52,7 +52,8 @@ def partition_csv(data, identified_publishers):
     original_lines = {}
     count = 0
     isbn_publishers = {}
-    for original_line, row in enumerate(reader,start=2):
+    for row in reader:
+        original_line = reader.line_num
         if not any(value.strip() for value in row):
             continue
         if len(row) == len(HEADERS) + 1 and not row[-1].strip():
@@ -85,8 +86,11 @@ def partition_csv(data, identified_publishers):
         writer.writerows(rows)
         content = output.getvalue().encode(encoding)
         analysis = parse(content)
+        derived_reader = csv.reader(io.StringIO(output.getvalue(),newline=''),delimiter=';')
+        next(derived_reader)
+        line_map = {derived_reader.line_num:original for _,original in zip(derived_reader,original_lines[key])}
         for issue in analysis['issues']:
-            issue['line'] = original_lines[key][issue['line']-2]
+            issue['line'] = line_map[issue['line']]
         result[key] = {'content': content, 'analysis': analysis}
     return result
 
@@ -136,8 +140,10 @@ def plan_transaction():
 
 def receipt_bytes(doc):
     import frappe
+    if not isinstance(doc.source_file,str) or not doc.source_file.startswith('/private/files/'):
+        raise ValueError('Adjunta el CSV original como archivo privado; no se descargan enlaces externos')
     files = frappe.get_all('File', filters={'file_url': doc.source_file,
-        'attached_to_doctype': 'Celesa Receipt', 'attached_to_name': doc.name}, pluck='name')
+        'attached_to_doctype': 'Celesa Receipt', 'attached_to_name': doc.name,'is_private':1}, pluck='name')
     # Frappe may register the same URL again when saving an Attach field.
     # All candidates belong to this receipt and address the same original bytes.
     if not files:
@@ -379,7 +385,7 @@ def process_receipt(name, publishers, sha256):
     doc = receipt_document(name)
     try:
         return _process_receipt(name, publishers, sha256)
-    except (ValueError, csv.Error) as error:
+    except (ValueError, csv.Error, getattr(frappe,'ValidationError',ValueError)) as error:
         frappe.db.rollback()
         doc.reload()
         doc.db_set({'status':'Bloqueado','last_error':str(error)})

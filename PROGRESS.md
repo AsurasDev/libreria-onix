@@ -1,5 +1,13 @@
 # PROGRESS
 
+### Correcciones para el gate definitivo — 9 diciembre
+
+Gate 90110 fue terminal: cuatro escenarios aprobados y uno fallido en la expectativa de texto del test HTML (el ISBN normalizado quita espacios). La captura nueva verificó el resumen legible y la muestra confirmada. Se mantuvo la prueba de escape, sustituyendo su entrada por <img/src=x>, con aserción de texto literal y cero img. No hay PR funcional abierto.
+
+Tras finalizar ese gate se corrigieron en fuente: tratamiento de Frappe.ValidationError como bloqueo visible (se confirmó que no hereda ValueError), mapa de líneas físicas derivadas→originales para celdas multilínea (reproducción IndexError previa y regresión aprobada) y rechazo de archivos públicos/enlaces externos antes de leerlos. El escenario real incluye ahora política comercial inválida y archivo público sin crear lotes. 85 unitarias ERP aprobadas; verify-quick sesión 85626 terminó 0 (antes del último guard de privacidad, que tiene su unitaria aprobada y será validado en el nuevo gate). Mantener descarga manual y datos curados.
+
+Siguiente: guardar este ajuste en commit y ejecutar make qa-pr-check BASE=origin/develop, sin otro QA activo. Validar primero el gate de ese SHA, luego abrir PR con wrapper y completar tres checks/merge. Nunca usar f7ee684 como validación de las fuentes corregidas.
+
 ### Recorrido real completo aprobado antes del commit — 9 diciembre
 
 El escenario focal .local-quality/intake-focal-final.log aprobó 1/1 en 86,58 s con n8n y siete servicios reales. Recepción CELESA-REC-00067 / lote CELESA-IMP-00068: ISBN sintético 9798230743651, precio ERP/Medusa/ficha 93.000 COP y 15 días hábiles. La evidencia automática guardada confirmó Directus, Akeneo, Medusa y ficha pública; navegador validó ficha y Desk. No es carga ni stock real de producción ni prueba de scraping de una web editorial. Se inspeccionaron capturas QA. Ensayos previos detectaron Host inválido en Chromium (retirado), variable store sobrescrita en test (corregida), respuesta 202 con formato incorrecto para n8n 2.35 (corregida desde código instalado) y creación de maestro desde alias al repetir setup (ensure_publisher ahora reutiliza alias y rechaza conflictos). No se presentan los ensayos fallidos como aprobados.

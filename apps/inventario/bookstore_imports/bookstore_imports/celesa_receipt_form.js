@@ -9,7 +9,7 @@
   const summary = (frm, result) => {
     let html = '<p><strong>Recepción: '+esc(frm.doc.status || 'Pendiente')+'</strong></p>';
     if (frm.doc.last_error) html += '<p class="text-danger">'+esc(frm.doc.last_error)+'</p>';
-    if (result?.issues?.length) html += table(['Fila original','ISBN','Error'],result.issues.map(r=>[esc(r.line),esc(r.isbn),esc(r.error)]));
+    if (result?.issues?.length) html += table(['Línea original del CSV','ISBN','Error'],result.issues.map(r=>[esc(r.line),esc(r.isbn),esc(r.error)]));
     if (result?.batches?.length) html += table(['Editorial','Librería','Lote nativo','Estado'],result.batches.map(r=>[
       esc(r.publisher),store(r.bookstore_id),'<a href="/desk/celesa-import/'+encodeURIComponent(r.import)+'">'+esc(r.import)+'</a>',esc(r.status)]));
     if (frm.doc.status==='Aplicado') html += '<p>La importación en ERPNext terminó. La publicación se comprueba por separado.</p>';
