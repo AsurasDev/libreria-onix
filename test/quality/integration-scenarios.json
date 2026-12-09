@@ -2,6 +2,7 @@
   "version": 1,
   "minimum": 90,
   "scenarios": [
+    {"id":"celesa-intake-routing-retry","nodeid":"test/quality/tests/integration/test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp","dimension":"idempotency","critical":true,"paths":["full"]},
     {"id":"catalog-directus-akeneo","nodeid":"test/quality/tests/integration/test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing","dimension":"success","critical":false,"paths":["directus-akeneo","catalog","full"]},
     {"id":"catalog-full-publication","nodeid":"test/quality/tests/integration/test_catalog.py::test_new_book_crosses_directus_akeneo_native_inventory_medusa_and_storefront[chromium]","dimension":"success","critical":true,"paths":["catalog","full"]},
 

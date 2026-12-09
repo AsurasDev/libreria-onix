@@ -87,9 +87,9 @@ class SetupTests(unittest.TestCase):
         with dependencies:
             self.setup.install()
         secondhand_install.assert_called_once()
-        self.assertEqual(len([doc for doc in created if doc.doctype == "DocType"]), 5)
+        self.assertEqual(len([doc for doc in created if doc.doctype == "DocType"]), 7)
         self.assertEqual(len(offer_type.fields), 2)
-        self.assertEqual(len(scripts), 2)
+        self.assertEqual(len(scripts), 3)
         self.assertEqual(self.frappe.db.sql.call_count, 2)
         self.create_fields.assert_called_once()
         self.frappe.clear_cache.assert_called_once()

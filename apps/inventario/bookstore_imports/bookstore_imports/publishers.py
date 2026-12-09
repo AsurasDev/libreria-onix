@@ -14,6 +14,13 @@ def normalize_publisher(doc,method=None):
 
 def ensure_publisher(value):
     key=publisher_key(value)
+    if key:
+        aliases=[row.name for row in frappe.get_all('Celesa Publisher',fields=['name','aliases'])
+                 if key in {publisher_key(alias) for alias in (row.aliases or '').splitlines() if alias.strip()}]
+        if aliases:
+            if len(aliases)!=1 or (frappe.db.exists('Celesa Publisher',key) and aliases[0]!=key):
+                frappe.throw('Alias editorial ambiguo; revisa Celesa Publisher: '+key)
+            return aliases[0]
     if key and not frappe.db.exists('Celesa Publisher',key):
         frappe.get_doc({'doctype':'Celesa Publisher','publisher_name':value.strip()}).insert()
     return key

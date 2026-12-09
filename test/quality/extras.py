@@ -79,3 +79,92 @@ def prepare_orchestration(compose, include_used=True):
         compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
     compose('--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')
+
+
+def prepare_celesa_intake(compose, state):
+    from pathlib import Path
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    root = Path(__file__).resolve().parents[2]
+    # Seed the supplier master as QA administrator; the importer still runs as
+    # the restricted purchasing account and never bypasses native permissions.
+    supplier = {'doc': {'doctype':'Supplier','supplier_name':'Celesa','supplier_type':'Company',
+                        'supplier_group':'All Supplier Groups','default_currency':'EUR','country':'Spain'}}
+    exists = compose('exec','-T','--user','frappe','--workdir','/home/frappe/frappe-bench','erpnext',
+                     'bench','--site','frontend','execute','frappe.client.get_count','--kwargs',
+                     json.dumps({'doctype':'Supplier','filters':{'name':'Celesa'}}), capture_output=True, text=True)
+    if exists.stdout.strip() in ('','0'):
+        compose('exec','-T','--user','frappe','--workdir','/home/frappe/frappe-bench','erpnext',
+                'bench','--site','frontend','execute','frappe.client.insert','--kwargs',json.dumps(supplier))
+    elif exists.stdout.strip() != '1':
+        raise RuntimeError('No se pudo confirmar el proveedor Celesa de QA')
+    today = datetime.now(ZoneInfo('America/Bogota')).date().isoformat()
+    fx_exists = compose('exec','-T','--user','frappe','--workdir','/home/frappe/frappe-bench','erpnext',
+        'bench','--site','frontend','execute','frappe.client.get_count','--kwargs',
+        json.dumps({'doctype':'Book Daily FX','filters':{'run_date':today}}),capture_output=True,text=True)
+    if fx_exists.stdout.strip() in ('','0'):
+        compose('exec','-T','--user','frappe','--workdir','/home/frappe/frappe-bench','erpnext',
+            'bench','--site','frontend','execute','frappe.client.insert','--kwargs',json.dumps({'doc':{
+                'doctype':'Book Daily FX','run_date':today,'trm':4000,'usd_per_eur':1.1,'eur_cop':4400,
+                'valid_from':today,'valid_to':today,'ecb_date':today}}))
+    elif fx_exists.stdout.strip() != '1':
+        raise RuntimeError('No se pudo confirmar la tasa sintética de QA')
+    # The standard ONIX bootstrap predates the publisher-enrichment collections.
+    # Install their real source/outbox fields in disposable Directus, without
+    # replacing its HTTP API or weakening Medusa's completed-enrichment rule.
+    compose('run','--rm','-T','--no-deps','tools','node','--input-type=module','-e', """
+import {clientFromEnvironment} from './src/directus-client.mjs';
+const c=clientFromEnvironment();await c.login();
+const fields=[['isbn13','string'],['publisher','string'],['supplier','string'],['erp_item_code','string'],['erp_import','string'],
+ ['source_title','string'],['source_metadata','json'],['extraction_status','string'],['attempt_count','integer'],['run_id','uuid'],
+ ['started_at','timestamp'],['heartbeat_at','timestamp'],['finished_at','timestamp'],['result_message','text'],
+ ['source_url','text'],['book_id','uuid'],['extracted_data','json']].map(([field,type])=>({field,type,meta:{interface:type==='json'?'input-code':'input'},schema:{
+ ...(field==='isbn13'?{is_unique:true,is_nullable:false}:{}),...(field==='extraction_status'?{default_value:'pending'}:{})}}));
+const exists=(await c.request('/collections')).data.some(r=>r.collection==='pending_books');
+if(!exists) await c.request('/collections',{method:'POST',body:{collection:'pending_books',schema:{name:'pending_books'},meta:{icon:'manage_search'},fields:[
+ {field:'id',type:'uuid',schema:{is_primary_key:true},meta:{special:['uuid']}},...fields]}});
+else {const current=(await c.request('/fields/pending_books')).data;for(const f of fields) if(!current.some(x=>x.field===f.field)) await c.request('/fields/pending_books',{method:'POST',body:f});}
+console.log('Esquema nativo de pendientes editoriales listo en QA');
+""")
+    # Created privately by the Medusa container; the Linux host may have a
+    # different UID. Reuse the container reader without relaxing file modes.
+    fixture = json.loads(read_private_runtime(compose, '/runtime/fixture.json'))
+    overlay = state/'celesa-store-compose.json'
+    overlay.write_text(json.dumps({'services':{'onix-sync':{'environment':{
+        'DIRECTUS_URL':'http://directus:8055','DIRECTUS_EMAIL':'admin@example.com','DIRECTUS_PASSWORD':'Quality-Directus-local-2026!',
+        'CELESA_STORE_ENDPOINTS':json.dumps({
+        'literaria':{'api_url':'http://medusa:9000','publishable_key':fixture['publishable_key'],
+                     'public_url':'http://storefront:8000','page_template':'/co/producto/{handle}',
+                     'region_id':fixture['region_id']}})}}}}))
+    compose('-f',str(overlay),'up','-d','--wait','--force-recreate','onix-sync')
+    workflow = json.loads((root/'apps/integraciones/n8n/workflows/05-celesa-intake.json').read_text())
+    workflow.update(id='QualityCelesaIntake05', active=False)
+    http = next(node for node in workflow['nodes'] if node['type'].endswith('.httpRequest'))
+    http['parameters']['url'] = 'http://erpnext:8080/api/method/bookstore_imports.celesa_intake.process_receipt'
+    http['parameters'].update(sendHeaders=True, headerParameters={'parameters':[{'name':'Host','value':'frontend'}]})
+    for node in workflow['nodes']:
+        if node['name']=='Guardar evidencia en ERP':
+            node['parameters']['url']='http://erpnext:8080/api/method/bookstore_imports.celesa_intake.record_verification'
+            node['parameters'].update(sendHeaders=True,headerParameters={'parameters':[{'name':'Host','value':'frontend'}]})
+    path = state/'celesa-workflow.json'
+    credentials = state/'celesa-credentials.json'
+    path.write_text(json.dumps(workflow))
+    credentials.touch(mode=0o600)
+    credentials.write_text(json.dumps([
+        {'id':'CelesaIntakeHeader','name':'Celesa intake webhook','type':'httpHeaderAuth','data':{'name':'Authorization','value':'Bearer quality-celesa-local-only'}},
+        {'id':'CelesaErpHeader','name':'Celesa ERP service','type':'httpHeaderAuth','data':{'name':'Authorization','value':'token quality-erp-key:quality-erp-api-secret-local-only'}},
+        {'id':'CelesaSyncHeader','name':'Celesa catalog status','type':'httpHeaderAuth','data':{'name':'Authorization','value':'Bearer quality-local-sync-secret'}},
+    ]))
+    try:
+        compose('stop','n8n')
+        import_private_n8n(compose,'import:credentials','/runtime/celesa-credentials.json')
+        compose('run','--rm','-T','--no-deps','n8n','import:workflow','--input=/runtime/celesa-workflow.json')
+        compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualityCelesaIntake05')
+        compose('--profile','orchestration','up','-d','--wait','n8n')
+        for key, value in [('celesa_intake_webhook_url','http://n8n:5678/webhook/celesa-intake-v1'),
+                           ('celesa_intake_webhook_token','quality-celesa-local-only')]:
+            compose('exec','-T','--user','frappe','--workdir','/home/frappe/frappe-bench','erpnext',
+                    'bench','--site','frontend','set-config',key,value)
+    finally:
+        credentials.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)

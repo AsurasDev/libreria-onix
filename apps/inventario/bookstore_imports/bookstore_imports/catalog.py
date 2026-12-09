@@ -22,11 +22,11 @@ def plan(doc,result):
     # Checked on analysis, review and the queued import, also for files without a selected publisher.
     enforce_publisher_bookstores([publisher,*(publisher_key(r['source'].get('EDITORIAL')) for r in result['rows'])],import_bookstore(doc))
     activate=bool(doc.get('activate_commerce'))
-    settings={'bookstore_id':import_bookstore(doc),'complete':complete,'publisher':publisher,'activate':activate,
+    settings={'bookstore_id':import_bookstore(doc),'complete':complete,'included_available':bool(doc.get('included_available')),'publisher':publisher,'activate':activate,
               'use_catalog_pvp':bool(doc.get('use_catalog_pvp')),'lead_days':int(doc.get('lead_days') or 0)}
     missing=[];offers=[]
-    if activate and (not complete or not settings['use_catalog_pvp'] or not doc.get('apply_costs') or settings['lead_days']<=0):
-        frappe.throw('Para activar la venta confirma catálogo completo, PVP sin IVA, costos de importación y plazo positivo.')
+    if activate and (not (complete or settings['included_available']) or not settings['use_catalog_pvp'] or not doc.get('apply_costs') or settings['lead_days']<=0):
+        frappe.throw('Para activar la venta confirma disponibilidad de las filas, PVP sin IVA, costos de importación y plazo positivo.')
     if complete:
         if not publisher:frappe.throw('Indica la editorial del catálogo completo.')
         if result['error_count']:frappe.throw('Un catálogo completo no admite filas con errores. No se retiró ninguna oferta.')

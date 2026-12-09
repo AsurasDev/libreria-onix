@@ -194,7 +194,8 @@ def test_enrichment_runtime_stays_inside_its_component(path):
 ])
 def test_boundaries_select_their_observable_effect(path, route):
     plan = policy.plan_paths([path], read=policy.working_tree_reader(ROOT))
-    routes = sorted({route, 'celesa-intake'} if path.endswith('/setup.py') else {route})
+    intake_boundary = path.endswith(('/setup.py', '/catalog.py', '/server.mjs', '/commerce_bridge.py'))
+    routes = sorted({route, 'celesa-intake'} if intake_boundary else {route})
     assert plan['mode'] == 'integration' and plan['routes'] == routes
     assert plan['scenarios'] == sorted({case for name in routes for case in policy.CASES[name]})
     assert ('storefront' in plan['services']) == ('celesa-intake' in routes)
@@ -314,9 +315,9 @@ def test_known_harness_change_and_mixed_frontiers():
     assert policy.plan_paths(['apps/libreria/.gitignore'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
     plan = policy.plan_paths(paths+paths, read=policy.working_tree_reader(ROOT))
-    assert plan['routes'] == ['erp-channel','onix-event']
-    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 2
-    assert not 'storefront' in plan['services']
+    assert plan['routes'] == ['celesa-intake','erp-channel','onix-event']
+    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 3
+    assert 'storefront' in plan['services']
 
 
 @pytest.mark.parametrize('path', ['.github/workflows/dora.yml', '.github/workflows/smoke.yml'])
@@ -473,6 +474,14 @@ def test_integration_manifest_is_checked_by_the_gate_unit_tests():
 @pytest.mark.parametrize('path', [
     'apps/inventario/bookstore_imports/bookstore_imports/celesa_intake.py',
     'apps/inventario/bookstore_imports/bookstore_imports/celesa_receipt_form.js',
+    'apps/inventario/bookstore_imports/bookstore_imports/catalog.py',
+    'apps/inventario/bookstore_imports/bookstore_imports/bookstores.py',
+    'apps/inventario/scripts/commerce_bridge.py',
+    'apps/inventario/scripts/commerce_policy.py',
+    'apps/catalogo-libros/src/celesa-status.mjs',
+    'apps/catalogo-libros/server.mjs',
+    'apps/catalogo-libros/src/directus-client.mjs',
+    'apps/catalogo-libros/src/akeneo-client.mjs',
     'apps/integraciones/n8n/workflows/05-celesa-intake.json',
     policy.CELESA_INTAKE.split('::')[0],
 ])

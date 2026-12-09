@@ -61,6 +61,20 @@ class SupplierPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.catalog.plan(doc, self.rows())
 
+    def test_confirmed_partial_availability_can_activate_without_withdrawing_omissions(self):
+        doc = self.batch(apply_costs=True, use_catalog_pvp=True, lead_days=15, included_available=True)
+        doc.complete_catalog = False
+        doc.activate_commerce = True
+        result = self.catalog.plan(doc, self.rows())
+        self.assertEqual(result['catalog']['missing'], [])
+        self.frappe.get_all.assert_not_called()
+        previous = result['catalog_review_hash']
+        doc.included_available = False
+        with self.assertRaises(ValueError):
+            self.catalog.plan(doc, self.rows())
+        doc.activate_commerce = False
+        self.assertNotEqual(self.catalog.plan(doc, self.rows())['catalog_review_hash'], previous)
+
     def test_exclusive_publisher_rows_are_rejected_for_another_bookstore(self):
         self.frappe.db.get_value.side_effect = lambda doctype, key, field: 'filosofica' if key == 'TROTTA' else None
         rows = {**self.rows(), 'rows': [{'isbn': ISBN, 'source': {'EDITORIAL': 'Trotta'}, 'retail_ex_vat_eur': 10}]}
@@ -143,3 +157,15 @@ class SupplierPolicyTests(unittest.TestCase):
         self.frappe.db.exists.return_value = True
         self.publishers.ensure_publisher('Anagrama')
         self.assertEqual(self.frappe.get_doc.return_value.insert.call_count, 1)
+
+    def test_master_backfill_reuses_verified_alias_and_rejects_conflicts(self):
+        self.frappe.get_all.return_value=[Document(name='CANONICA',aliases=' Otra\nÁlias verificado ')]
+        self.assertEqual(self.publishers.ensure_publisher('alias verificado'),'CANONICA')
+        self.frappe.get_doc.assert_not_called()
+        self.frappe.db.exists.return_value=True
+        with self.assertRaisesRegex(ValueError,'ambiguo'):
+            self.publishers.ensure_publisher('alias verificado')
+        self.frappe.db.exists.return_value=False
+        self.frappe.get_all.return_value.append(Document(name='OTRA',aliases='alias verificado'))
+        with self.assertRaisesRegex(ValueError,'ambiguo'):
+            self.publishers.ensure_publisher('alias verificado')

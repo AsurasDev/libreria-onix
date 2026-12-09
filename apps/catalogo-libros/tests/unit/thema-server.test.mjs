@@ -36,3 +36,23 @@ test('las rutas Thema del servidor real exigen el bearer y devuelven JSON del á
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('la verificación Celesa exige secreto, POST y casos válidos', async () => {
+  for (const secret of ['', 'local-unit-secret']) {
+    const server=createSyncServer({secret});
+    server.listen(0,'127.0.0.1');await once(server,'listening');
+    const url=`http://127.0.0.1:${server.address().port}/celesa/verify`;
+    try {
+      assert.equal((await fetch(url)).status,401);
+      const headers={authorization:'Bearer local-unit-secret','content-type':'application/json'};
+      if (!secret) {
+        assert.equal((await fetch(url,{method:'POST',headers,body:'{"cases":[]}'})).status,401);
+      } else {
+        assert.equal((await fetch(url,{headers})).status,405);
+        assert.equal((await fetch(url,{method:'POST',headers,body:'{"cases":[{}]}'})).status,400);
+        const valid=await fetch(url,{method:'POST',headers,body:'{"cases":[]}'});
+        assert.equal(valid.status,200);assert.deepEqual(await valid.json(),{reports:[]});
+      }
+    } finally {await new Promise(resolve=>server.close(resolve));}
+  }
+});

@@ -1,7 +1,11 @@
 from pathlib import Path
 import frappe
 
-def field(name,label,kind='Data',**kw):return dict(fieldname=name,label=label,fieldtype=kind,**kw)
+def field(name,label,kind='Data',**kw):
+    # DocField.default is text; stable types also make repeated schema installs idempotent.
+    if isinstance(kw.get('default'),(int,float)):
+        kw['default']=str(kw['default'])
+    return dict(fieldname=name,label=label,fieldtype=kind,**kw)
 
 def install():
     from bookstore_imports.secondhand import install as install_secondhand
@@ -19,8 +23,27 @@ def install():
         field('review_hash','Huella de revisión',read_only=1,hidden=1),
         field('reconciliation','Conciliación ERP','Link',options='Stock Reconciliation',read_only=1),
         field('imported_at','Importado el','Datetime',read_only=1)]),
+      'Celesa Publisher Destination':dict(istable=1,fields=[
+        field('bookstore_id','Librería','Select',options='literaria\nfilosofica',reqd=1,in_list_view=1),
+        field('confirm_availability','Confirmo disponibilidad de las filas recibidas','Check',default=0),
+        field('activate_commerce','Activar venta bajo demanda','Check',default=0),
+        field('use_catalog_pvp','Confirmo PRECIO S/IVA como PVP EUR','Check',default=0),
+        field('lead_days','Plazo de entrega en días hábiles','Int',default=15),
+        field('apply_costs','Costos confirmados','Check',default=0,in_list_view=1),
+        field('default_import_eur','Costo por ejemplar EUR','Float',precision='6',default=0),
+        field('default_import_cop','Costo por ejemplar COP','Float',precision='6',default=0)]),
+      'Celesa Receipt':dict(autoname='format:CELESA-REC-{#####}',fields=[
+        field('source_file','CSV descargado manualmente','Attach'),
+        field('status','Estado','Select',options='Pendiente\nProcesando\nAplicando\nAplicado\nBloqueado',default='Pendiente',read_only=1,in_list_view=1),
+        field('source_hash','SHA-256 original',read_only=1),
+        field('attempts','Intentos','Int',read_only=1),
+        field('summary','Resultado por editorial y librería','HTML'),
+        field('result_json','Evidencia técnica','Code',options='JSON',read_only=1,hidden=1),
+        field('last_error','Motivo pendiente','Small Text',read_only=1)]),
       'Celesa Publisher':dict(autoname='field:publisher_key',title_field='publisher_name',show_title_field_in_link=1,quick_entry=1,fields=[
         field('publisher_name','Nombre de la editorial',reqd=1,in_list_view=1,description='Nombre de EDITORIAL en el archivo de Celesa.'),
+        field('aliases','Alias del CSV, uno por línea','Small Text'),
+        field('destinations','Librerías para recepción automática','Table',options='Celesa Publisher Destination'),
         field('publisher_key','Identificador normalizado',unique=1,read_only=1,hidden=1),
         field('exclusive_bookstore_id','Librería exclusiva','Select',options='\nliteraria\nfilosofica',in_list_view=1,description='Vacío: cualquier librería. Si se indica, las cargas de Celesa con esta editorial solo se admiten en esa librería.')]),
       'Celesa Import Cost':dict(istable=1,fields=[
@@ -29,6 +52,8 @@ def install():
         field('import_cop','Importación por ejemplar COP','Float',precision='6',in_list_view=1,reqd=1)]),
       'Celesa Import':dict(autoname='format:CELESA-IMP-{#####}',fields=[
         field('bookstore_id','Librería de destino','Select',options='literaria\nfilosofica',default='literaria',reqd=1,in_list_view=1,description='Toda esta carga, sus costos y sus existencias pertenecen exclusivamente a esta librería.'),
+        field('included_available','Disponibilidad confirmada de filas incluidas','Check',default=0,description='Confirma disponibilidad solo de las filas incluidas; no retira ofertas ausentes.'),
+        field('intake_key','Identidad de recepción automática',unique=1,read_only=1,hidden=1),
         field('source_file','Archivo CSV de Celesa','Attach',reqd=1),
         field('status','Estado','Select',options='Borrador\nRevisado\nEn cola\nImportando\nImportado\nError',default='Borrador',read_only=1,in_list_view=1),
         field('valid_rows','Filas válidas','Int',read_only=1,in_list_view=1),field('error_rows','Filas con errores','Int',read_only=1,in_list_view=1),
@@ -115,6 +140,8 @@ def install():
     local_name='Local Inventory Import review'
     local_script=frappe.get_doc('Client Script',local_name) if frappe.db.exists('Client Script',local_name) else frappe.new_doc('Client Script')
     local_script.update({'name':local_name,'dt':'Local Inventory Import','enabled':1,'script':Path(__file__).with_name('local_inventory_form.js').read_text()});local_script.save()
+    receipt_script=frappe.get_doc('Client Script','Celesa Receipt status') if frappe.db.exists('Client Script','Celesa Receipt status') else frappe.new_doc('Client Script')
+    receipt_script.update({'name':'Celesa Receipt status','dt':'Celesa Receipt','enabled':1,'script':Path(__file__).with_name('celesa_receipt_form.js').read_text()});receipt_script.save()
     # Preserve legacy imports and supplier offers as Literaria; never reassign stock.
     for doctype in ['Celesa Import','Book Supplier Offer']:
         frappe.db.sql('UPDATE `tab'+doctype+"` SET bookstore_id='literaria' WHERE bookstore_id IS NULL OR bookstore_id='' ")
