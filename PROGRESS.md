@@ -1,5 +1,11 @@
 # PROGRESS
 
+### Gate completo aprobado sobre 2e6ba3b — 9 diciembre
+
+Sesión 7955 terminó 0. make qa-pr-check BASE=origin/develop emitió recibo impact + coverage para 2e6ba3b7d86493193bf16ddc0b7b933ed77a60dd. Cinco escenarios reales aprobados en 147,11 s, Pact de Literaria/n8n verificados con proveedores reales y seis coberturas sobre 90 % en líneas/ramas/funciones. El escenario propio aprobó archivo privado, rechazo público/enlace externo, errores de configuración nativa, alias/múltiples destinos, conservación, concurrencia, publicación controlada a 93.000 COP/15 días hábiles, Desk legible y HTML escapado. No es carga real ni prueba de una web editorial.
+
+Solo se actualizan documentos de registro después del gate. Siguiente: commit documental, push con recibo vigente y wrapper make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop". Confirmar los tres checks en la cabecera exacta, ready y merge con --match-head-commit. Después verificar despliegue automático sin escrituras directas. Activación/configuración productiva sigue reservada a persona operadora; guía y skill entregan ese paso explícito.
+
 ### Correcciones para el gate definitivo — 9 diciembre
 
 Gate 90110 fue terminal: cuatro escenarios aprobados y uno fallido en la expectativa de texto del test HTML (el ISBN normalizado quita espacios). La captura nueva verificó el resumen legible y la muestra confirmada. Se mantuvo la prueba de escape, sustituyendo su entrada por <img/src=x>, con aserción de texto literal y cero img. No hay PR funcional abierto.
