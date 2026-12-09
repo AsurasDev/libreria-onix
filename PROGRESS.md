@@ -1,5 +1,11 @@
 # PROGRESS
 
+### Gate de precio corregido aprobado — 9 diciembre
+
+Sesión 45233 terminó 0. Recibo emitido sobre 0d1307693dc4ea7817837d463bec738fdedcb818: cinco escenarios reales en 155,98 s, ambos Pact verificados y seis coberturas sobre 90 %; inventario 96,31/90,08/98,31. Se inspeccionó la ficha QA con el segundo PVP (22 EUR), precio actualizado 88.550 COP y 15 días hábiles; el informe y Desk confirmaron las cuatro etapas. 598 unitarias del gate y 371 del backend aprobadas, verify-quick previo código 0. Producción intacta. Solo documentos de registro cambian tras el recibo.
+
+Siguiente: commit documental, push a PR #180 con recibo vigente, seguir quality-gate/unit-coverage-90/verify-pr en la cabecera nueva exacta. Si aprueban y GitHub permite, ready y merge --match-head-commit. Consultar despliegue automático en lectura; no activar secretos/configuración ni afirmar primera carga productiva.
+
 ### Corrección de formato en la regresión de precio — 9 diciembre
 
 Gate 23564 sobre 9614fb5 terminó código 2: 4 aprobados y 1 fallido en 174,88 s. La recepción confirmó las cuatro etapas del precio actualizado, pero la aserción de navegador esperaba 88.550.0 en vez de 88.550 por formatear un float sin quitar decimales. Se cambió solo el formato esperado a pesos enteros; no se relajó la igualdad del precio ni se modificó la tienda. Evidencia registrada, producción intacta. verify-quick activo sesión 54617, log .local-quality/intake-format-quick.log. Siguiente: recoger resultado, commit, nuevo qa-pr-check BASE=origin/develop; no empujar hasta recibo nuevo ni reutilizar el de 2e6ba3b. PR #180 sigue borrador con cabecera remota anterior y CI cancelado.
