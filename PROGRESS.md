@@ -1,5 +1,11 @@
 # PROGRESS
 
+### Corrección de expectativa de precio antes de merge — 9 diciembre
+
+Se canceló el run 48365011431 del PR #180, aún borrador, al detectar que los casos de verificación diarios usaban Item Price, potencialmente anterior al CSV actualizado. No se fusionó. Ahora expected_sale_price usa commerce_policy.suggested_price (la misma función del worker) con PVP/costos actuales y FX vigente, en solo lectura. La unitaria fuerza proyección vieja y verifica precio nuevo, tasas ausentes/vencidas y precio manual aprobado. El escenario real añade actualización de PVP de libro ya publicado, comprueba expectativa mayor y propagación a Medusa/ficha. No modifica el backend ni la política de cálculo real.
+
+85 unitarias ERP aprobadas. Cobertura inventario 96,31 % líneas / 90,08 % ramas / 98,31 % funciones aprobada. verify-quick sesión 12158 terminado 0. Fuente modificada después del recibo de 2e6ba3b: no reutilizarlo ni empujar todavía. Siguiente: commit de la corrección + guía/skill, nuevo qa-pr-check BASE=origin/develop; solo tras aprobar, push a #180 y seguir el nuevo run/SHA. PR conserva cabecera remota 7598db8 hasta ese push. Sin escrituras productivas.
+
 ### Gate completo aprobado sobre 2e6ba3b — 9 diciembre
 
 Sesión 7955 terminó 0. make qa-pr-check BASE=origin/develop emitió recibo impact + coverage para 2e6ba3b7d86493193bf16ddc0b7b933ed77a60dd. Cinco escenarios reales aprobados en 147,11 s, Pact de Literaria/n8n verificados con proveedores reales y seis coberturas sobre 90 % en líneas/ramas/funciones. El escenario propio aprobó archivo privado, rechazo público/enlace externo, errores de configuración nativa, alias/múltiples destinos, conservación, concurrencia, publicación controlada a 93.000 COP/15 días hábiles, Desk legible y HTML escapado. No es carga real ni prueba de una web editorial.

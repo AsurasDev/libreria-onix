@@ -273,18 +273,33 @@ class ReceiptServiceTests(unittest.TestCase):
         self.receipt.status='Aplicando'
         with self.assertRaises(ValueError):self.api.record_verification(self.receipt.name,[])
 
-    def test_verification_cases_use_current_item_price_and_bound_sample(self):
+    def test_verification_cases_use_current_approved_source_not_stale_item_price(self):
         import json
         from unittest.mock import Mock
+        from types import SimpleNamespace
         batch=self.D(preview_json=json.dumps({'rows':[{'isbn':'9788433980830','item_code':'custom'}]*4}))
-        item=self.D(name='custom',custom_commerce_enabled=1,custom_daily_import_price=1,custom_commerce_lead_days=15)
+        item=self.D(name='custom',custom_commerce_enabled=1,custom_daily_import_price=1,custom_commerce_lead_days=15,
+                    custom_pvp_eur=20,custom_import_cop=5000,custom_import_eur=0)
         self.frappe.get_doc=Mock(side_effect=lambda kind,name:batch if kind=='Celesa Import' else item)
-        self.frappe.get_all.return_value=[self.D(price_list_rate=50000)]
+        self.frappe.utils=SimpleNamespace(nowdate=lambda:'2026-12-09',date_diff=lambda *args:0)
+        self.frappe.get_all.side_effect=lambda kind,**kwargs:([self.D(eur_cop=4400,run_date='2026-12-09')]
+            if kind=='Book Daily FX' else [self.D(price_list_rate=50000)])
         cases=self.api.verification_cases([{'status':'En cola'}, {'status':'Importado','import':'i','bookstore_id':'literaria'}])
         self.assertEqual(len(cases),1)
-        self.assertEqual(cases[0]['expected_price_cop'],50000)
+        self.assertEqual(cases[0]['expected_price_cop'],93000)
         self.assertEqual(cases[0]['expected_lead_days'],15)
         self.assertTrue(cases[0]['expected_public'])
+        item.custom_pvp_eur=22
+        self.assertEqual(self.api.expected_sale_price(item),101800)
+        self.assertFalse(any(call.args[0]=='Item Price' for call in self.frappe.get_all.call_args_list))
+        self.frappe.utils.date_diff=lambda *args:2
+        self.assertIsNone(self.api.expected_sale_price(item))
+        self.frappe.get_all.side_effect=None;self.frappe.get_all.return_value=[]
+        self.assertIsNone(self.api.expected_sale_price(item))
+        item.custom_daily_import_price=0
+        self.assertIsNone(self.api.expected_sale_price(item))
+        self.frappe.get_all.return_value=[self.D(suggested_price=61000)]
+        self.assertEqual(self.api.expected_sale_price(item),61000)
 
     def test_expired_verification_restarts_without_reapplying_successful_imports(self):
         import json

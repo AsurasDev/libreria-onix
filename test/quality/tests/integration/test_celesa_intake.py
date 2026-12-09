@@ -166,10 +166,18 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
         'fields':'id,handle,title,*variants,*variants.calculated_price'})['products']
     product=next(p for p in public if any(v['sku']==public_isbn for v in p['variants']))
     assert product['title']==public_title
-    assert_browser_flow(product['handle'],public_title,public_isbn,public_receipt,invalid_receipt)
+    # Repricing an existing book must wait for the new source calculation, not
+    # acknowledge the old Item Price / old storefront while the worker converges.
+    repriced_receipt=upload_again(public_csv.replace(b'20,00',b'22,00'))
+    repriced=await_receipt(repriced_receipt,'Aplicado')
+    new_price=json.loads(repriced['result_json'])['verification_cases'][0]['expected_price_cop']
+    assert new_price>expected
+    updated=wait_for(lambda:erp.json('/api/resource/Celesa Receipt/'+repriced_receipt),verified,timeout=420)
+    assert json.loads(updated['data']['result_json'])['verification_cases'][0]['expected_price_cop']==new_price
+    assert_browser_flow(product['handle'],public_title,public_isbn,repriced_receipt,invalid_receipt,new_price)
 
 
-def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None):
+def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None,price_cop=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(args=['--no-sandbox'])
@@ -183,6 +191,8 @@ def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None):
             expect(page.get_by_role('heading',level=1)).to_have_text(title,timeout=15000)
             expect(page.locator('body')).to_contain_text(isbn)
             expect(page.locator('body')).to_contain_text('15 días hábiles')
+            if price_cop:
+                expect(page.locator('body')).to_contain_text(f'{price_cop:,}'.replace(',','.'))
             page.screenshot(path='.local-quality/reports/celesa-first-public.png',full_page=True)
             # Native Desk exposes one attachment field; editorial and destination policy
             # are stored in their own configuration, never required on the receipt.

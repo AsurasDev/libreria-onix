@@ -316,6 +316,30 @@ def _process_receipt(name, publishers, sha256):
         return result
 
 
+def expected_sale_price(item):
+    """Read the same approved source as commerce_bridge, never its stale projection."""
+    import frappe
+    today = frappe.utils.nowdate()
+    if item.custom_daily_import_price:
+        import sys
+        from pathlib import Path
+        directory = Path('/opt/libreria')
+        if not directory.is_dir():
+            directory = Path(__file__).resolve().parents[2]/'scripts'
+        if str(directory) not in sys.path:
+            sys.path.insert(0,str(directory))
+        from commerce_policy import suggested_price
+        rates = frappe.get_all('Book Daily FX',filters={'run_date':['<=',today]},
+            fields=['name','run_date','eur_cop'],order_by='run_date desc',limit_page_length=1)
+        if not rates or frappe.utils.date_diff(today,rates[0].run_date)>1:
+            return None
+        return suggested_price(item.custom_pvp_eur,rates[0].eur_cop,
+            item.custom_import_cop or 0,import_eur=item.custom_import_eur or 0)[1]
+    approved = frappe.get_all('Book Commerce Price',filters={'item_code':item.name,'docstatus':1,
+        'valid_until':['>=',today]},fields=['suggested_price'],order_by='modified desc',limit_page_length=1)
+    return float(approved[0].suggested_price) if approved else None
+
+
 def verification_cases(batches):
     import frappe
     cases = []
@@ -329,18 +353,11 @@ def verification_cases(batches):
             if len(cases) >= 10:
                 break
             item = frappe.get_doc('Item', row.get('item_code') or catalog_sku(row['isbn'],batch['bookstore_id']))
-            prices = frappe.get_all('Item Price', filters={'item_code':item.name,'price_list':'Ecommerce COP','currency':'COP','selling':1},
-                                    fields=['price_list_rate'],order_by='valid_from desc,modified desc',limit_page_length=1)
             if any(c['isbn']==row['isbn'] and c['bookstore_id']==batch['bookstore_id'] for c in cases):
                 continue
-            expected_price = float(prices[0].price_list_rate) if prices else None
-            if not item.custom_daily_import_price:
-                approved = frappe.get_all('Book Commerce Price',filters={'item_code':item.name,'docstatus':1,
-                    'valid_until':['>=',frappe.utils.nowdate()]},fields=['suggested_price'],order_by='modified desc',limit_page_length=1)
-                expected_price = float(approved[0].suggested_price) if approved else None
             cases.append({'isbn':row['isbn'],'bookstore_id':batch['bookstore_id'],
                           'expected_public':bool(item.custom_commerce_enabled),
-                          'expected_price_cop':expected_price,
+                          'expected_price_cop':expected_sale_price(item),
                           'expected_lead_days':int(item.custom_commerce_lead_days or 0)})
     for case in cases:
         case['review_key']=hashlib.sha256(json.dumps(case,sort_keys=True,separators=(',',':')).encode()).hexdigest()
