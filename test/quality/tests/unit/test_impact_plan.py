@@ -197,7 +197,7 @@ def test_boundaries_select_their_observable_effect(path, route):
     routes = sorted({route, 'celesa-intake'} if path.endswith('/setup.py') else {route})
     assert plan['mode'] == 'integration' and plan['routes'] == routes
     assert plan['scenarios'] == sorted({case for name in routes for case in policy.CASES[name]})
-    assert 'storefront' not in plan['services']
+    assert ('storefront' in plan['services']) == ('celesa-intake' in routes)
 
 
 WORKFLOW = 'apps/integraciones/n8n/workflows/04-thema-clasificacion.json'
@@ -286,9 +286,9 @@ def test_n8n_boot_selects_every_workflow_it_activates(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
     assert plan['routes'] == ['celesa-intake', 'onix-event', 'used-event']
-    assert plan['pacts'] == ['n8n']
+    assert plan['pacts'] == ['literaria', 'n8n']
     assert set(plan['components']) == {
-        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend', 'apps/inventario',
+        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend', 'apps/inventario', 'apps/libreria/frontends/literaria',
     }
 
 
@@ -480,7 +480,9 @@ def test_celesa_intake_requires_real_erp_and_n8n(path):
     plan = policy.plan_paths([path], reader({}))
     assert plan['mode'] == 'integration'
     assert 'celesa-intake' in plan['routes']
-    assert {'erpnext', 'n8n', 'medusa'} <= set(plan['services'])
+    assert {'erpnext', 'n8n', 'medusa', 'storefront'} <= set(plan['services'])
+    assert 'apps/libreria/frontends/literaria' in plan['components']
+    assert 'literaria' in plan['pacts']
     assert policy.CELESA_INTAKE in plan['scenarios']
 
 def test_celesa_intake_workflow_without_its_webhook_test_is_blocked():

@@ -119,7 +119,7 @@ THEMA = INTEGRATION + 'test_thema.py::test_synopsis_change_is_classified_through
 CHECKOUT = 'test/quality/tests/e2e/test_storefront.py::test_checkout_address_survives_abandoned_payment_and_retry[chromium]'
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
 SERVICES = {
-    'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n'),
+    'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'),
     'checkout': ('directus', 'medusa', 'storefront'),
     'store-api': ('directus', 'medusa'),
     'erp-channel': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
@@ -376,7 +376,8 @@ def plan_paths(paths, read=None):
     if unexercised:
         return blocked('Flujo sin prueba que lo ejecute: ' + '; '.join(unexercised))
     if 'celesa-intake' in routes:
-        apps.update(('erp', 'n8n', 'medusa'))
+        apps.update(('erp', 'n8n', 'medusa', 'literaria'))
+        pacts.add('literaria')
     services = {s for r in routes for s in SERVICES[r]}
     scenarios = {n for r in routes for n in CASES[r]}
     return {'version': 2, 'mode': 'integration' if routes else 'component' if apps else 'review-only',
