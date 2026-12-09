@@ -2,7 +2,7 @@
 
 ## Estado comprobado más reciente
 
-Fuentes `1a380580b07aa5944f5e803e30bb7f278ebd3258`: verify-quick y qa-pr-check aprobaron. Cinco escenarios reales en 148,85 s, 606 unitarias del gate, ambos Pact reales y seis coberturas de líneas/ramas/funciones por encima del 90 %. Incluye la nueva petición bibliográfica ERP → Directus, única por ISBN con dos librerías, y el alias de otra editorial, además de la publicación controlada y el segundo precio hasta navegador. La bibliografía publicada es un fixture de QA; no afirma scraping de una web real ni primera carga productiva. Las secciones siguientes conservan la evidencia histórica por revisión. Pendiente: nuevo CI de #180, fusión y comprobación del despliegue automático; la activación compartida corresponde a la persona operadora.
+Fuentes `e79f08a9d3b2189e5d93801d88e90f8d8254edf6`: verify-quick y qa-pr-check aprobaron. Cinco escenarios reales en 175,39 s, 606 unitarias del gate, ambos Pact reales y seis coberturas de líneas/ramas/funciones por encima del 90 %. Incluye solicitud bibliográfica ERP → Directus única por ISBN con dos librerías y alias, publicación controlada y segundo precio hasta navegador. El preparador lee fixture.json desde tools y conserva0600, con prueba focal real de UID distinto/EACCES. La bibliografía publicada es un fixture de QA; no afirma scraping de una web real ni carga productiva. Las secciones siguientes conservan la evidencia histórica por revisión. Pendiente: CI nuevo de #180, fusión y comprobación de despliegue automático; la activación compartida corresponde a la persona operadora.
 
 ## Alcance
 
@@ -79,3 +79,5 @@ verify-quick del selector final terminó 0 (sesión 76169). Se guardan las fuent
 El intento 1 de CI falló construyendo Medusa por una versión AWS SDK todavía no disponible en el registro. Después se verificó el tarball real de 3.972.102 y se relanzaron los jobs fallidos del mismo SHA. El intento 2 superó esa construcción, pero falló preparando Celesa: lectura host de fixture.json 0600 creado por el contenedor, con PermissionError. Se corrigió usando el lector privado de tools existente, sin ampliar permisos. Dos unitarias focales aprobaron y una prueba real de volumen Linux confirmó EACCES para otro UID y lectura correcta con tools, manteniendo 0600. El volumen de diagnóstico se eliminó. Hace falta un nuevo gate/CI para estas fuentes; no se considera aprobado ninguno de los dos intentos fallidos.
 
 verify-quick de la corrección de lectura privada terminó 0 (98913). La prueba Docker Linux de UID distinto/lector tools conservó el archivo 0600; falta el gate completo del nuevo commit y su CI.
+
+El gate de e79f08a terminó 0 (47817), 5/5 en 175,39 s. Conservó los recorridos y permisos; las dos pruebas de lector privado y la preparación real aprobaron. Base remota confirmada sin cambios en b034390. Se publicará el nuevo SHA con incremento posterior exclusivamente documental.

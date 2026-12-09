@@ -1,5 +1,11 @@
 # PROGRESS
 
+### Gate Linux aprobado sobre e79f08a — 9 diciembre
+
+Sesión 47817 terminó 0; recibo impact + coverage para e79f08a9d3b2189e5d93801d88e90f8d8254edf6, fuente limpia. Cinco escenarios reales aprobados en 175,39 s y ambos Pact con proveedores reales. Seis coberturas sobre 90 %; 606 unitarias del gate aprobadas. El preparador usó el lector privado de tools y completó la ruta sin relajar0600. Focal Linux ya prueba UID distinto EACCES y lector correcto. git fetch confirmó develop estable en b034390; no hay cambio de base pendiente.
+
+Solo actualizar documentos de registro tras el recibo y comprobar incremento documental. Siguiente: commit, push a #180 con pre-push, actualizar descripción y seguir CI nuevo exacto. Runs fallidos de 0dc68f3 no sirven para estas fuentes. No declarar merge/activación ni tocar producción mientras falten los tres checks.
+
 ### Preparador privado listo para gate — 9 diciembre
 
 verify-quick sesión 98913 terminó 0. Dos pruebas focales de lectura/preparación aprobadas; prueba real de permisos Linux confirmó EACCES para UID distinto y lectura tools sin cambiar 0600. El arreglo es exclusivo de test/quality/extras.py y su prueba; aplicaciones/backend sin cambios. Guardar en commit y repetir qa-pr-check antes de actualizar #180. CI del SHA anterior fallido no autoriza merge.
