@@ -1,5 +1,9 @@
 # Recepción automática Celesa y skill de alta editorial
 
+## Estado comprobado más reciente
+
+Fuentes `1a380580b07aa5944f5e803e30bb7f278ebd3258`: verify-quick y qa-pr-check aprobaron. Cinco escenarios reales en 148,85 s, 606 unitarias del gate, ambos Pact reales y seis coberturas de líneas/ramas/funciones por encima del 90 %. Incluye la nueva petición bibliográfica ERP → Directus, única por ISBN con dos librerías, y el alias de otra editorial, además de la publicación controlada y el segundo precio hasta navegador. La bibliografía publicada es un fixture de QA; no afirma scraping de una web real ni primera carga productiva. Las secciones siguientes conservan la evidencia histórica por revisión. Pendiente: nuevo CI de #180, fusión y comprobación del despliegue automático; la activación compartida corresponde a la persona operadora.
+
 ## Alcance
 
 La persona descarga el CSV autenticada en Celesa y lo adjunta en Celesa Receipt de ERPNext. n8n identifica todas las editoriales. ERPNext conserva la autoridad de alias, destinos y condiciones comerciales, valida el original completo y crea/reutiliza lotes nativos parciales por editorial y librería. No se implementó descarga ni se inventaron datos bibliográficos, disponibilidad o stock.

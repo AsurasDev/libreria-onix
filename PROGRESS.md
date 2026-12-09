@@ -1,5 +1,11 @@
 # PROGRESS
 
+### Gate definitivo aprobado — 9 diciembre
+
+Sesión 36360 terminó 0 sobre 1a380580b07aa5944f5e803e30bb7f278ebd3258. Recibo impact + coverage emitido. Cinco escenarios reales aprobados en 148,85 s; el de Celesa duró 123,462 s e incluye ahora outbox nativo a pending_books, una solicitud por ISBN con dos destinos, alias/metadatos/lote correctos y repricing hasta navegador. Ambos Pact verificados con proveedores reales. Seis coberturas de líneas/ramas/funciones sobre 90 %, 606 unitarias del gate aprobadas. Árbol fuente limpio; git fetch confirmó base develop sin cambios en b034390. No hay carga ni enriquecimiento real de una web editorial en esta prueba.
+
+Solo documentos de registro se actualizan tras el recibo. Siguiente: commit documental y push con pre-push, actualizar descripción #180 y seguir CI nuevo sobre cabecera exacta; tres SUCCESS antes de ready/merge. No modificar fuentes ni reutilizar CI cancelado anterior. Despliegue/configuración productiva todavía no acreditados.
+
 ### Selector final listo para gate — 9 diciembre
 
 verify-quick sesión 76169 terminó 0 después de corregir el guardrail. Focales de impacto+guardrails 159/159; plan de base y ampliado idéntico para todo el PR. Guardar selector, pruebas y registros en commit y validar ese SHA con qa-pr-check. La aplicación no cambió; se conservan aserciones nuevas de outbox y actualización de precio. PR #180 sigue en borrador, CI anterior cancelado. No sustituir el gate pendiente por los checks rápidos.
