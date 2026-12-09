@@ -193,23 +193,31 @@ def test_extras_private_import_catalog_erp_and_orchestration(tmp_path):
     assert any('publish:workflow' in args for args,_ in calls)
 
 
-def test_celesa_preparation_seeds_only_missing_masters_and_keeps_credentials_private(tmp_path):
+def test_celesa_preparation_seeds_only_missing_masters_and_keeps_credentials_private(tmp_path, capsys):
     from quality import extras
-    (tmp_path/'fixture.json').write_text(json.dumps({'publishable_key':'pk_qa','region_id':'reg_qa'}))
+    # The private fixture need not be readable (or present) on the host. Only
+    # tools may read it; the exported overlay contains public identifiers.
+    fixture=json.dumps({'publishable_key':'pk_qa','region_id':'reg_qa',
+                        'customer_token':'private-customer-qa-sentinel'}).encode()
     calls=[]
     counts=iter(['0',''])
     def compose(*args,**kwargs):
         calls.append(args)
-        if kwargs.get('stdout') is not None:return SimpleNamespace(stdout=b'[]')
+        if kwargs.get('stdout') is not None:
+            return SimpleNamespace(stdout=fixture if args[-1]=='/runtime/fixture.json' else b'[]')
         return SimpleNamespace(stdout=next(counts) if kwargs.get('capture_output') else '')
     extras.prepare_celesa_intake(compose,tmp_path)
     assert sum('frappe.client.insert' in a for a in calls)==2
     assert any('--id=QualityCelesaIntake05' in a for a in calls)
+    assert any(a[-1]=='/runtime/fixture.json' and 'tools' in a for a in calls)
+    assert not (tmp_path/'fixture.json').exists()
     assert not (tmp_path/'celesa-credentials.json').exists()
     config=json.loads((tmp_path/'celesa-store-compose.json').read_text())
     endpoints=json.loads(config['services']['onix-sync']['environment']['CELESA_STORE_ENDPOINTS'])
     assert endpoints['literaria']['region_id']=='reg_qa'
     assert config['services']['onix-sync']['environment']['DIRECTUS_URL']=='http://directus:8055'
+    assert 'private-customer-qa-sentinel' not in (tmp_path/'celesa-store-compose.json').read_text()
+    assert 'private-customer-qa-sentinel' not in capsys.readouterr().out
     calls.clear();counts=iter(['1','1'])
     extras.prepare_celesa_intake(compose,tmp_path)
     assert not any('frappe.client.insert' in a for a in calls)

@@ -73,3 +73,9 @@ El selector final incorpora también las dependencias directas compartidas: book
 La repetición de verify-quick detectó un guardrail con la expectativa anterior de commerce_bridge.py (605 aprobadas, un fallo). Su matriz ahora exige exactamente ERP y Celesa. Impacto + guardrails: 159/159 aprobadas. La comparación del plan completo entre política de base y selector ampliado resultó idéntica: cinco escenarios y siete servicios. Esta corrección conserva las comprobaciones existentes y añade la dependencia nueva; falta el gate del commit final.
 
 verify-quick del selector final terminó 0 (sesión 76169). Se guardan las fuentes para repetir qa-pr-check en el nuevo SHA; todavía no acredita el outbox ampliado ni el CI de esa revisión.
+
+## Compatibilidad del fixture privado con Linux CI
+
+El intento 1 de CI falló construyendo Medusa por una versión AWS SDK todavía no disponible en el registro. Después se verificó el tarball real de 3.972.102 y se relanzaron los jobs fallidos del mismo SHA. El intento 2 superó esa construcción, pero falló preparando Celesa: lectura host de fixture.json 0600 creado por el contenedor, con PermissionError. Se corrigió usando el lector privado de tools existente, sin ampliar permisos. Dos unitarias focales aprobaron y una prueba real de volumen Linux confirmó EACCES para otro UID y lectura correcta con tools, manteniendo 0600. El volumen de diagnóstico se eliminó. Hace falta un nuevo gate/CI para estas fuentes; no se considera aprobado ninguno de los dos intentos fallidos.
+
+verify-quick de la corrección de lectura privada terminó 0 (98913). La prueba Docker Linux de UID distinto/lector tools conservó el archivo 0600; falta el gate completo del nuevo commit y su CI.

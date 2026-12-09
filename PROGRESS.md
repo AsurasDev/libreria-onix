@@ -1,5 +1,17 @@
 # PROGRESS
 
+### Preparador privado listo para gate — 9 diciembre
+
+verify-quick sesión 98913 terminó 0. Dos pruebas focales de lectura/preparación aprobadas; prueba real de permisos Linux confirmó EACCES para UID distinto y lectura tools sin cambiar 0600. El arreglo es exclusivo de test/quality/extras.py y su prueba; aplicaciones/backend sin cambios. Guardar en commit y repetir qa-pr-check antes de actualizar #180. CI del SHA anterior fallido no autoriza merge.
+
+### Corrección de lectura privada del fixture en Linux CI — 9 diciembre
+
+Intento 2 del run 48386566575 terminó FAILURE (quality-gate 18m11s; verify-pr fallido). El problema npm se superó: construyó imágenes y preparó servicios. Falló antes de los escenarios en prepare_celesa_intake, extras.py:129, al leer desde el host .local-quality/fixture.json, generado 0600 por Medusa; PermissionError en Linux. Log .local-quality/intake-ci-attempt2-failed.log. No es fallo del backend ni de aplicación; no se relanza sin corregirlo.
+
+Se sustituyó la lectura host por read_private_runtime(compose, '/runtime/fixture.json'), lector existente dentro de tools, sin chmod ni permisos más amplios. La unitaria ya no proporciona un fixture host y exige lector tools, salida sin token cliente y overlay con identificadores públicos; dos focales aprobadas. Prueba real aislada en volumen Docker Linux: archivo UID0/modo0600, UID12345 obtiene EACCES, lector real tools obtiene JSON y conserva0600. Volumen propio efímero eliminado; evidencia .local-quality/intake-private-fixture-proof.json. Un primer intento sobre bind de macOS no aprobó como reproducción negativa; no se presenta como prueba Linux. No se tocó producción ni stack ajeno.
+
+Fuentes modificadas en extras.py y su prueba, aún sin commit. Siguiente: verify-quick, commit y nuevo qa-pr-check; no reutilizar recibo de 1a38058 tras el cambio. Después push al mismo #180 y CI sobre nueva cabecera exacta. PR sigue borrador con 0dc68f3 y CI fallido; no fusionar ni declarar finalizado.
+
 ### Gate definitivo aprobado — 9 diciembre
 
 Sesión 36360 terminó 0 sobre 1a380580b07aa5944f5e803e30bb7f278ebd3258. Recibo impact + coverage emitido. Cinco escenarios reales aprobados en 148,85 s; el de Celesa duró 123,462 s e incluye ahora outbox nativo a pending_books, una solicitud por ISBN con dos destinos, alias/metadatos/lote correctos y repricing hasta navegador. Ambos Pact verificados con proveedores reales. Seis coberturas de líneas/ramas/funciones sobre 90 %, 606 unitarias del gate aprobadas. Árbol fuente limpio; git fetch confirmó base develop sin cambios en b034390. No hay carga ni enriquecimiento real de una web editorial en esta prueba.

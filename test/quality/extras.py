@@ -126,7 +126,9 @@ if(!exists) await c.request('/collections',{method:'POST',body:{collection:'pend
 else {const current=(await c.request('/fields/pending_books')).data;for(const f of fields) if(!current.some(x=>x.field===f.field)) await c.request('/fields/pending_books',{method:'POST',body:f});}
 console.log('Esquema nativo de pendientes editoriales listo en QA');
 """)
-    fixture = json.loads((state/'fixture.json').read_text())
+    # Created privately by the Medusa container; the Linux host may have a
+    # different UID. Reuse the container reader without relaxing file modes.
+    fixture = json.loads(read_private_runtime(compose, '/runtime/fixture.json'))
     overlay = state/'celesa-store-compose.json'
     overlay.write_text(json.dumps({'services':{'onix-sync':{'environment':{
         'DIRECTUS_URL':'http://directus:8055','DIRECTUS_EMAIL':'admin@example.com','DIRECTUS_PASSWORD':'Quality-Directus-local-2026!',
