@@ -37,18 +37,18 @@ def test_changed_application_boundaries_select_observable_scenarios(monkeypatch)
     monkeypatch.syspath_prepend(str(ROOT/'.agent-workflow'))
     from test_scope import plan_paths, working_tree_reader
     read = working_tree_reader(ROOT)
-    for path, mode, route in (
-        ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', 'store-api'),
-        ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', 'erp-channel'),
-        ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json', 'integration', 'onix-event'),
-        ('apps/inventario/scripts/commerce_bridge.py', 'integration', 'erp-channel'),
-        ('test/quality/tests/integration/test_erp.py', 'blocked', None),
-        ('.github/workflows/quality.yml', 'component', None),
-        ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', 'onix-event'),
+    for path, mode, routes in (
+        ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', ['store-api']),
+        ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', ['erp-channel']),
+        ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json', 'integration', ['onix-event']),
+        ('apps/inventario/scripts/commerce_bridge.py', 'integration', ['celesa-intake','erp-channel']),
+        ('test/quality/tests/integration/test_erp.py', 'blocked', []),
+        ('.github/workflows/quality.yml', 'component', []),
+        ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', ['onix-event']),
     ):
         plan = plan_paths([path], read=read)
         assert plan['mode'] == mode
-        assert plan.get('routes', []) == ([route] if route else [])
+        assert plan.get('routes', []) == routes
 
 
 def test_pr_is_not_created_when_validation_fails(monkeypatch):

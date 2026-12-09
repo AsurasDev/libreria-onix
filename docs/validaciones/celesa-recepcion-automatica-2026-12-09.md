@@ -59,3 +59,13 @@ Se inspeccionó la captura del ISBN sintético 9798409269418: PVP 22 EUR, FX de 
 ## Auditoría del primer salto bibliográfico
 
 El CI 48375356872 sobre 74a62ce fue cancelado antes de fusionar; su cobertura aprobada no equivale a gate completo. La auditoría añadió al escenario real la petición de un ISBN nuevo desde el outbox de ERPNext a pending_books de Directus, con un único registro para dos librerías y editorial/alias, título, metadatos fuente CP1252, lote e Item ERP correctos. El estado pendiente no se presenta como enriquecimiento completo. La matriz de la skill exige esa comprobación antes del caso de publicación controlada. Aplicación y backend no cambian; falta validar el nuevo commit y su CI.
+
+## Selección aislada del verificador
+
+Se corrigió un hueco del selector: los cambios aislados de src/celesa-status.mjs, server.mjs y catalog.py seleccionan ahora también celesa-intake, conservando onix-event o erp-channel. 113 pruebas de política aprobaron, con tres entradas nuevas que exigen tienda, Pact y escenario real. Son rutas conocidas por la base; el PR funcional conserva la validación con la política anterior de la base, que ya exige el recorrido por sus otras fronteras. El gate de 68d0044 se interrumpió voluntariamente antes de las pruebas integradas para validar el selector final en un nuevo commit. Hace falta el recibo de esa revisión; ningún run cancelado cuenta como aprobación.
+
+El selector final incorpora también las dependencias directas compartidas: bookstores.py, commerce_bridge.py, commerce_policy.py y clientes Directus/Akeneo. Son ocho fronteras conocidas añadidas al recorrido; conserva setup, ONIX y ERP según corresponda. 118 pruebas de impacto aprobaron. Las rutas desconocidas siguen bloqueadas y no se relaja cobertura ni aprobación remota. Se repetirá verify-quick y el gate sobre el commit final.
+
+La repetición de verify-quick detectó un guardrail con la expectativa anterior de commerce_bridge.py (605 aprobadas, un fallo). Su matriz ahora exige exactamente ERP y Celesa. Impacto + guardrails: 159/159 aprobadas. La comparación del plan completo entre política de base y selector ampliado resultó idéntica: cinco escenarios y siete servicios. Esta corrección conserva las comprobaciones existentes y añade la dependencia nueva; falta el gate del commit final.
+
+verify-quick del selector final terminó 0 (sesión 76169). Se guardan las fuentes para repetir qa-pr-check en el nuevo SHA; todavía no acredita el outbox ampliado ni el CI de esa revisión.

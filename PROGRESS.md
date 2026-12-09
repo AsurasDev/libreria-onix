@@ -1,5 +1,23 @@
 # PROGRESS
 
+### Selector final listo para gate — 9 diciembre
+
+verify-quick sesión 76169 terminó 0 después de corregir el guardrail. Focales de impacto+guardrails 159/159; plan de base y ampliado idéntico para todo el PR. Guardar selector, pruebas y registros en commit y validar ese SHA con qa-pr-check. La aplicación no cambió; se conservan aserciones nuevas de outbox y actualización de precio. PR #180 sigue en borrador, CI anterior cancelado. No sustituir el gate pendiente por los checks rápidos.
+
+### Guardrail actualizado y pruebas focales aprobadas — 9 diciembre
+
+verify-quick final (64391) devolvió VERIFY_FAIL: 605 pruebas aprobadas y un guardrail aún esperaba que commerce_bridge.py seleccionase solo erp-channel. Se actualizó su matriz para exigir exactamente ['celesa-intake','erp-channel']; mantiene igualdad estricta y el resto de expectativas. Impacto + guardrails: 159/159 aprobadas (84378). El plan completo con selector de base y selector ampliado es idéntico: cinco rutas/casos y siete servicios; evidencia scratch prior-celesa-plan.json / extended-celesa-plan.json. No se autoriza el PR con su propia política. Pendiente repetición de verify-quick y gate en el commit final, incluyendo la nueva aserción del outbox. No marcar terminado ni reutilizar recibo.
+
+### Dependencias directas del gate cerradas — 9 diciembre
+
+Selector final: ocho fronteras conocidas añaden celesa-intake sin quitar rutas previas: catalog.py, bookstores.py, commerce_bridge.py, commerce_policy.py, server.mjs, celesa-status.mjs y clientes Directus/Akeneo. Setup conserva su selección existente. 118 pruebas focales de impacto aprobadas, incluidos ocho nuevos casos aislados y el caso de fronteras mixtas actualizado para exigir tienda. El incremento no crea una lista genérica de scripts: rutas desconocidas siguen bloqueadas. Aplicación y backend no cambian. verify-quick del selector intermedio terminó 0 (76633), pero el selector final requiere la repetición antes del nuevo commit/gate.
+
+### Cierre del selector de impacto Celesa — 9 diciembre
+
+Auditoría con plan_paths confirmó hueco de selección aislada: src/celesa-status.mjs y server.mjs solo elegían onix-event; catalog.py solo erp-channel. Se amplió la política para que esos tres archivos seleccionen también celesa-intake, conservando sus rutas previas, siete servicios y Pact. 113 pruebas focales de política aprobadas (incluidos tres casos nuevos). Estas rutas ya estaban clasificadas por la base, no bloqueadas/desconocidas: el incremento se incorpora al PR funcional #180 y no habilita rutas para aprobarse a sí mismo. La política de la base ya selecciona el recorrido Celesa del cambio completo por ERP/n8n y seguirá siendo la usada por el recibo.
+
+Gate 59518 interrumpido de forma controlada en su propio PID 90969 para guardar el selector final antes de repetir; terminó código 2/KeyboardInterrupt, con cleanup del proyecto literaria-quality. No es aprobación ni fallo de aplicación. Stack ajeno intacto. Fuente modificada: nuevo commit y gate obligatorio. El escenario conserva la aserción nueva del outbox/alias y la de repricing; todavía debe verificarse en su revisión final. PR remoto 74a62ce y CI 48375356872 cancelado, sin merge.
+
 ### Auditoría de primera solicitud bibliográfica — 9 diciembre
 
 Antes del merge, la auditoría detectó que el escenario no afirmaba el primer salto de un ISBN nuevo desde ERPNext al pending_books de Directus: la prueba positiva de publicación prepara bibliografía de forma controlada. Se canceló CI 48375356872; confirmado completed/cancelled, no aprobado, sin fusión. Se añadió al escenario real la comprobación del outbox nativo: una solicitud por ISBN incluso con dos destinos, editorial/alias y metadatos fuente CP1252, lote e item ERP correctos y estado pending (no enriquecido). Incluye alias de una segunda editorial. La matriz de la skill exige esta evidencia. Aplicación/backend sin cambios.
