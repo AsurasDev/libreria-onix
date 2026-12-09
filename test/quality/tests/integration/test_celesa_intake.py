@@ -66,6 +66,25 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
         item = erp.json('/api/resource/Item/'+code)['data']
         assert item['custom_bookstore_id'] == store_id
 
+    # The native commerce outbox must request bibliography for a new ISBN.
+    # A queued request is distinct from the controlled completed-book case below.
+    def pending_case(code, publisher, title, imports):
+        def matches(response):
+            pending=response['data']
+            assert len(pending)==1,pending
+            row=pending[0]
+            assert row['isbn13']==code and row['publisher']==publisher,row
+            assert row['source_title']==title and row['extraction_status']=='pending',row
+            assert row['erp_import'] in imports,row
+            assert row['source_metadata']['EAN']==code,row
+            assert row['source_metadata']['EDITORIAL']==publisher,row
+            assert row['source_metadata']['ENCUADERNACION']=='Rústica',row
+        return wait_for(lambda:directus.json('/items/pending_books',params={
+            'filter[isbn13][_eq]':code,'limit':2}),matches,timeout=180)['data'][0]
+    pending=pending_case(isbn,label,'Primera carga controlada',{row['import'] for row in rows})
+    # Two destination offers retain one bibliographic request by ISBN.
+    assert pending['erp_item_code'] in {isbn,'filosofica-'+isbn}
+
     def upload_again(content, private='1'):
         name = erp.json('/api/resource/Celesa Receipt',method='POST',json={})['data']['name']
         file = erp.json('/api/method/upload_file',method='POST',
@@ -123,6 +142,8 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     mixed_result=json.loads(await_receipt(upload_again(mixed.getvalue().encode('cp1252')),'Aplicado')['result_json'])
     assert {(r['publisher'],r['bookstore_id']) for r in mixed_result['batches']}=={
         (label,'literaria'),(label,'filosofica'),(second_label,'literaria')}
+    pending_case(second_isbn,'Quality Second Alias','Segunda editorial',
+                 {row['import'] for row in mixed_result['batches'] if row['publisher']==second_label})
     erp.json('/api/resource/Celesa Publisher/'+second_label,method='PUT',json={'destinations':[]})
     missing=await_receipt(upload_again(data.replace(label.encode(),second_label.encode())),'Bloqueado')
     assert 'librerías' in missing['last_error']

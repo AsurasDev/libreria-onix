@@ -7,7 +7,7 @@ Registra editorial canónica y alias, destinos, scraper/versiones, SHA del códi
 | Archivo manual | Encabezados/codificación, filas totales, editoriales, ISBN válidos/duplicados/errores; cobertura completa solo con evidencia independiente |
 | n8n | Ejecución del workflow 05, editoriales identificadas y respuesta ERP; no decisiones de destino en el workflow |
 | ERPNext | Asociación vigente, un lote por destino, análisis por fila, aplicación y reintento sin duplicados; ausentes conservados |
-| Directus | Mismo ISBN físico, organización editorial y recursos con fuentes; campos curados preservados; estado bibliográfico |
+| Directus | Para un ISBN nuevo, petición única en pending_books desde el outbox nativo con editorial/alias, metadatos fuente y lote ERP correctos; después, mismo ISBN físico y recursos con fuentes, campos curados preservados y estado bibliográfico |
 | Akeneo | Mismo identificador y atributos pertinentes sincronizados; estado habilitado cuando corresponda |
 | Medusa | Producto/canal correspondiente a cada destino, precio COP, variantes e inventario correctos; ficha compartida sin duplicar metadatos |
 | Tienda por destino | Buscar ISBN, abrir edición exacta y comprobar editorial, precio, disponibilidad y plazo en días hábiles; probar también exclusión de destinos no asociados |

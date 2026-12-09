@@ -1,5 +1,11 @@
 # PROGRESS
 
+### Auditoría de primera solicitud bibliográfica — 9 diciembre
+
+Antes del merge, la auditoría detectó que el escenario no afirmaba el primer salto de un ISBN nuevo desde ERPNext al pending_books de Directus: la prueba positiva de publicación prepara bibliografía de forma controlada. Se canceló CI 48375356872; confirmado completed/cancelled, no aprobado, sin fusión. Se añadió al escenario real la comprobación del outbox nativo: una solicitud por ISBN incluso con dos destinos, editorial/alias y metadatos fuente CP1252, lote e item ERP correctos y estado pending (no enriquecido). Incluye alias de una segunda editorial. La matriz de la skill exige esta evidencia. Aplicación/backend sin cambios.
+
+verify-quick activo sesión 80536, log .local-quality/intake-outbox-quick.log en celesa-intake. Siguiente: recoger; commit y nuevo qa-pr-check, sin reutilizar recibo anterior porque cambió el escenario y una referencia de la skill. Si pasa, actualizar #180 y comprobar los tres checks del nuevo SHA. Producción no modificada.
+
 ### Gate de precio corregido aprobado — 9 diciembre
 
 Sesión 45233 terminó 0. Recibo emitido sobre 0d1307693dc4ea7817837d463bec738fdedcb818: cinco escenarios reales en 155,98 s, ambos Pact verificados y seis coberturas sobre 90 %; inventario 96,31/90,08/98,31. Se inspeccionó la ficha QA con el segundo PVP (22 EUR), precio actualizado 88.550 COP y 15 días hábiles; el informe y Desk confirmaron las cuatro etapas. 598 unitarias del gate y 371 del backend aprobadas, verify-quick previo código 0. Producción intacta. Solo documentos de registro cambian tras el recibo.
