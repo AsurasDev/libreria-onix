@@ -1,5 +1,9 @@
 # PROGRESS
 
+### Corrección de formato en la regresión de precio — 9 diciembre
+
+Gate 23564 sobre 9614fb5 terminó código 2: 4 aprobados y 1 fallido en 174,88 s. La recepción confirmó las cuatro etapas del precio actualizado, pero la aserción de navegador esperaba 88.550.0 en vez de 88.550 por formatear un float sin quitar decimales. Se cambió solo el formato esperado a pesos enteros; no se relajó la igualdad del precio ni se modificó la tienda. Evidencia registrada, producción intacta. verify-quick activo sesión 54617, log .local-quality/intake-format-quick.log. Siguiente: recoger resultado, commit, nuevo qa-pr-check BASE=origin/develop; no empujar hasta recibo nuevo ni reutilizar el de 2e6ba3b. PR #180 sigue borrador con cabecera remota anterior y CI cancelado.
+
 ### Corrección de expectativa de precio antes de merge — 9 diciembre
 
 Se canceló el run 48365011431 del PR #180, aún borrador, al detectar que los casos de verificación diarios usaban Item Price, potencialmente anterior al CSV actualizado. No se fusionó. Ahora expected_sale_price usa commerce_policy.suggested_price (la misma función del worker) con PVP/costos actuales y FX vigente, en solo lectura. La unitaria fuerza proyección vieja y verifica precio nuevo, tasas ausentes/vencidas y precio manual aprobado. El escenario real añade actualización de PVP de libro ya publicado, comprueba expectativa mayor y propagación a Medusa/ficha. No modifica el backend ni la política de cálculo real.

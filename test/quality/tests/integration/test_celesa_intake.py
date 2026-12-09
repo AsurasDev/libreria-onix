@@ -192,7 +192,7 @@ def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None,price_cop
             expect(page.locator('body')).to_contain_text(isbn)
             expect(page.locator('body')).to_contain_text('15 días hábiles')
             if price_cop:
-                expect(page.locator('body')).to_contain_text(f'{price_cop:,}'.replace(',','.'))
+                expect(page.locator('body')).to_contain_text(f'{price_cop:,.0f}'.replace(',','.'))
             page.screenshot(path='.local-quality/reports/celesa-first-public.png',full_page=True)
             # Native Desk exposes one attachment field; editorial and destination policy
             # are stored in their own configuration, never required on the receipt.
