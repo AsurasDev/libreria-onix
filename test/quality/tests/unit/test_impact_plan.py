@@ -194,8 +194,9 @@ def test_enrichment_runtime_stays_inside_its_component(path):
 ])
 def test_boundaries_select_their_observable_effect(path, route):
     plan = policy.plan_paths([path], read=policy.working_tree_reader(ROOT))
-    assert plan['mode'] == 'integration' and plan['routes'] == [route]
-    assert plan['scenarios'] == list(policy.CASES[route])
+    routes = sorted({route, 'celesa-intake'} if path.endswith('/setup.py') else {route})
+    assert plan['mode'] == 'integration' and plan['routes'] == routes
+    assert plan['scenarios'] == sorted({case for name in routes for case in policy.CASES[name]})
     assert 'storefront' not in plan['services']
 
 
@@ -217,7 +218,9 @@ def test_every_versioned_workflow_declares_the_route_that_runs_it():
     folder = ROOT/'apps/integraciones/n8n/workflows'
     # Flow 02 is retired: safe-start deactivates it and n8n's own tests assert it.
     declared = {'workflows/' + path.name for path in folder.glob('*.json')} - {'workflows/02-akeneo-a-medusa.json'}
-    assert declared == set(policy.WORKFLOW_ROUTES)
+    # The intake route is reserved by the policy PR before its implementation.
+    reserved = {'workflows/05-celesa-intake.json'} - declared
+    assert declared == set(policy.WORKFLOW_ROUTES) - reserved
 
 
 @pytest.mark.parametrize('rel', ['workflows/01-onix-a-akeneo.json', 'workflows/03-segundazo-inventory.json'])
@@ -282,10 +285,10 @@ def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missi
 def test_n8n_boot_selects_every_workflow_it_activates(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
-    assert plan['routes'] == ['onix-event', 'used-event']
+    assert plan['routes'] == ['celesa-intake', 'onix-event', 'used-event']
     assert plan['pacts'] == ['n8n']
     assert set(plan['components']) == {
-        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend',
+        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend', 'apps/inventario',
     }
 
 
@@ -465,3 +468,24 @@ def test_compose_change_reruns_every_route():
 def test_integration_manifest_is_checked_by_the_gate_unit_tests():
     plan = policy.plan_paths(['test/quality/integration-scenarios.json'])
     assert plan['mode'] == 'component' and plan['components'] == ['test/quality']
+
+
+@pytest.mark.parametrize('path', [
+    'apps/inventario/bookstore_imports/bookstore_imports/celesa_intake.py',
+    'apps/inventario/bookstore_imports/bookstore_imports/celesa_receipt_form.js',
+    'apps/integraciones/n8n/workflows/05-celesa-intake.json',
+    policy.CELESA_INTAKE.split('::')[0],
+])
+def test_celesa_intake_requires_real_erp_and_n8n(path):
+    plan = policy.plan_paths([path], reader({}))
+    assert plan['mode'] == 'integration'
+    assert 'celesa-intake' in plan['routes']
+    assert {'erpnext', 'n8n', 'medusa'} <= set(plan['services'])
+    assert policy.CELESA_INTAKE in plan['scenarios']
+
+def test_celesa_intake_workflow_without_its_webhook_test_is_blocked():
+    path = 'apps/integraciones/n8n/workflows/05-celesa-intake.json'
+    plan = policy.plan_paths([path], reader({path: flow('celesa-intake-v1')}))
+    assert plan['mode'] == 'blocked'
+    files = {path: flow('celesa-intake-v1'), policy.CELESA_INTAKE.split('::')[0]: "post('/webhook/celesa-intake-v1')"}
+    assert policy.plan_paths([path], reader(files))['mode'] == 'integration'

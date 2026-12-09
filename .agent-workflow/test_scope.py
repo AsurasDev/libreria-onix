@@ -117,7 +117,9 @@ CATALOG_TEST = INTEGRATION + 'test_catalog.py::test_directus_akeneo_pair_preserv
 WEBHOOK = INTEGRATION + 'test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync'
 THEMA = INTEGRATION + 'test_thema.py::test_synopsis_change_is_classified_through_n8n_with_fake_claude'
 CHECKOUT = 'test/quality/tests/e2e/test_storefront.py::test_checkout_address_survives_abandoned_payment_and_retry[chromium]'
+CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
 SERVICES = {
+    'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n'),
     'checkout': ('directus', 'medusa', 'storefront'),
     'store-api': ('directus', 'medusa'),
     'erp-channel': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
@@ -135,6 +137,7 @@ VISUAL_REFERENCES = {
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 CASES = {
+    'celesa-intake': (CELESA_INTAKE,),
     'checkout': (
         CHECKOUT, 'test/quality/tests/contracts/test_apis.py::test_cart_rejects_fractional_quantity_and_foreign_customer',
         'test/quality/tests/visual/test_pages.py::test_visual_page[chromium-cart-/bolsa-desktop]',
@@ -173,6 +176,7 @@ WORKFLOW_ROUTES = {
     'workflows/01-onix-a-akeneo.json': 'onix-event',
     'workflows/03-segundazo-inventory.json': 'used-event',
     'workflows/04-thema-clasificacion.json': 'thema-event',
+    'workflows/05-celesa-intake.json': 'celesa-intake',
 }
 
 
@@ -313,6 +317,14 @@ def plan_paths(paths, read=None):
             apps.update(('erp', 'payments', *STORES))
             pacts.update(STORES)
             routes.update(('checkout', 'store-api', 'erp-channel', 'used-event'))
+        elif owner == 'erp' and rel in {'bookstore_imports/bookstore_imports/celesa_intake.py',
+                                         'bookstore_imports/bookstore_imports/celesa_receipt_form.js',
+                                         'bookstore_imports/bookstore_imports/hooks.py',
+                                         'bookstore_imports/bookstore_imports/publishers.py',
+                                         'bookstore_imports/bookstore_imports/parser.py',
+                                         'bookstore_imports/bookstore_imports/api.py'}:
+            apps.update(('n8n', 'medusa'))
+            routes.add('celesa-intake')
         elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
                                           'bookstore_imports/bookstore_imports/bookstores.py',
@@ -321,6 +333,12 @@ def plan_paths(paths, read=None):
                                           'bookstore_imports/bookstore_imports/setup.py'}:
             apps.add('medusa')
             routes.add('erp-channel')
+            if rel == 'bookstore_imports/bookstore_imports/setup.py':
+                apps.add('n8n')
+                routes.add('celesa-intake')
+        elif owner == 'n8n' and rel == 'workflows/05-celesa-intake.json':
+            apps.update(('erp', 'medusa'))
+            routes.add('celesa-intake')
         elif owner == 'n8n' and rel == 'workflows/01-onix-a-akeneo.json':
             apps.add('catalog')
             pacts.add('n8n')
@@ -336,7 +354,8 @@ def plan_paths(paths, read=None):
             # Decide which versioned workflows are imported and active on every boot.
             apps.update(('catalog', 'medusa'))
             pacts.add('n8n')
-            routes.update(('onix-event', 'used-event'))
+            apps.add('erp')
+            routes.update(('onix-event', 'used-event', 'celesa-intake'))
         elif owner == 'catalog' and rel == 'schema/migrations/register-abada-extractor.sql':
             # The mapping enables Abada in the worker and feeds Directus → Akeneo.
             apps.add('enrichment')
@@ -356,6 +375,8 @@ def plan_paths(paths, read=None):
         return blocked('Falta clasificar: ' + ', '.join(unknown))
     if unexercised:
         return blocked('Flujo sin prueba que lo ejecute: ' + '; '.join(unexercised))
+    if 'celesa-intake' in routes:
+        apps.update(('erp', 'n8n', 'medusa'))
     services = {s for r in routes for s in SERVICES[r]}
     scenarios = {n for r in routes for n in CASES[r]}
     return {'version': 2, 'mode': 'integration' if routes else 'component' if apps else 'review-only',
