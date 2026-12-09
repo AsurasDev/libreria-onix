@@ -1,5 +1,15 @@
 # PROGRESS
 
+## Recepción automática de CSV Celesa — 9 de diciembre de 2026
+
+Trabajo autorizado: descarga manual; n8n identifica la editorial del CSV y ERPNext resuelve sus destinos configurados. Una recepción debe crear un lote por destino, preservar el original y los ISBN omitidos y reanudar sin duplicar aplicaciones. Editorial desconocida, ambigua o sin destinos queda pendiente con motivo visible. Completar después la skill de incorporación de editoriales en `.agents/skills/integrar-editorial/`.
+
+Se creó el worktree `.local-quality/celesa-intake-policy`, rama `codex/celesa-intake-policy`, desde `origin/develop` d872dc0. El primer PR reserva la ruta `celesa-intake` y exige un escenario que dispare el webhook real de n8n con ERPNext y servicios de catálogo reales. El segundo PR implementará el workflow, recepción y configuración. La reserva de workflow permite su ausencia antes de implementarlo; cuando exista se exige una prueba que dispare su propio webhook. No se ha implementado ni activado en producción.
+
+Validación focal de la política: 110 pruebas aprobadas. Primera ejecución rápida falló en tres expectativas antiguas que no incluían la nueva ruta; se actualizaron para exigir también la integración nueva, conservando los recorridos previos. Repetición de `make verify-quick BASE=origin/develop` aprobada con código 0. Docker accesible, sin gate ajeno activo al inicio, 29 GiB libres; no se reinició ni limpió Docker.
+
+Siguiente paso: recoger verify-quick, guardar política en commit, ejecutar qa-pr-check y abrir PR con make pr. Tras los tres checks sobre el SHA exacto, fusionar a develop y continuar la funcionalidad sobre esa base.
+
 ## Referencias visuales del inicio de Literaria — 1 de diciembre de 2026
 
 - Las referencias `test/quality/baselines/home-1280x900.png` y `home-390x844.png` estaban desfasadas desde 708101a (adorno de tinta y cursiva de «lo que se escribe»). Por eso fallaban las pruebas visuales de cualquier PR que ejecutara la portada (0,43 % y 0,69 % de diferencia).
