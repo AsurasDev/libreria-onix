@@ -24,9 +24,12 @@ const segundazoEnabled = process.env.SEGUNDAZO_WORKFLOW_ENABLED === 'true';
 const segundazoName = '03 · Segundazo · inventario ERPNext a Medusa';
 const themaEnabled = process.env.THEMA_WORKFLOW_ENABLED === 'true';
 const themaName = '04 · Clasificación Thema con IA';
+const intakeEnabled = process.env.CELESA_INTAKE_ENABLED === 'true';
+const intakeName = '05 · Recepción automática CSV Celesa';
 const retired = workflows.filter((workflow) => workflow.name !== allowedName
   && !(segundazoEnabled && workflow.name === segundazoName)
-  && !(themaEnabled && workflow.name === themaName));
+  && !(themaEnabled && workflow.name === themaName)
+  && !(intakeEnabled && workflow.name === intakeName));
 const matches = workflows.filter((workflow) => workflow.name === allowedName);
 
 for (const workflow of retired) {
@@ -117,3 +120,25 @@ process.stdout.write(JSON.stringify({
   retiredDisabled: retired.length,
   duplicatesDisabled: Math.max(0, matches.length - 1)
 }) + '\n');
+
+if (intakeEnabled) {
+  for (const key of ['ERP_BASE_URL', 'CELESA_INTAKE_WEBHOOK_TOKEN', 'CELESA_ERP_AUTHORIZATION', 'ONIX_SYNC_URL', 'ONIX_SYNC_SECRET']) {
+    if (!process.env[key]) throw new Error(`Celesa requiere ${key}.`);
+  }
+  const credentialPath = '/tmp/celesa-intake-credentials.json';
+  writeFileSync(credentialPath, JSON.stringify([
+    {id:'CelesaIntakeHeader',name:'Celesa intake webhook',type:'httpHeaderAuth',data:{name:'Authorization',value:`Bearer ${process.env.CELESA_INTAKE_WEBHOOK_TOKEN}`}},
+    {id:'CelesaErpHeader',name:'Celesa ERP service',type:'httpHeaderAuth',data:{name:'Authorization',value:process.env.CELESA_ERP_AUTHORIZATION}},
+    {id:'CelesaSyncHeader',name:'Celesa catalog status',type:'httpHeaderAuth',data:{name:'Authorization',value:`Bearer ${process.env.ONIX_SYNC_SECRET}`}},
+  ]), {mode:0o600});
+  try { run(['import:credentials', `--input=${credentialPath}`]); }
+  finally { unlinkSync(credentialPath); }
+  const desiredIntake = JSON.parse(readFileSync('/opt/libreria-onix/05-celesa-intake.json','utf8'));
+  const existing = workflows.filter(w => w.name === intakeName);
+  for (const duplicate of existing.slice(1)) run(['update:workflow', `--id=${duplicate.id}`, '--active=false']);
+  desiredIntake.id = existing[0]?.id || 'CelesaIntake05';
+  desiredIntake.active = true;
+  writeFileSync(importPath, JSON.stringify(desiredIntake));
+  run(['import:workflow', `--input=${importPath}`]);
+  run(['update:workflow', `--id=${desiredIntake.id}`, '--active=true']);
+}

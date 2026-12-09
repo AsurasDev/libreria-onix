@@ -1,0 +1,47 @@
+# Recepción automática de CSV de Celesa
+
+La descarga en Celesa sigue siendo manual. Esta funcionalidad comienza en **ERPNext → Celesa Receipt** (`/desk/celesa-receipt`): crea una recepción, adjunta el CSV original y guarda. No selecciona librería ni solicita introducir la editorial. n8n identifica todas las editoriales del archivo; ERPNext vuelve a contrastar esa identificación contra el original y consulta las asociaciones configuradas.
+
+## Configurar una editorial
+
+En **Celesa Publisher** (`/desk/celesa-publisher`):
+
+- Nombre de la editorial tal como aparece en Celesa y alias verificados, uno por línea. Un alias que coincide con varias editoriales bloquea el proceso. El alta de maestros reutiliza los alias verificados y no crea otra editorial a partir de ellos; los conflictos con maestros existentes requieren revisión explícita.
+- Tabla **Librerías para recepción automática**: una fila por destino. Se admiten Literaria y Filosófica para catálogo nuevo; Segundazo requiere ejemplares usados con condición/fotos y no se crea desde un CSV de proveedor.
+- La exclusividad existente debe coincidir con los destinos. No se deduce un destino cuando no hay ninguno.
+- Por destino, configura los costos por ejemplar y confirma expresamente su aplicación, incluido cero si corresponde. Sin confirmación se conservan los costos existentes.
+- La disponibilidad y venta bajo demanda son decisiones explícitas de la persona operadora: confirma la disponibilidad de las filas incluidas, el uso de PRECIO S/IVA como PVP base EUR, los costos y el plazo en días hábiles antes de activar venta. El archivo no acredita esas decisiones. Publicar sigue requiriendo metadatos y precio válidos.
+
+No se completa un catálogo por ausencia de filas: las recepciones automáticas son parciales y conservan ofertas omitidas, stock local y otros proveedores. Una recepción con varias editoriales conserva el original y genera archivos derivados por editorial para cada lote nativo. Una fila inválida bloquea la recepción completa antes de crear lotes; se reporta para corregirla y subir un nuevo archivo.
+
+## Activación técnica por la persona operadora
+
+Los cambios de aplicación se entregan por PR. Los ajustes de sitio, credenciales y activación de servicios compartidos se realizan por la persona autorizada; no incluir valores secretos en Git ni en informes.
+
+ERPNext requiere las claves de configuración del sitio `celesa_intake_webhook_url` y `celesa_intake_webhook_token`. La URL debe apuntar al webhook de n8n `/webhook/celesa-intake-v1`, preferiblemente por la red privada y HTTPS si cruza una red no confiable. Habilitar scheduler y workers de la cola `long`.
+
+n8n requiere `CELESA_INTAKE_ENABLED=true`, `ERP_BASE_URL`, `CELESA_INTAKE_WEBHOOK_TOKEN` y `CELESA_ERP_AUTHORIZATION`. Esta última es el encabezado de autorización completo de una cuenta técnica ERP con permisos de compras/inventario y acceso a las recepciones/archivos/lotes pertinentes. Usar el gestor de secretos. El arranque seguro importa el workflow 05 y sus credenciales; con la función deshabilitada no lo activa. No crear credenciales permanentes de administrador por comodidad.
+
+Aplicar el esquema versionado mediante el procedimiento de despliegue/migración establecido. Verificar que existan Celesa Receipt, Celesa Publisher Destination y sus permisos. Configurar los destinos y verificar las credenciales antes del primer CSV real. La tabla de destinos comienza vacía: no cambia automáticamente asociaciones comerciales existentes.
+
+## Estados y recuperación
+
+`Pendiente` espera el archivo o su envío. `Procesando` indica que se guardó la huella del original y se notificó n8n. `Aplicando` muestra los lotes nativos en cola o procesándose. `Aplicado` confirma la importación en ERPNext, no la publicación en tienda. `Bloqueado` muestra el motivo que debe resolverse.
+
+El original queda privado y no se puede sustituir tras guardar su huella. Para corregir el CSV crea otra recepción. Para corregir configuración de editorial/destinos, usa **Reintentar tras corregir configuración** sobre la misma recepción. Se revisa la configuración antes de crear lotes; los ya creados conservan su identidad y su destino. Un cambio de configuración no revierte aplicaciones anteriores.
+
+Un timeout conserva la recepción para su reintento programado cada cinco minutos. Se serializa el plan y cada lote tiene una identidad única por SHA original, editorial y librería. Una entrega repetida, incluso desde otra recepción con el mismo archivo, reutiliza los lotes; no suma inventario ni vuelve a aplicar un lote importado. Para publicar un archivo nuevo se necesita una nueva recepción y su análisis nativo.
+
+La primera carga se valida por ISBN y destino en ERPNext, Directus, Akeneo, Medusa y la tienda. Conserva los conteos de aplicación separados de los de enriquecimiento y publicación. No uses una recepción `Aplicado` como evidencia de propagación comercial.
+
+## Seguimiento automático de propagación
+
+El webhook confirma la recepción con HTTP 202. La ejecución de n8n continúa sin ocupar el worker de ERPNext: consulta cada cinco segundos mientras los lotes nativos están pendientes. Los errores nativos quedan visibles y requieren revisar el lote antes de **Reintentar**; no se reencolan silenciosamente para ocultar un fallo de permisos o configuración.
+
+Al terminar la aplicación, n8n consulta el endpoint autenticado de solo lectura `/celesa/verify` de onix-sync y guarda la evidencia en la recepción. Usa `ONIX_SYNC_URL` y `ONIX_SYNC_SECRET` para esa llamada. El verificador necesita `DIRECTUS_URL` y una cuenta técnica de lectura mediante `DIRECTUS_TOKEN` o `DIRECTUS_EMAIL`/`DIRECTUS_PASSWORD`, con acceso a `books` y `pending_books`. Reutiliza la configuración Akeneo del sincronizador (`AKENEO_BASE_URL`, `AKENEO_CLIENT_ID`, `AKENEO_CLIENT_SECRET`, `AKENEO_USERNAME`, `AKENEO_PASSWORD`). No transmite credenciales a ERPNext ni las incluye en el informe.
+
+Para verificar productos públicos, la persona operadora configura en onix-sync `CELESA_STORE_ENDPOINTS`: objeto JSON con claves `literaria` y/o `filosofica`. Cada entrada requiere `api_url` de Medusa, `publishable_key` del canal correcto, `public_url` de la tienda, `page_template` con `{handle}` y, cuando corresponda, `region_id`. La plantilla es una ruta de la tienda, por ejemplo `/co/products/{handle}` si esa es la ruta verificada del despliegue. No se deduce un dominio o canal cuando falta la configuración.
+
+Se comprueban los primeros tres ISBN de cada lote, con un máximo de diez pares ISBN/librería por recepción. Es una muestra identificada, no una certificación de todas las filas. Se contrastan identidad/título en Directus y Akeneo, estado público previsto, SKU, precio COP, disponibilidad y plazo frente a ERPNext en Medusa y presencia de ISBN, título, precio y plazo hábil en la ficha pública. Cuando no se habilitó venta, se registra **sin cambio público previsto**, no «publicado».
+
+El informe tiene estado `pending`, `confirmed` o `expired` y resultados por etapa. n8n reconsulta cada quince segundos durante los primeros cuatro reintentos y después cada cinco minutos, durante una hora desde la aplicación. Un fallo de acceso o una configuración faltante nunca cuenta como aprobación. Si vence la ventana queda `expired`; tras resolver el motivo, el botón de reintento permite una nueva revisión usando los mismos lotes sin volver a aplicar los importados. Las esperas se persisten en n8n; el scheduler ERP recupera recepciones que quedaron sin evidencia reciente. El historial de éxito o error está desactivado. n8n puede persistir la entrada durante una ejecución activa o en espera: protege su base de datos y aplica la política de retención. El original auditable permanece privado en ERPNext.

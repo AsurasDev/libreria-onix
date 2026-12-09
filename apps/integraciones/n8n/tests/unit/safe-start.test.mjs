@@ -33,6 +33,7 @@ async function boot({ workflows = [], env = {}, desired = {}, verification, fail
       { id: 'thema-tool' },
     ],
   }));
+  files.set('/opt/libreria-onix/05-celesa-intake.json', JSON.stringify({name:'05 · Recepción automática CSV Celesa',nodes:[{id:'intake'}]}));
   const implementations = {
     'node:child_process': { spawnSync(binary, args) {
       assert.equal(binary, 'n8n');
@@ -188,4 +189,30 @@ test('the Thema workflow fails closed without its variables or with an unexpecte
   assert(failed.deleted.includes('/tmp/thema-credentials.json'));
   const renamed = await boot({ env: themaEnv, themaArtifact: { name: 'otro', nodes: [] } });
   assert.match(renamed.error?.message ?? '', /no coincide con 04/);
+});
+
+const intakeName = '05 · Recepción automática CSV Celesa';
+const intakeEnv = {ONIX_SYNC_URL:'http://sync.invalid',ONIX_SYNC_SECRET:'qa-sync',CELESA_INTAKE_ENABLED:'true',ERP_BASE_URL:'http://erp.invalid',CELESA_INTAKE_WEBHOOK_TOKEN:'qa-only',CELESA_ERP_AUTHORIZATION:'token qa:only'};
+test('Celesa opt-in provisions credentials privately and reuses one workflow', async () => {
+  for (const workflows of [[],[{id:'existing',name:intakeName},{id:'duplicate',name:intakeName}]]) {
+    const run = await boot({env:intakeEnv,workflows});
+    assert.equal(run.error,undefined);
+    assert(run.deleted.includes('/tmp/celesa-intake-credentials.json'));
+    const credentials = run.writes.find(w=>w.path === '/tmp/celesa-intake-credentials.json');
+    assert.equal(credentials.options.mode,0o600);
+    assert.equal(credentials.value[1].data.value,'token qa:only');
+    const active = run.commands.filter(a=>a.includes('--active=true'));
+    assert(active.some(a=>a.includes(workflows.length ? '--id=existing':'--id=CelesaIntake05')));
+    if(workflows.length) assert(run.commands.some(a=>a.includes('--id=duplicate') && a.includes('--active=false')));
+  }
+});
+test('Celesa configuration fails closed and cleans credentials after import failure', async () => {
+  for (const key of ['ERP_BASE_URL','CELESA_INTAKE_WEBHOOK_TOKEN','CELESA_ERP_AUTHORIZATION','ONIX_SYNC_URL','ONIX_SYNC_SECRET']) {
+    const env = {...intakeEnv}; delete env[key];
+    const run = await boot({env});
+    assert.match(run.error.message,new RegExp(key));
+  }
+  const run=await boot({env:intakeEnv,fail:args=>args[0]==='import:credentials'});
+  assert(run.error);
+  assert(run.deleted.includes('/tmp/celesa-intake-credentials.json'));
 });

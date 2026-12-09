@@ -172,6 +172,9 @@ def start_services(path='core', services=None, thema=False):
         from extras import prepare_orchestration
         with phase('orchestration'):
             prepare_orchestration(compose)
+            if 'erpnext' in selected:
+                from extras import prepare_celesa_intake
+                prepare_celesa_intake(compose, STATE)
             if thema:
                 prepare_thema_qa()
     if 'storefront' in selected:

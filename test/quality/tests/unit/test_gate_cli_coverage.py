@@ -193,6 +193,31 @@ def test_extras_private_import_catalog_erp_and_orchestration(tmp_path):
     assert any('publish:workflow' in args for args,_ in calls)
 
 
+def test_celesa_preparation_seeds_only_missing_masters_and_keeps_credentials_private(tmp_path):
+    from quality import extras
+    (tmp_path/'fixture.json').write_text(json.dumps({'publishable_key':'pk_qa','region_id':'reg_qa'}))
+    calls=[]
+    counts=iter(['0',''])
+    def compose(*args,**kwargs):
+        calls.append(args)
+        if kwargs.get('stdout') is not None:return SimpleNamespace(stdout=b'[]')
+        return SimpleNamespace(stdout=next(counts) if kwargs.get('capture_output') else '')
+    extras.prepare_celesa_intake(compose,tmp_path)
+    assert sum('frappe.client.insert' in a for a in calls)==2
+    assert any('--id=QualityCelesaIntake05' in a for a in calls)
+    assert not (tmp_path/'celesa-credentials.json').exists()
+    config=json.loads((tmp_path/'celesa-store-compose.json').read_text())
+    endpoints=json.loads(config['services']['onix-sync']['environment']['CELESA_STORE_ENDPOINTS'])
+    assert endpoints['literaria']['region_id']=='reg_qa'
+    assert config['services']['onix-sync']['environment']['DIRECTUS_URL']=='http://directus:8055'
+    calls.clear();counts=iter(['1','1'])
+    extras.prepare_celesa_intake(compose,tmp_path)
+    assert not any('frappe.client.insert' in a for a in calls)
+    for responses in [['error'],['1','error']]:
+        counts=iter(responses)
+        with pytest.raises(RuntimeError):extras.prepare_celesa_intake(compose,tmp_path)
+
+
 def test_catalog_clone_and_isbn_cover_relations():
     from quality import catalog
     calls=[]
@@ -645,6 +670,7 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     monkeypatch.setattr(extras, 'prepare_catalog', lambda *a: calls.append(('catalog', (), {})))
     monkeypatch.setattr(extras, 'prepare_erp', lambda *a: calls.append(('erp', (), {})))
     monkeypatch.setattr(extras, 'prepare_orchestration', lambda *a: calls.append(('orchestration', (), {})))
+    monkeypatch.setattr(extras, 'prepare_celesa_intake', lambda *a: calls.append(('celesa-intake', (), {})))
     monkeypatch.setattr(runner, 'configure_thema_qa', lambda: calls.append(('thema-config', (), {})))
     monkeypatch.setattr(runner, 'prepare_thema_qa', lambda: calls.append(('thema', (), {})))
     monkeypatch.setitem(sys.modules, 'extras', extras)
@@ -652,6 +678,7 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     runner.start_services('full')
     assert (state / 'ready.json').exists() and any(kind == 'erp' for kind, _, _ in calls)
     assert any(kind == 'orchestration' for kind, _, _ in calls)
+    assert any(kind == 'celesa-intake' for kind, _, _ in calls)
     assert [kind for kind, *_ in calls].index('thema-config') < [kind for kind, *_ in calls].index('thema')
     order = [args for kind, args, _ in calls if kind == 'compose' and args[:1] in (('up',), ('--profile',))]
     stores = order.index(('--profile', 'erp', 'up', '-d', 'erp-db', 'erp-redis'))

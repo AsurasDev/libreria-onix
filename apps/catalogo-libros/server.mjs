@@ -88,6 +88,19 @@ export function createSyncServer({
       }
     }
 
+    if (url.pathname === '/celesa/verify') {
+      if (!secret || !authorized(request)) return json(response,401,{error:'Se requiere autenticación.'});
+      if (request.method !== 'POST') return json(response,405,{error:'Usa POST.'});
+      try {
+        const {verifyCelesaCases} = await import('./src/celesa-status.mjs');
+        const body = await readBody(request);
+        const reports = await verifyCelesaCases(body.cases);
+        return json(response,200,{reports});
+      } catch {
+        return json(response,400,{error:'Casos de verificación inválidos o configuración incompleta.'});
+      }
+    }
+
     const asyncSync = url.pathname === '/sync/products/async';
     if (!asyncSync && url.pathname !== '/sync/products') {
       return json(response, 404, { error: 'Ruta no encontrada.' });
