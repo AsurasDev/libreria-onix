@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as schema from '../../src/schema.mjs';
 import * as catalog from '../../src/akeneo-catalog.mjs';
+import * as codelists from '../../src/codelists.mjs';
 import * as fixtures from '../../src/catalog-fixtures.mjs';
 import { findAkeneoOrphans } from '../../src/akeneo-orphans.mjs';
 import { executeModule } from '../support/module.mjs';
@@ -91,6 +92,7 @@ test('targeted Akeneo CLI synchronizes available books and fails for ISBNs missi
       },
     }) },
     '../src/akeneo-catalog.mjs': catalog,
+    '../src/codelists.mjs': codelists,
     '../src/akeneo-mapping.mjs': { toAkeneoProduct: (book) => ({
       product: { identifier: book.isbn13 }, options: {},
     }) },
@@ -118,6 +120,46 @@ test('targeted Akeneo CLI synchronizes available books and fails for ISBNs missi
     books: 1, options: 0, products: { ok: 1, failed: 0, errors: [] },
     associations: { ok: 0, failed: 0, errors: [] },
   });
+});
+
+test('product sync creates missing ONIX formats before sending the books', async () => {
+  const books = [
+    { isbn13: '9791387521165', product_form: 'BB' },
+    { isbn13: '9791387521493', product_form: 'BC' },
+    { isbn13: '9788413642574', product_form: 'BB' },
+  ];
+  const existing = new Set(['BC']);
+  const writes = [];
+  const imports = {
+    '../src/directus-read.mjs': {
+      poolFromEnvironment: () => ({ end: async () => {} }),
+      readBooks: async () => books,
+    },
+    '../src/akeneo-client.mjs': { akeneoClientFromEnvironment: () => ({
+      codesOf: async (collection) => {
+        assert.equal(collection, 'attributes/onix_product_form/options');
+        return existing;
+      },
+      upsertMany: async (collection, rows) => {
+        writes.push([collection, serialize(rows)]);
+        if (collection !== 'products') for (const row of rows) existing.add(row.code);
+        return { ok: rows.length, failed: 0, errors: [] };
+      },
+    }) },
+    '../src/akeneo-catalog.mjs': catalog,
+    '../src/codelists.mjs': codelists,
+    '../src/akeneo-mapping.mjs': {
+      toAkeneoProduct: (book) => ({ product: { identifier: book.isbn13 }, options: {} }),
+    },
+  };
+  const { exports } = await executeModule(script('sync-akeneo-products'), { imports, cli: false });
+  assert.equal((await exports.syncProducts()).options, 1);
+  assert.equal((await exports.syncProducts()).options, 0);
+  assert.deepEqual(writes.map(([collection]) => collection), [
+    'attributes/onix_product_form/options', 'products', 'products',
+  ]);
+  assert.deepEqual(writes[0][1].map(row => row.code), ['BB']);
+  assert.deepEqual(writes[1][1], books.map(({ isbn13 }) => ({ identifier: isbn13 })));
 });
 
 test('Akeneo structure validates before writing and keeps EUR as the only catalog currency', async () => {

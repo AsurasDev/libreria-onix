@@ -1,6 +1,7 @@
 import { akeneoClientFromEnvironment } from '../src/akeneo-client.mjs';
 import { poolFromEnvironment, readBooks } from '../src/directus-read.mjs';
 import { LOCALE } from '../src/akeneo-catalog.mjs';
+import { lists } from '../src/codelists.mjs';
 import { toAkeneoProduct } from '../src/akeneo-mapping.mjs';
 
 const argument = (name) => {
@@ -42,6 +43,16 @@ export async function syncProducts({ since = null, isbns = null, reportMissingIs
         for (const entry of entries) current.set(entry.code, entry.label);
         optionsByAttribute.set(attribute, current);
       }
+    }
+
+    const usedFormats = new Set(books.map(({ product_form }) => product_form));
+    const knownFormats = lists.productForm.filter(({ value }) => usedFormats.has(value));
+    if (knownFormats.length) {
+      const attribute = 'onix_product_form';
+      const existing = await client.codesOf(`attributes/${attribute}/options`);
+      optionsByAttribute.set(attribute, new Map(knownFormats
+        .filter(({ value }) => !existing.has(value))
+        .map(({ value, text }) => [value, String(text).slice(0, 255)])));
     }
 
     for (const [attribute, entries] of optionsByAttribute) {

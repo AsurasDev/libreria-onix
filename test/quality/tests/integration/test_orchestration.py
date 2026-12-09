@@ -34,12 +34,14 @@ def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(di
         'record_reference': isbn,
         'isbn13': isbn,
         'catalog_status': 'draft',
+        'product_form': 'BB',
         'active': False,
     })['data']
     try:
         def check_draft(product):
             assert product['identifier'] == isbn
             assert product['enabled'] is False
+            assert product['values']['onix_product_form'][0]['data'] == 'BB'
 
         wait_for(lambda: akeneo.json(product_path), check_draft)
     finally:
