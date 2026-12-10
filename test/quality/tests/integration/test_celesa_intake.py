@@ -39,7 +39,7 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     header = ['EAN','DESCRIPCION','AUTOR','EDITORIAL','PRECIO NETO','PRECIO S/IVA','COLECCION','MATERIA','IDIOMA','FECHA_EDICION','REFERENCIA_EDI','PAGINAS','ENCUADERNACION']
     writer = csv.writer(stream, delimiter=';')
     writer.writerow(header)
-    writer.writerow([isbn,'Primera carga controlada','Autor QA',label,'10,00','20,00','','','', '', '', '100','Rústica'])
+    writer.writerow([isbn,'Niñez: primera carga controlada','PIÑERO, ANTONIO',label,'10,00','20,00','','','', '', '', '100','Rústica'])
     data = stream.getvalue().encode('cp1252')
     receipt = erp.json('/api/resource/Celesa Receipt',method='POST',json={})['data']['name']
     uploaded = erp.json('/api/method/upload_file',method='POST',
@@ -92,9 +92,11 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
             assert row['source_metadata']['EAN']==code,row
             assert row['source_metadata']['EDITORIAL']==publisher,row
             assert row['source_metadata']['ENCUADERNACION']=='Rústica',row
+            if code == isbn:
+                assert row['source_metadata']['AUTOR']=='PIÑERO, ANTONIO',row
         return wait_for(lambda:directus.json('/items/pending_books',params={
             'filter[isbn13][_eq]':code,'limit':2}),matches,timeout=180)['data'][0]
-    pending=pending_case(isbn,label,'Primera carga controlada',{row['import'] for row in rows})
+    pending=pending_case(isbn,label,'Niñez: primera carga controlada',{row['import'] for row in rows})
     # Two destination offers retain one bibliographic request by ISBN.
     assert pending['erp_item_code'] in {isbn,'filosofica-'+isbn}
 
@@ -140,7 +142,7 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     assert old_offer['availability'] == 'Disponible'
     assert retained['availability'] == 'No disponible'
     assert retained['last_import'] == old_offer['last_import']
-    changed=data.replace(b'Primera carga controlada',b'Titulo desde proveedor')
+    changed=data.replace('Niñez: primera carga controlada'.encode('cp1252'),b'Titulo desde proveedor')
     await_receipt(upload_again(changed),'Aplicado')
     assert erp.json('/api/resource/Item/'+isbn)['data']['item_name']=='Título curado de QA'
 
