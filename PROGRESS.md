@@ -1,5 +1,10 @@
 # PROGRESS
 
+### Codificación Celesa: gate aprobado para129237f — 10 diciembre
+
+make qa-pr-check BASE=origin/develop terminó0 (sesión5958) sobre129237fa08bf52ee0573ee6bccebb2e40a5d94e7: cinco coberturas ≥90 %, escenario crítico con siete proveedores reales aprobado en138,77s, Pact Literaria. verify-quick38723 también0. Fuentes sin cambios; recibo .local-quality/pr-receipt.json en worktree celesa-valid-rows. La prueba exige Niñez y PIÑERO hasta Directus y conserva rechazos, idempotencia y retiro real. Siguiente: commit documental de este resultado, wrapper PR a develop, CI exacto, merge y verificar runtime; después recuperar mismo lote28 con derivado UTF-8 guardado y cotejado, conservando original y adjunto anterior. Producción aún Bloqueado; no se ha repetido la importación. Incidencias185/186 Ready confirmadas.
+
+
 ### Codificación Celesa confirmada; corrección focal en validación — 10 diciembre
 
 La comparación nativa del derivado del lote28 confirmó1605filas/ceroerrores pero celdas alteradas: PIÑERO → PIŃERO. Frappe File.before_insert reabre el archivo y prueba windows-1250 antes de windows-1252; no es equivalente al parser Celesa que reconoce cp1252. No se permitió reintentar datos alterados. Incidencia185 (codificación) y186 (permiso de Item Price ya corregido, recuperación pendiente), separadas de cualquier fallo externo de Celesa.
