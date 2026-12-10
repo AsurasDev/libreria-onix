@@ -166,6 +166,12 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     assert repeated_report['availability_reused_from']==mixed_applied['name']
     assert repeated_report['withdrawn_offers']==0
     mixed_error_receipt=mixed_applied['name']
+    # Refreshing an already-applied receipt is read-only even after a later
+    # catalogue added another offer. It must not replay the older withdrawals.
+    old=erp.json('/api/method/bookstore_imports.celesa_intake.process_receipt',method='POST',json={
+        'name':receipt,'publishers':[label],'sha256':hashlib.sha256(data).hexdigest()})['message']
+    assert old['status']=='Aplicado'
+    assert erp.json('/api/resource/Book Supplier Offer/CELESA-'+accepted_isbn)['data']['availability']=='Disponible'
 
     # A mixed file is routed by the ERP publisher table, including a verified alias.
     second_label='QUALITY SECOND EDITORIAL'

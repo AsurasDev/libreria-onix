@@ -482,8 +482,17 @@ def _retry(name):
     expired = doc.status=='Aplicado' and json.loads(doc.result_json or '{}').get('verification',{}).get('status')=='expired'
     if doc.status != 'Bloqueado' and not expired:
         return {'status':doc.status}
-    from .api import analyze, apply_import
     previous = json.loads(doc.result_json or '{}')
+    if expired:
+        # Refresh verification while retaining Applied: process_receipt then takes
+        # its read-only path, preserving batches and the original withdrawal audit.
+        previous['verification_started_at_epoch'] = time.time()
+        previous['verification'] = {'status':'pending','checked_at_epoch':0}
+        doc.db_set({'last_error':None,'result_json':json.dumps(previous,ensure_ascii=False)})
+        frappe.enqueue('bookstore_imports.celesa_intake.dispatch',name=doc.name,
+                       user=doc.owner,queue='long',enqueue_after_commit=True)
+        return {'status':'Aplicado'}
+    from .api import analyze, apply_import
     for row in previous.get('batches', []):
         batch = frappe.get_doc('Celesa Import', row['import'])
         batch.check_permission('write')

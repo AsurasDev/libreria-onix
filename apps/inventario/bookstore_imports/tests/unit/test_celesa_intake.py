@@ -369,9 +369,24 @@ class ReceiptServiceTests(unittest.TestCase):
 
     def test_expired_verification_restarts_without_reapplying_successful_imports(self):
         import json
+        import hashlib
+        from unittest.mock import patch
         self.receipt.status='Aplicado'
-        self.receipt.result_json=json.dumps({'batches':[],'verification':{'status':'expired'}})
-        self.assertEqual(self.api.retry(self.receipt.name),{'status':'Pendiente'})
+        self.receipt.source_hash=hashlib.sha256(source('Abada')).hexdigest()
+        audit=[{'isbn':'9788433980847','bookstore_id':'filosofica'}]
+        self.receipt.result_json=json.dumps({'batches':[],'withdrawals':audit,'withdrawn_offers':1,
+            'issues':[{'line':4,'isbn':'bad','error':'ISBN-13 no válido'}], 'verification':{'status':'expired'}})
+        self.assertEqual(self.api.retry(self.receipt.name),{'status':'Aplicado'})
+        self.assertEqual(self.receipt.status,'Aplicado')
+        self.assertFalse(self.api.verification_is_settled(self.receipt))
+        self.assertTrue(self.frappe.enqueue.call_args.kwargs['enqueue_after_commit'])
+        self.assertEqual(self.frappe.enqueue.call_args.args[0],'bookstore_imports.celesa_intake.dispatch')
+        with patch.object(self.api,'reconcile_availability') as reconcile:
+            result=self.api._process_receipt(self.receipt.name,['Abada'],self.receipt.source_hash)
+            reconcile.assert_not_called()
+        self.assertEqual(result['withdrawals'],audit)
+        self.assertEqual(result['issues'][0]['isbn'],'bad')
+        self.native.analyze.assert_not_called()
         self.native.apply_import.assert_not_called()
 
     def test_recent_verification_suppresses_duplicate_dispatch(self):

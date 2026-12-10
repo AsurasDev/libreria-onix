@@ -1,5 +1,9 @@
 # PROGRESS
 
+### Reintento de verificación sin repetir bajas — 9 diciembre
+
+La auditoría de reintentos detectó en el cambio todavía no desplegado que `_retry` bajaba Aplicado a Pendiente al vencer la verificación, permitiendo otra conciliación. La regresión ahora llama el reintento real y comprueba que mantiene Aplicado, conserva rechazos/retiros y solo encola dispatch después del commit; process_receipt toma su ruta de lectura sin importar o retirar de nuevo. verify-quick87526 terminó0 y las88unitarias ERP aprobaron. El gate49830 de a4e8028 se interrumpió y limpió únicamente su proyecto QA antes de ejecutar los escenarios; no cuenta como aprobación. Se conserva el stack ajeno de Akeneo. Pendiente nuevo commit/gate y CI antes de producción.
+
 ### Preparación de retiro corregida; nuevo gate requerido — 9 diciembre
 
 El análisis de solo lectura del original de CELESA-REC-00027 confirma TROTTA, 1.605 filas válidas y45 rechazadas; SHA coincide. El gate de9f031f8 se interrumpió voluntariamente (73710 terminó2), sin aprobación: sus seis coberturas aprobaron pero faltaba integración. La preparación del caso mixto ahora deja ambas ofertas disponibles antes de exigir un retiro nuevo. verify-quick de esa corrección terminó0 (23717). Se guarda nuevo commit y se repite el gate; no se reutiliza el recibo ni se declara desplegado.
