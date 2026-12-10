@@ -15,7 +15,20 @@ pytestmark = [pytest.mark.integration, pytest.mark.erp, pytest.mark.orchestratio
               pytest.mark.services('directus','akeneo','onix-sync','medusa','erpnext','n8n','storefront')]
 
 
-def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, akeneo, onix_sync, source_books, store, fixture, wait_for):
+def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, akeneo, onix_sync, source_books, store, medusa, fixture, wait_for):
+    def provider_diagnostic(response, **_):
+        if response.status_code >= 500:
+            from urllib.parse import urlsplit
+            try:
+                errors = [{key: error.get('extensions', {}).get(key) for key in ('code', 'service', 'reason')}
+                          for error in response.json().get('errors', [])]
+            except (ValueError, AttributeError, TypeError):
+                errors = [{'body_format': 'non-json'}]
+            print(json.dumps({'provider': 'directus', 'method': response.request.method,
+                'path': urlsplit(response.url).path, 'status': response.status_code, 'errors': errors}), flush=True)
+        return response
+    # Observe real failures without replaying writes, changing limits or hiding errors.
+    directus.session.hooks['response'].append(provider_diagnostic)
     label = 'QUALITY INTAKE EDITORIAL'
     isbn = synthetic_isbn(901760001)
     existing = erp.json('/api/resource/Celesa Publisher', params={'filters':json.dumps({'name':label})})['data']
@@ -245,11 +258,28 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     withdrawal_report=json.loads(withdrawal['result_json'])
     assert public_isbn in {r['isbn'] for r in withdrawal_report['withdrawals']}
     assert erp.json('/api/resource/Book Supplier Offer/CELESA-'+public_isbn)['data']['availability']=='No disponible'
+    # A Celesa-only book without availability becomes draft under the existing
+    # publication policy. Prove that its original product/variant survives with
+    # no backorder and zero stock; a public-only query cannot inspect that draft.
     def unavailable(response):
-        matches=[v for p in response['products'] for v in p['variants'] if v.get('sku')==public_isbn]
-        assert len(matches)==1,response
-        assert matches[0]['allow_backorder'] is False and matches[0]['inventory_quantity']==0,matches
-    wait_for(lambda:store.json('/store/products',params={'q':public_isbn,'fields':'id,*variants,+variants.inventory_quantity'}),unavailable,timeout=180)
+        persisted=response['product']
+        assert persisted['id']==product['id'] and persisted['title']==public_title
+        assert persisted['status']=='draft',persisted
+        assert persisted['metadata']['catalog_sync_status']=='awaiting_availability'
+        matches=[v for v in persisted['variants'] if v.get('sku')==public_isbn]
+        assert len(matches)==1,persisted
+        variant=matches[0]
+        assert variant['allow_backorder'] is False and variant['manage_inventory'] is True,variant
+        links=variant['inventory_items']
+        assert len(links)==1,links
+        inventory=medusa.json('/admin/inventory-items/'+links[0]['inventory_item_id'])['inventory_item']
+        assert inventory['metadata']['erpnext_supplier_available'] is False,inventory
+        levels=medusa.json('/admin/inventory-items/'+inventory['id']+'/location-levels')['inventory_levels']
+        assert levels and all(level['stocked_quantity']==0 for level in levels),levels
+    wait_for(lambda:medusa.json('/admin/products/'+product['id'],params={
+        'fields':'id,title,status,metadata,*variants,*variants.inventory_items'}),unavailable,timeout=180)
+    public_after=store.json('/store/products',params={'q':public_isbn,'fields':'id,*variants'})
+    assert not any(v.get('sku')==public_isbn for p in public_after['products'] for v in p['variants']),public_after
 
 
 

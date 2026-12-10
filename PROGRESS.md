@@ -1,5 +1,17 @@
 # PROGRESS
 
+### Baja Celesa comprobada en servicios reales; corregida expectativa del test — 10 diciembre
+
+Diagnóstico24499 terminó1 en607,96s: pasó publicación, actualización COP y Desk con errores por fila; falló al esperar un SKU agotado todavía publicado. Consulta administrativa real mostró el MISMO producto en draft/awaiting_availability, variante conservada y allow_backorder=false. La política existente despublica un libro solo Celesa al perder disponibilidad; no se tocó backend. La prueba ahora exige además inventario gestionado, proveedorfalse, niveles0 y ausencia del SKU en Store API. Su aserción nueva se ejecutó sobre ese retiro real en QA y pasó; el verificador ONIX devolvió confirmed para Medusa/tienda. Evidencia .local-quality/celesa-valid-rows/.local-quality/qa-withdrawal-admin-proof.json; diagnóstico anterior en provider-diagnostic-retired. Esto no sustituye el gate por el nuevo commit.
+
+Se añadió al escenario diagnóstico de errores Directus (código/servicio/motivo), sin reintentos ni omisiones. El503 previo sigue sin causa confirmada; no se desactivó el limitador. Lectura productiva previa: TROTTA/Filosófica tiene1605ofertas, todas presentes como ISBN válidos en el original; bajas esperadas0. Referencia hashes de otras4236ofertas, Bin y metadatos en production-preservation-before.json. Producción sin reintentar. Siguiente: verify-quick, commit, gate continuo con caffeinate, PR/CI/merge y despliegues antes de reintentar el original.
+
+
+### Gate69d015b terminado2; diagnóstico del503 en curso — 10 diciembre
+
+La sesión74350 terminó2. Seis coberturas y comprobaciones de componentes aprobaron; integración:1fallo/1aprobada en109,20s. Falló POST Directus /items/book_supplies HTTP503 al clonar bibliografía (línea201), después de validar filas mixtas, ausentes y repetición en ERP. Evidencia .local-quality/celesa-valid-rows/.local-quality/failed-69d015b, incluidos logs de proveedores. No hay recibo ni PR. El503 no apareció en el logger Directus; el código de la imagen12.1.1 tiene handlePressure antes del logger y puede emitir SERVICE_UNAVAILABLE(api, Under pressure). Es hipótesis hasta capturar cuerpo. Nueva ejecución focal con plugin diagnóstico y caffeinate activa sesión24499, log provider-diagnostic-continuous.log; siete proveedores reales, fuentes sin cambiar, sin aprobación implícita. No duplicar QA ni tocar stacks PIM ajenos. Diagnóstico anterior archivado en provider-diagnostic-paused. Producción sigue sin desplegar ni reintentar CELESA-REC-00027.
+
+
 ### Diagnóstico terminado sin aprobación; preparar gate continuo — 10 diciembre
 
 PID95685 terminó con fallo en test_celesa_intake.py:225 al esperar verificación confirmed (1325,84s de tiempo monotónico). No capturó503 Directus; no se confirma la causa del503 del gate original. La recepción QA se aplicó y verificó Directus/Akeneo, pero venció tras el salto de reloj observado. Logs preservados en .local-quality/celesa-valid-rows/.local-quality/provider-diagnostic, incluidos Medusa/DB/tienda. No hay recibo, PR, despliegue ni reintento productivo. No cambiar backend por una hipótesis. Siguiente: guardar documentación, ejecutar make qa-pr-check BASE=origin/develop desde un entorno limpio con caffeinate (sin relajar pruebas), capturar logs si falla y continuar solo con recibo válido.
