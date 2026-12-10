@@ -36,6 +36,18 @@ class IntakeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Editorial vacía'):
             partition_csv(source(''), [''])
 
+    def test_legacy_derivative_preserves_spanish_cells_as_utf8(self):
+        from bookstore_imports.parser import parse
+        legacy = source('Trotta').replace('Título; con separador'.encode('cp1252'),
+                                         'Niñez; PIÑERO, ANTONIO'.encode('cp1252'))
+        utf8 = legacy.decode('cp1252').encode('utf-8')
+        expected = list(csv.reader(io.StringIO(legacy.decode('cp1252')), delimiter=';'))
+        for original in (legacy, utf8, b'\xef\xbb\xbf' + utf8):
+            with self.subTest(original_encoding=parse(original)['encoding']):
+                derived = partition_csv(original, ['TROTTA'])['TROTTA']['content']
+                self.assertEqual(list(csv.reader(io.StringIO(derived.decode('utf-8')), delimiter=';')), expected)
+                self.assertEqual(parse(derived)['rows'], parse(original)['rows'])
+
     def test_bad_isbn_remains_a_row_error(self):
         data = source('Abada').replace(b'9788433980830', b'123')
         self.assertEqual(partition_csv(data, ['Abada'])['ABADA']['analysis']['error_count'], 1)

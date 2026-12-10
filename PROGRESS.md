@@ -1,5 +1,12 @@
 # PROGRESS
 
+### Codificación Celesa confirmada; corrección focal en validación — 10 diciembre
+
+La comparación nativa del derivado del lote28 confirmó1605filas/ceroerrores pero celdas alteradas: PIÑERO → PIŃERO. Frappe File.before_insert reabre el archivo y prueba windows-1250 antes de windows-1252; no es equivalente al parser Celesa que reconoce cp1252. No se permitió reintentar datos alterados. Incidencia185 (codificación) y186 (permiso de Item Price ya corregido, recuperación pendiente), separadas de cualquier fallo externo de Celesa.
+
+Nueva rama aislada codex/celesa-utf8-derivatives desde origin/develop991c5e2. Cambios: derivados UTF-8 conservando las celdas y original; regresión unit UTF8/BOM/cp1252; recorrido real existente exige Niñez en título y PIÑERO en source_metadata de Directus. Guía aclara Purchase Master Manager y comprobación de permisos efectivos. verify-quick sesión38723/log celesa-utf8-quick.log activo; sin otro QA ni contenedores activos al iniciar, Docker29.2.1 responde,17GiB libres. No reiniciar/prunar Docker. Pendiente quick0, commit/gate, PR wrapper, CI/merge y despliegue verificado; luego regenerar solo el derivado del MISMO lote28 mediante File nativo, conservar derivado anterior y original, comprobar todas las celdas antes de ci.retry. No publicar con venta deshabilitada ni modificar backend.
+
+
 ### Gate aprobado para filas válidas y bajas Celesa — 10 de diciembre
 
 El gate de c3866a3a9ecfc57b5e7a8f3966a5d0d6d5c500dc terminó 0 (sesión 10270): seis coberturas >90 %, dos escenarios reales aprobados en155,83s y Pact Literaria/n8n verificados. Recibo vigente en .local-quality/celesa-valid-rows/.local-quality/pr-receipt.json. verify-quick17037 terminó0. No se cambió backend ni se desactivó el limitador; los503 anteriores siguen sin causa confirmada y no ocurrieron en este gate. El escenario verifica conservación administrativa, stock0/proveedorfalse/backorderfalse y ausencia pública tras el retiro. Siguiente: commit solo documental de resultados (exención RECORD_DOCUMENTS), push con hook, wrapper make pr --base develop --draft --fill, tres checks CI por SHA exacto, merge autorizado y verificación de despliegues antes de reintentar CELESA-REC-00027. Producción sigue sin aplicar este ajuste; baseline1605ofertas Trotta/Filo,4236otras y bajas esperadas0. No duplicar QA.

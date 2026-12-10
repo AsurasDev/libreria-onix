@@ -40,9 +40,9 @@ def partition_csv(data, identified_publishers):
     if len(data) > MAX_BYTES:
         raise ValueError('Máximo 10 MB por archivo')
     try:
-        text, encoding = data.decode('utf-8-sig'), 'utf-8'
+        text = data.decode('utf-8-sig')
     except UnicodeDecodeError:
-        text, encoding = data.decode('cp1252'), 'cp1252'
+        text = data.decode('cp1252')
     reader = csv.reader(io.StringIO(text, newline=''), delimiter=';', strict=True)
     header = next(reader, [])
     if header and header[-1] == '':
@@ -87,7 +87,9 @@ def partition_csv(data, identified_publishers):
         # Presence and acceptance differ: a valid ISBN with a rejected price/title
         # is present in the original, so it must never be withdrawn as absent.
         present = {re.sub(r'[\s-]', '', row[HEADERS.index('EAN')]) for _, row in entries}
-        result[key] = {'content':output.getvalue().encode(encoding),
+        # Frappe File tries Windows-1250 before Windows-1252 on insert/read.
+        # UTF-8 derivatives preserve the decoded cells; the original stays intact.
+        result[key] = {'content':output.getvalue().encode('utf-8'),
                        'present_isbns':{isbn for isbn in present if valid_isbn(isbn)},
                        'analysis':{**analysis, 'rows':rows, 'issues':issues,
                                    'valid_count':len(rows), 'error_count':len(issues)}}
