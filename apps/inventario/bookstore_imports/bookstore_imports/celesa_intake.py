@@ -14,7 +14,7 @@ def publisher_key(value):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD", value or "")
                             if not unicodedata.combining(c)).upper().split())
 
-from .parser import HEADERS, MAX_BYTES, MAX_ROWS, parse
+from .parser import HEADERS, MAX_BYTES, MAX_ROWS, parse, valid_isbn
 from .bookstores import NEW_STORES, catalog_sku
 
 
@@ -34,7 +34,8 @@ def partition_csv(data, identified_publishers):
     """Verify n8n's identification against all rows, including invalid ISBNs.
 
     Preserve the original separately. Derived publisher files retain original
-    headers, order and text values; none of their omissions imply withdrawals.
+    headers, order and text values of accepted rows. Availability reconciliation
+    uses presence in the original, never absence from a filtered derivative.
     """
     if len(data) > MAX_BYTES:
         raise ValueError('Máximo 10 MB por archivo')
@@ -48,12 +49,10 @@ def partition_csv(data, identified_publishers):
         header.pop()
     if [value.strip() for value in header] != HEADERS:
         raise ValueError('Columnas inesperadas de Celesa')
+    analysis = parse(data)
     groups = {}
-    original_lines = {}
     count = 0
-    isbn_publishers = {}
     for row in reader:
-        original_line = reader.line_num
         if not any(value.strip() for value in row):
             continue
         if len(row) == len(HEADERS) + 1 and not row[-1].strip():
@@ -63,12 +62,7 @@ def partition_csv(data, identified_publishers):
         key = publisher_key(row[HEADERS.index('EDITORIAL')])
         if not key:
             raise ValueError('Editorial vacía en fila ' + str(reader.line_num))
-        isbn = re.sub(r'[\s-]','',row[HEADERS.index('EAN')])
-        if isbn in isbn_publishers and isbn_publishers[isbn] != key:
-            raise ValueError('Un ISBN aparece en editoriales distintas: ' + isbn)
-        isbn_publishers[isbn] = key
-        groups.setdefault(key, []).append(row)
-        original_lines.setdefault(key, []).append(original_line)
+        groups.setdefault(key, []).append((reader.line_num, row))
         count += 1
         if count > MAX_ROWS:
             raise ValueError('Máximo 20.000 filas')
@@ -79,19 +73,24 @@ def partition_csv(data, identified_publishers):
     if set(groups) != {publisher_key(p) for p in identified_publishers}:
         raise ValueError('Las editoriales identificadas por n8n no coinciden con el CSV')
     result = {}
-    for key, rows in groups.items():
+    accepted = {row['line'] for row in analysis['rows']}
+    for key, entries in groups.items():
+        original = dict(entries)
+        rows = [row for row in analysis['rows'] if row['line'] in original]
+        issues = [{**issue, 'publisher':key,
+                   'isbn_original':original[issue['line']][HEADERS.index('EAN')]}
+                  for issue in analysis['issues'] if issue['line'] in original]
         output = io.StringIO(newline='')
         writer = csv.writer(output, delimiter=';', lineterminator='\r\n')
         writer.writerow(header)
-        writer.writerows(rows)
-        content = output.getvalue().encode(encoding)
-        analysis = parse(content)
-        derived_reader = csv.reader(io.StringIO(output.getvalue(),newline=''),delimiter=';')
-        next(derived_reader)
-        line_map = {derived_reader.line_num:original for _,original in zip(derived_reader,original_lines[key])}
-        for issue in analysis['issues']:
-            issue['line'] = line_map[issue['line']]
-        result[key] = {'content': content, 'analysis': analysis}
+        writer.writerows(row for line, row in entries if line in accepted)
+        # Presence and acceptance differ: a valid ISBN with a rejected price/title
+        # is present in the original, so it must never be withdrawn as absent.
+        present = {re.sub(r'[\s-]', '', row[HEADERS.index('EAN')]) for _, row in entries}
+        result[key] = {'content':output.getvalue().encode(encoding),
+                       'present_isbns':{isbn for isbn in present if valid_isbn(isbn)},
+                       'analysis':{**analysis, 'rows':rows, 'issues':issues,
+                                   'valid_count':len(rows), 'error_count':len(issues)}}
     return result
 
 
@@ -267,16 +266,24 @@ def _process_receipt(name, publishers, sha256):
             raise ValueError('La huella del original no coincide')
         if doc.status == 'Aplicado':
             result = json.loads(doc.result_json)
-            result['verification_cases'] = verification_cases(result['batches'])
+            result['verification_cases'] = verification_cases(result['batches'], result.get('withdrawals'))
             return result
         plans = []
         groups = partition_csv(data, publishers)
-        # Validate the entire file and all destinations before creating any batch.
+        issues = [issue for group in groups.values() for issue in group['analysis']['issues']]
+        counts = {'valid_rows':sum(group['analysis']['valid_count'] for group in groups.values()),
+                  'rejected_rows':len(issues)}
+        counts['received_rows'] = counts['valid_rows'] + counts['rejected_rows']
+        if not counts['valid_rows']:
+            result = {'status':'Bloqueado','batches':[],'counts':counts,'issues':issues}
+            doc.db_set({'status':'Bloqueado','last_error':'No hay filas válidas para aplicar. Revisa el registro de filas rechazadas.',
+                        'result_json':json.dumps(result,ensure_ascii=False)})
+            return result
+        # Routing and commercial configuration remain all-or-nothing. Invalid
+        # data rows are recorded; only accepted rows enter native import batches.
         for label, group in groups.items():
-            if group['analysis']['error_count']:
-                doc.db_set({'status':'Bloqueado','last_error':'Corrige las filas indicadas y sube un archivo nuevo.',
-                            'result_json':json.dumps({'editorial':label,'issues':group['analysis']['issues']})})
-                return {'status':'Bloqueado','issues':group['analysis']['issues']}
+            if not group['analysis']['valid_count']:
+                continue
             publisher = resolve_publisher(label)
             for profile in destination_profiles(publisher):
                 plans.append((label, group, publisher, profile))
@@ -290,7 +297,7 @@ def _process_receipt(name, publishers, sha256):
             else:
                 batch = frappe.get_doc({'doctype':'Celesa Import','bookstore_id':profile.bookstore_id,
                     'intake_key':key,'complete_catalog':0,'activate_commerce':profile.activate_commerce or 0,
-                    'included_available':profile.confirm_availability or 0,'use_catalog_pvp':profile.use_catalog_pvp or 0,
+                    'included_available':1,'use_catalog_pvp':profile.use_catalog_pvp or 0,
                     'lead_days':profile.lead_days or 0,
                     'apply_costs':profile.apply_costs,'default_import_eur':profile.default_import_eur,
                     'default_import_cop':profile.default_import_cop})
@@ -308,12 +315,64 @@ def _process_receipt(name, publishers, sha256):
                             'import':batch.name,'status':batch.status})
         state = ('Bloqueado' if any(row['status']=='Error' for row in results) else
                  'Aplicado' if all(row['status']=='Importado' for row in results) else 'Aplicando')
-        result = {'status':state,'batches':results,
+        result = {'status':state,'batches':results,'counts':counts,'issues':issues,
+                  'availability_policy':'Catálogo completo por editorial y librería; solo Celesa',
                   'publication':'La aplicación nativa no acredita publicación; consulta verification.',
                   'verification_cases':verification_cases(results) if state=='Aplicado' else [],
                   'verification_started_at_epoch':time.time() if state=='Aplicado' else None}
-        doc.db_set({'status':state,'result_json':json.dumps(result,ensure_ascii=False),'last_error':'Una importación nativa falló. Revisa el lote antes de reintentar.' if state=='Bloqueado' else None})
+        if state == 'Aplicado':
+            reconcile_availability(doc, groups, plans, result)
+        else:
+            doc.db_set({'status':state,'result_json':json.dumps(result,ensure_ascii=False),'last_error':'Una importación nativa falló. Revisa el lote antes de reintentar.' if state=='Bloqueado' else None})
         return result
+
+
+def reconcile_availability(doc, groups, plans, result):
+    """Commit scoped supplier withdrawals under the native import writer lock."""
+    import frappe
+    from . import catalog
+    with frappe.cache.lock('celesa-import-write', timeout=300, blocking_timeout=30):
+        # All native batches are already committed. Drop the earlier read snapshot
+        # before comparing current offers; commit before releasing the writer lock.
+        frappe.db.rollback()
+        previous = frappe.get_all('Celesa Receipt', filters={'source_hash':doc.source_hash,
+            'status':'Aplicado','name':['!=',doc.name]}, fields=['name','result_json'], order_by='creation asc')
+        reused_targets = {}
+        for row in previous:
+            prior = json.loads(row.result_json or '{}')
+            if prior.get('availability_policy') == result['availability_policy']:
+                for batch in prior.get('batches', []):
+                    reused_targets.setdefault((batch['publisher'], batch['bookstore_id']), row.name)
+        reused = {reused_targets[(p.name, profile.bookstore_id)] for _, _, p, profile in plans
+                  if (p.name, profile.bookstore_id) in reused_targets}
+        if reused:
+            result['availability_reused_from'] = ', '.join(sorted(reused))
+        withdrawals = []
+        handled = set()
+        for _, _, publisher, profile in plans:
+            target = (publisher.name, profile.bookstore_id)
+            if target in handled or target in reused_targets:
+                continue
+            handled.add(target)
+            names = {publisher_key(name) for name in [publisher.name, publisher.publisher_name,
+                     *(publisher.aliases or '').splitlines()] if name}
+            present = set().union(*(group['present_isbns'] for label, group in groups.items() if label in names))
+            offers = frappe.get_all('Book Supplier Offer', filters={'supplier':'Celesa',
+                'publisher_key':['in',sorted(names)], 'bookstore_id':profile.bookstore_id},
+                fields=['name','isbn','item_code','availability'], order_by='name')
+            missing = [dict(offer) for offer in offers if offer.isbn not in present and offer.availability != 'No disponible']
+            native = next(row['import'] for row in result['batches'] if
+                          row['publisher'] == publisher.name and row['bookstore_id'] == profile.bookstore_id)
+            batch = frappe.get_doc('Celesa Import', native)
+            batch.check_permission('write')
+            catalog.withdraw(batch, {'catalog':{'missing':missing}})
+            withdrawals.extend({**offer,'publisher':publisher.name,'bookstore_id':profile.bookstore_id,
+                                'availability':'No disponible'} for offer in missing)
+        result['withdrawals'] = withdrawals
+        result['withdrawn_offers'] = len(withdrawals)
+        result['verification_cases'] = verification_cases(result['batches'], withdrawals)
+        doc.db_set({'status':'Aplicado','result_json':json.dumps(result,ensure_ascii=False),'last_error':None})
+        frappe.db.commit()
 
 
 def expected_sale_price(item):
@@ -340,9 +399,12 @@ def expected_sale_price(item):
     return float(approved[0].suggested_price) if approved else None
 
 
-def verification_cases(batches):
+def verification_cases(batches, withdrawals=None):
     import frappe
-    cases = []
+    cases = [{'isbn':row['isbn'],'bookstore_id':row['bookstore_id'],
+              'expected_public':False,'expected_available':False,
+              'expected_price_cop':None,'expected_lead_days':None}
+             for row in (withdrawals or [])[:3]]
     for batch in batches:
         if batch['status'] != 'Importado':
             continue
@@ -378,7 +440,7 @@ def _record_verification(name, reports):
     if isinstance(reports,str):
         reports = json.loads(reports)
     result = json.loads(doc.result_json or '{}')
-    snapshots = verification_cases(result['batches'])
+    snapshots = verification_cases(result['batches'], result.get('withdrawals'))
     expected = {(c['isbn'],c['bookstore_id']) for c in snapshots}
     keys = {(c['isbn'],c['bookstore_id']):c.get('review_key') for c in snapshots}
     if not isinstance(reports,list) or any(not isinstance(r,dict) for r in reports) or len(reports)>10 or len(reports)!=len(expected) or {(r.get('isbn'),r.get('bookstore_id')) for r in reports} != expected:

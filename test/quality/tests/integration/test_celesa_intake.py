@@ -117,18 +117,49 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     after = erp.json('/api/resource/Celesa Import',params={'limit_page_length':1000})['data']
     assert {r['name'] for r in after} == {r['name'] for r in before}
 
-    # A later partial file preserves omitted supplier offers and curated titles.
+    # A later catalogue withdraws absent Celesa offers and preserves curated metadata.
     erp.json('/api/resource/Item/'+isbn,method='PUT',json={'item_name':'Título curado de QA'})
     old_offer=erp.json('/api/resource/Book Supplier Offer/CELESA-'+isbn)['data']
     other_isbn=synthetic_isbn(901760002)
     partial=data.replace(isbn.encode(),other_isbn.encode())
     await_receipt(upload_again(partial),'Aplicado')
     retained=erp.json('/api/resource/Book Supplier Offer/CELESA-'+isbn)['data']
-    assert retained['availability'] == old_offer['availability']
+    assert old_offer['availability'] == 'Disponible'
+    assert retained['availability'] == 'No disponible'
     assert retained['last_import'] == old_offer['last_import']
     changed=data.replace(b'Primera carga controlada',b'Titulo desde proveedor')
     await_receipt(upload_again(changed),'Aplicado')
     assert erp.json('/api/resource/Item/'+isbn)['data']['item_name']=='Título curado de QA'
+
+    # Data errors are isolated, including ISBNs and quoted physical line numbers.
+    # A valid ISBN rejected for price remains present and must not be withdrawn.
+    accepted_isbn=synthetic_isbn(901760004)
+    mixed_rows=io.StringIO(newline='');csv_rows=csv.writer(mixed_rows,delimiter=';')
+    csv_rows.writerow(header)
+    csv_rows.writerow([accepted_isbn,'Válido con salto\nde línea','Autor QA',label,'10,00','20,00','','','','','','100','Rústica'])
+    csv_rows.writerow(['<img/src=x>','ISBN incorrecto','Autor QA',label,'10,00','20,00','','','','','','100','Rústica'])
+    csv_rows.writerow([isbn,'Precio incorrecto','Autor QA',label,'precio-invalido','20,00','','','','','','100','Rústica'])
+    mixed_content=mixed_rows.getvalue().encode('cp1252')
+    mixed_applied=await_receipt(upload_again(mixed_content),'Aplicado')
+    mixed_report=json.loads(mixed_applied['result_json'])
+    assert mixed_report['counts']=={'received_rows':3,'valid_rows':1,'rejected_rows':2}
+    assert mixed_report['issues'][0]['line']==4
+    assert mixed_report['issues'][0]['isbn_original']=='<img/src=x>'
+    assert {r['isbn'] for r in mixed_report['withdrawals']}=={other_isbn}
+    assert erp.json('/api/resource/Book Supplier Offer/CELESA-'+isbn)['data']['availability']=='Disponible'
+    assert erp.json('/api/resource/Item/'+accepted_isbn)['data']['custom_bookstore_id']=='literaria'
+    for row in mixed_report['batches']:
+        native=erp.json('/api/resource/Celesa Import/'+row['import'])['data']
+        assert native['valid_rows']==1 and native['error_rows']==0
+    # The original immutable hash is retained, and a duplicate upload reuses batches
+    # without repeating a previous availability snapshot against newer offers.
+    repeated=await_receipt(upload_again(mixed_content),'Aplicado')
+    repeated_report=json.loads(repeated['result_json'])
+    assert repeated['source_hash']==hashlib.sha256(mixed_content).hexdigest()
+    assert repeated_report['batches']==mixed_report['batches']
+    assert repeated_report['availability_reused_from']==mixed_applied['name']
+    assert repeated_report['withdrawn_offers']==0
+    mixed_error_receipt=mixed_applied['name']
 
     # A mixed file is routed by the ERP publisher table, including a verified alias.
     second_label='QUALITY SECOND EDITORIAL'
@@ -195,7 +226,19 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     assert new_price>expected
     updated=wait_for(lambda:erp.json('/api/resource/Celesa Receipt/'+repriced_receipt),verified,timeout=420)
     assert json.loads(updated['data']['result_json'])['verification_cases'][0]['expected_price_cop']==new_price
-    assert_browser_flow(product['handle'],public_title,public_isbn,repriced_receipt,invalid_receipt,new_price)
+    assert_browser_flow(product['handle'],public_title,public_isbn,repriced_receipt,mixed_error_receipt,new_price)
+    # Withdraw the previously public Celesa variant through a later original.
+    next_isbn=synthetic_isbn(901760005)
+    withdrawal=await_receipt(upload_again(public_csv.replace(b'20,00',b'22,00').replace(public_isbn.encode(),next_isbn.encode())),'Aplicado')
+    withdrawal_report=json.loads(withdrawal['result_json'])
+    assert public_isbn in {r['isbn'] for r in withdrawal_report['withdrawals']}
+    assert erp.json('/api/resource/Book Supplier Offer/CELESA-'+public_isbn)['data']['availability']=='No disponible'
+    def unavailable(response):
+        matches=[v for p in response['products'] for v in p['variants'] if v.get('sku')==public_isbn]
+        assert len(matches)==1,response
+        assert matches[0]['allow_backorder'] is False and matches[0]['inventory_quantity']==0,matches
+    wait_for(lambda:store.json('/store/products',params={'q':public_isbn,'fields':'id,*variants,+variants.inventory_quantity'}),unavailable,timeout=180)
+
 
 
 def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None,price_cop=None):
@@ -230,6 +273,8 @@ def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None,price_cop
                 page.goto('http://erpnext:8080/desk/celesa-receipt/'+invalid_receipt)
                 summary=page.locator('[data-fieldname="summary"]')
                 expect(summary).to_contain_text('<img/src=x>')
+                expect(summary).to_contain_text('Rechazadas: 2')
+                expect(summary).to_contain_text('Filas rechazadas (no aplicadas)')
                 assert not summary.locator('img').count()
             assert not errors, errors
         finally:

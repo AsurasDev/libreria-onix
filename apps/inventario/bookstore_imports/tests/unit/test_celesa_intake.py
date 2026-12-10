@@ -44,6 +44,20 @@ class IntakeTests(unittest.TestCase):
         multiline=mixed.replace('Título; con separador'.encode('cp1252'),b'Titulo\ncon salto')
         self.assertEqual(partition_csv(multiline,['Abada','Trotta'])['TROTTA']['analysis']['issues'][0]['line'],5)
 
+    def test_mixed_rows_and_cross_publisher_duplicates_are_isolated(self):
+        data=source('Abada','Trotta').replace(b'9788433980847',b'9788433980830')
+        groups=partition_csv(data,['Abada','Trotta'])
+        self.assertEqual(sum(g['analysis']['valid_count'] for g in groups.values()),0)
+        self.assertEqual(sum(g['analysis']['error_count'] for g in groups.values()),2)
+        data=source('Abada','Abada').replace(b'10,00;20,00',b'bad;20,00',1)
+        group=partition_csv(data,['Abada'])['ABADA']
+        self.assertEqual(group['analysis']['valid_count'],1)
+        self.assertEqual(group['analysis']['issues'][0]['line'],2)
+        self.assertEqual(group['present_isbns'],{'9788433980830','9788433980847'})
+        self.assertNotIn(b'bad;',group['content'])
+        with self.assertRaisesRegex(ValueError,'columnas incompletas'):
+            partition_csv(source('Abada')+b'bad;columns\n',['Abada'])
+
     def test_destinations_never_default_or_create_used_copies(self):
         for rows in ([], [{'bookstore_id':'segundazo-libros'}],
                      [{'bookstore_id':'literaria'}, {'bookstore_id':'literaria'}]):
@@ -227,7 +241,7 @@ class ReceiptServiceTests(unittest.TestCase):
         self.frappe.db.get_value.side_effect=find
         self.files.save_file.return_value=self.D(file_url='/private/files/derived.csv')
         self.native.apply_import.side_effect=lambda name:batches[name].update(status='En cola')
-        with patch.object(self.api,'resolve_publisher',return_value=publisher):
+        with patch.object(self.api,'resolve_publisher',return_value=publisher), patch.object(self.api,'reconcile_availability', side_effect=lambda doc,groups,plans,result:doc.db_set({'status':'Aplicado','result_json':__import__('json').dumps(result)})):
             result=self.api._process_receipt(self.receipt.name,['Abada'],self.receipt.source_hash)
             self.assertEqual(result['status'],'Aplicando')
             self.assertEqual(len(batches),2)
@@ -239,6 +253,58 @@ class ReceiptServiceTests(unittest.TestCase):
             self.assertEqual(result['status'],'Aplicado')
             self.assertEqual(self.api._process_receipt(self.receipt.name,['Abada'],self.receipt.source_hash),result)
             self.assertFalse(any(b.complete_catalog for b in batches.values()))
+
+    def test_mixed_rows_apply_accepted_and_keep_original_rejections(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        data=source('Abada','Abada').replace(b'9788433980847',b'bad-isbn')
+        self.file.get_content=lambda **_:data
+        self.receipt.source_hash=hashlib.sha256(data).hexdigest()
+        profile=self.D(bookstore_id='filosofica')
+        publisher=self.D(name='ABADA',destinations=[profile])
+        batch=self.D(name='IMP-1',status='En cola')
+        self.frappe.db.get_value.return_value=None
+        self.frappe.get_doc=Mock(side_effect=lambda kind,name=None:self.receipt if kind=='Celesa Receipt' else self.file if kind=='File' else batch)
+        self.files.save_file.return_value=self.D(file_url='/private/files/accepted.csv')
+        with patch.object(self.api,'resolve_publisher',return_value=publisher):
+            result=self.api._process_receipt(self.receipt.name,['Abada'],self.receipt.source_hash)
+        self.assertEqual(result['status'],'Aplicando')
+        self.assertEqual(result['counts'],{'received_rows':2,'valid_rows':1,'rejected_rows':1})
+        self.assertEqual(result['issues'][0]['isbn_original'],'bad-isbn')
+        self.assertEqual(result['issues'][0]['line'],3)
+        accepted=self.files.save_file.call_args.args[1]
+        self.assertNotIn(b'bad-isbn',accepted)
+        self.assertEqual(partition_csv(accepted,['Abada'])['ABADA']['analysis']['valid_count'],1)
+
+    def test_snapshot_withdraws_only_missing_scoped_offers_and_reuses_original(self):
+        from unittest.mock import Mock, patch
+        import json
+        publisher=self.D(name='ABADA',publisher_name='Abada',aliases='Abada Editores')
+        profile=self.D(bookstore_id='filosofica')
+        included='9788433980830'; rejected_present='9788433980847'; missing='9788433977366'
+        offer=self.D(name='offer',isbn=missing,item_code='filosofica-'+missing,availability='Disponible')
+        self.frappe.get_all.side_effect=lambda kind,**_: [] if kind=='Celesa Receipt' else [offer,self.D(isbn=rejected_present,availability='Disponible')]
+        self.frappe.get_doc=Mock(return_value=self.D(name='IMP-1'))
+        groups={'ABADA':{'present_isbns':{included}},'ABADA EDITORES':{'present_isbns':{rejected_present}}}
+        result={'batches':[{'publisher':'ABADA','bookstore_id':'filosofica','import':'IMP-1'}],'availability_policy':'full'}
+        plans=[('ABADA',{},publisher,profile)]*2
+        with patch('bookstore_imports.catalog.withdraw') as withdraw, patch.object(self.api,'verification_cases',return_value=[]):
+            self.api.reconcile_availability(self.receipt,groups,plans,result)
+            withdraw.assert_called_once()
+            self.assertEqual(withdraw.call_args.args[0].name,'IMP-1')
+            self.assertEqual(result['withdrawn_offers'],1)
+            self.assertEqual(result['withdrawals'][0]['isbn'],missing)
+            filters=self.frappe.get_all.call_args.kwargs['filters']
+            self.assertEqual(filters['supplier'],'Celesa');self.assertEqual(filters['bookstore_id'],'filosofica')
+            self.assertEqual(filters['publisher_key'],['in',['ABADA','ABADA EDITORES']])
+            self.assertEqual(self.receipt.status,'Aplicado')
+            self.frappe.db.commit.assert_called_once()
+            withdraw.reset_mock()
+            self.frappe.get_all.side_effect=None
+            self.frappe.get_all.return_value=[self.D(name='PRIOR',result_json=json.dumps({'availability_policy':'full','batches':result['batches']}))]
+            self.api.reconcile_availability(self.receipt,groups,plans,result)
+            withdraw.assert_not_called()
+            self.assertEqual(result['availability_reused_from'],'PRIOR')
 
     def test_immutable_file_and_identification_hash(self):
         from unittest.mock import patch

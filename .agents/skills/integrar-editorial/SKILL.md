@@ -21,7 +21,7 @@ Lee [el mapa de integración](references/integracion.md) para localizar las fron
 
 Registra explícitamente el scraper en CLI, worker, ONIX y validación de medios. Evita que un nombre desconocido caiga en el extractor predeterminado de otra editorial. Provisiona asociaciones de Directus por alias de forma idempotente: acepta la equivalente y reporta duplicadas o incompatibles; no las sobrescribas silenciosamente. Separa asociación activa de publicación real.
 
-Configura en Celesa Publisher de ERPNext los nombres/alias y cada librería de destino. No uses una librería predeterminada si falta asociación. Concilia la exclusividad existente con los destinos solicitados. Costos, precio, disponibilidad y activación comercial requieren política operativa explícita; el CSV no declara stock propio, disponibilidad confirmada, plazo ni costos. No inventes valores. Un archivo parcial conserva los ISBN omitidos y no acredita catálogo completo.
+Configura en Celesa Publisher de ERPNext los nombres/alias y cada librería de destino. No uses una librería predeterminada si falta asociación. Concilia la exclusividad existente con los destinos solicitados. Costos, precio, disponibilidad y activación comercial requieren política operativa explícita; el CSV no declara stock propio, disponibilidad confirmada, plazo ni costos. No inventes valores. La recepción automática trata cada archivo como catálogo disponible por editorial y librería: no uses un fragmento como si fuera el fondo completo. Procesa filas válidas y registra rechazadas; consulta la matriz de primera carga para la retirada de ausentes y sus salvaguardas.
 
 ## Gate y entrega técnica
 
