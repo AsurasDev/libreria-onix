@@ -131,6 +131,12 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     await_receipt(upload_again(changed),'Aplicado')
     assert erp.json('/api/resource/Item/'+isbn)['data']['item_name']=='Título curado de QA'
 
+    # Establish both offers as available before testing a new withdrawal. The
+    # earlier full catalogues have already withdrawn each other's omissions.
+    both=data+partial.split(b'\r\n',1)[1]
+    await_receipt(upload_again(both),'Aplicado')
+    assert erp.json('/api/resource/Book Supplier Offer/CELESA-'+other_isbn)['data']['availability']=='Disponible'
+
     # Data errors are isolated, including ISBNs and quoted physical line numbers.
     # A valid ISBN rejected for price remains present and must not be withdrawn.
     accepted_isbn=synthetic_isbn(901760004)
