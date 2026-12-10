@@ -1,5 +1,20 @@
 # PROGRESS
 
+### Diagnóstico terminado sin aprobación; preparar gate continuo — 10 diciembre
+
+PID95685 terminó con fallo en test_celesa_intake.py:225 al esperar verificación confirmed (1325,84s de tiempo monotónico). No capturó503 Directus; no se confirma la causa del503 del gate original. La recepción QA se aplicó y verificó Directus/Akeneo, pero venció tras el salto de reloj observado. Logs preservados en .local-quality/celesa-valid-rows/.local-quality/provider-diagnostic, incluidos Medusa/DB/tienda. No hay recibo, PR, despliegue ni reintento productivo. No cambiar backend por una hipótesis. Siguiente: guardar documentación, ejecutar make qa-pr-check BASE=origin/develop desde un entorno limpio con caffeinate (sin relajar pruebas), capturar logs si falla y continuar solo con recibo válido.
+
+
+### Diagnóstico afectado por salto de reloj — 10 diciembre, 07:23 Colombia
+
+El escenario focal de fcb03a6 superó la creación de book_values y alcanzó publicación controlada: Directus/Akeneo confirmados. Mientras corría, el reloj observado pasó de ~03:09UTC a12:23UTC; la recepción QA quedó Aplicado con verificación expired, informe previo03:08 y revisión12:23. Medusa registró timeouts del pool a12:23, sin bloqueos de transacción observados en PostgreSQL. No se atribuye el503 anterior a esa causa ni se modifica backend. Esta ejecución no puede aprobar producción. PID95685 sigue recogiendo el resultado; logs en provider-diagnostic-run.log y se conservarán los proveedores antes de limpiar. caffeinate -i ligado a ese PID evita una nueva suspensión automática durante la prueba. No reiniciar Docker ni tocar los stacks PIM ajenos.
+
+
+### Diagnóstico focal activo — filas válidas y bajas Celesa
+
+El gate95791 de fcb03a6 terminó2: coberturas aprobadas, pero integración falló por Directus503 al crear book_values y timeout posterior en books. No hay recibo ni PR aprobado. Evidencia archivada en .local-quality/celesa-valid-rows/.local-quality/failed-fcb03a6. No se atribuye aún la causa al backend ni a una carrera. Diagnóstico focal con los siete proveedores reales activo en PID95685, script .local-quality/diagnose-celesa-real-providers.py y log provider-diagnostic-run.log dentro del worktree. Captura cuerpo de errores Directus y logs antes de limpiar; no modifica respuestas ni sustituye el gate. No duplicar QA ni tocar stacks Akeneo ajenos. No hay despliegue de este ajuste ni reintento productivo todavía.
+
+
 ### Reintento de verificación sin repetir bajas — 9 diciembre
 
 La auditoría de reintentos detectó en el cambio todavía no desplegado que `_retry` bajaba Aplicado a Pendiente al vencer la verificación, permitiendo otra conciliación. La regresión ahora llama el reintento real y comprueba que mantiene Aplicado, conserva rechazos/retiros y solo encola dispatch después del commit; process_receipt toma su ruta de lectura sin importar o retirar de nuevo. verify-quick87526 terminó0 y las88unitarias ERP aprobaron. El gate49830 de a4e8028 se interrumpió y limpió únicamente su proyecto QA antes de ejecutar los escenarios; no cuenta como aprobación. Se conserva el stack ajeno de Akeneo. Pendiente nuevo commit/gate y CI antes de producción.
