@@ -1,5 +1,10 @@
 # PROGRESS
 
+### Gate aprobado para filas válidas y bajas Celesa — 10 de diciembre
+
+El gate de c3866a3a9ecfc57b5e7a8f3966a5d0d6d5c500dc terminó 0 (sesión 10270): seis coberturas >90 %, dos escenarios reales aprobados en155,83s y Pact Literaria/n8n verificados. Recibo vigente en .local-quality/celesa-valid-rows/.local-quality/pr-receipt.json. verify-quick17037 terminó0. No se cambió backend ni se desactivó el limitador; los503 anteriores siguen sin causa confirmada y no ocurrieron en este gate. El escenario verifica conservación administrativa, stock0/proveedorfalse/backorderfalse y ausencia pública tras el retiro. Siguiente: commit solo documental de resultados (exención RECORD_DOCUMENTS), push con hook, wrapper make pr --base develop --draft --fill, tres checks CI por SHA exacto, merge autorizado y verificación de despliegues antes de reintentar CELESA-REC-00027. Producción sigue sin aplicar este ajuste; baseline1605ofertas Trotta/Filo,4236otras y bajas esperadas0. No duplicar QA.
+
+
 ### Baja Celesa comprobada en servicios reales; corregida expectativa del test — 10 diciembre
 
 Diagnóstico24499 terminó1 en607,96s: pasó publicación, actualización COP y Desk con errores por fila; falló al esperar un SKU agotado todavía publicado. Consulta administrativa real mostró el MISMO producto en draft/awaiting_availability, variante conservada y allow_backorder=false. La política existente despublica un libro solo Celesa al perder disponibilidad; no se tocó backend. La prueba ahora exige además inventario gestionado, proveedorfalse, niveles0 y ausencia del SKU en Store API. Su aserción nueva se ejecutó sobre ese retiro real en QA y pasó; el verificador ONIX devolvió confirmed para Medusa/tienda. Evidencia .local-quality/celesa-valid-rows/.local-quality/qa-withdrawal-admin-proof.json; diagnóstico anterior en provider-diagnostic-retired. Esto no sustituye el gate por el nuevo commit.
