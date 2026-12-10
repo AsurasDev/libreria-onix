@@ -72,3 +72,16 @@ test('an extraction in progress cannot certify publication from an older product
  d.directus.request=async path=>path.includes('pending_books')?{data:[{book_id:'d1',extraction_status:'processing'}]}:original(path);
  assert.equal((await verifyCelesaCases([item],d))[0].stages.directus,'pending');
 });
+
+test('withdrawal requires the exact supplier variant to be unavailable',async()=>{
+ const withdrawn={...item,expected_public:false,expected_available:false,expected_price_cop:null,expected_lead_days:null};
+ const product={handle:'libro',title:'Libro exacto',variants:[{sku:isbn,inventory_quantity:0,allow_backorder:false}]};
+ const make=(products,text=`<h1>Libro exacto</h1><p>${isbn} Agotado</p>`)=>deps({json:async()=>({products}),page:async()=>({ok:true,text:async()=>text})});
+ assert.equal((await verifyCelesaCases([withdrawn],make([product])))[0].status,'confirmed');
+ assert.equal((await verifyCelesaCases([withdrawn],make([])))[0].status,'confirmed');
+ assert.equal((await verifyCelesaCases([withdrawn],make([product,product])))[0].status,'pending');
+ assert.equal((await verifyCelesaCases([withdrawn],make([{...product,variants:[{sku:isbn,allow_backorder:true}]}])))[0].status,'pending');
+ assert.equal((await verifyCelesaCases([withdrawn],make([product],`<h1>Libro exacto</h1><p>${isbn} Disponible</p>`)))[0].stages.storefront,'pending');
+ const local={...product,variants:[...product.variants,{sku:isbn+'-local',inventory_quantity:2}]};
+ assert.equal((await verifyCelesaCases([withdrawn],make([local])))[0].stages.medusa,'confirmed');
+});

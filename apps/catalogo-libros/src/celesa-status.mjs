@@ -14,6 +14,7 @@ export async function verifyCelesaCases(cases, {directus, akeneo, stores, json =
   if (!cases.length) return [];
   const results = [];
   for (const c of cases) {
+    const withdrawal = c.expected_available === false;
     const report = {isbn:c.isbn,bookstore_id:c.bookstore_id,review_key:c.review_key,checked_at:new Date().toISOString(),stages:{}};
     let sourceTitle;
     try {
@@ -33,8 +34,13 @@ export async function verifyCelesaCases(cases, {directus, akeneo, stores, json =
       const product = await pim.request('/products/'+c.isbn);
       report.stages.akeneo = product.identifier === c.isbn && sourceTitle && product.values?.onix_title?.some(v=>v.data===sourceTitle) && (!c.expected_public || product.enabled === true) ? 'confirmed':'pending';
     } catch {report.stages.akeneo='pending_or_inaccessible';}
+    if (withdrawal) {
+      // A withdrawal changes availability, not bibliographic publication.
+      report.stages.directus='no_public_change_expected';
+      report.stages.akeneo='no_public_change_expected';
+    }
     const config = (stores ?? JSON.parse(process.env.CELESA_STORE_ENDPOINTS ?? '{}'))[c.bookstore_id];
-    if (!c.expected_public) {
+    if (!c.expected_public && !withdrawal) {
       report.stages.medusa='no_public_change_expected';
       report.stages.storefront='no_public_change_expected';
     } else if (!config?.api_url || !config?.publishable_key || !config?.public_url || !config?.page_template?.includes('{handle}')) {
@@ -49,9 +55,17 @@ export async function verifyCelesaCases(cases, {directus, akeneo, stores, json =
         const product = products.length === 1 ? products[0] : null;
         const variant = product?.variants.find(v=>v.sku === sku);
         const price = variant?.calculated_price;
-        const available = variant && (variant.allow_backorder === true || Number(variant.inventory_quantity)>0);
+        const available = Boolean(variant && (variant.allow_backorder === true || Number(variant.inventory_quantity)>0));
         const deliveryMatches = !c.expected_lead_days || Number(product?.metadata?.erpnext_lead_days)===Number(c.expected_lead_days);
-        report.stages.medusa = product && product.title===sourceTitle && available && deliveryMatches && price?.currency_code?.toLowerCase() === 'cop' && Number(c.expected_price_cop)>0 && Number(price.calculated_amount)===Number(c.expected_price_cop) ? 'confirmed':'pending';
+        if (withdrawal && products.length === 0) {
+          report.stages.medusa='confirmed';
+          report.stages.storefront='confirmed';
+          report.availability_evidence='SKU ausente del catálogo público del canal';
+          report.status=Object.values(report.stages).every(s=>s==='confirmed'||s==='no_public_change_expected')?'confirmed':'pending';
+          results.push(report);
+          continue;
+        }
+        report.stages.medusa = withdrawal ? (products.length === 1 && !available ? 'confirmed':'pending') : product && product.title===sourceTitle && available && deliveryMatches && price?.currency_code?.toLowerCase() === 'cop' && Number(c.expected_price_cop)>0 && Number(price.calculated_amount)===Number(c.expected_price_cop) ? 'confirmed':'pending';
         if (product?.handle && report.stages.medusa === 'confirmed') {
           const url = new URL(config.page_template.replace('{handle}',encodeURIComponent(product.handle)),config.public_url);
           if (url.origin !== new URL(config.public_url).origin) throw new Error('Origen público incompatible');
@@ -65,7 +79,8 @@ export async function verifyCelesaCases(cases, {directus, akeneo, stores, json =
           const priceText = new Intl.NumberFormat('es-CO',{maximumFractionDigits:0}).format(Number(c.expected_price_cop));
           const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
           const delivery = !c.expected_lead_days || new RegExp(`\\b${Number(c.expected_lead_days)} dias habiles\\b`,'i').test(plain);
-          report.stages.storefront = rendered.ok && text.includes(c.isbn) && text.includes(product.title) && text.includes(priceText) && delivery ? 'confirmed':'pending';
+          const availabilityText = !withdrawal || /agotad[oa]|no disponible/i.test(plain);
+          report.stages.storefront = rendered.ok && text.includes(c.isbn) && text.includes(product.title) && availabilityText && (withdrawal || (text.includes(priceText) && delivery)) ? 'confirmed':'pending';
         } else report.stages.storefront='pending';
       } catch {report.stages.medusa='pending_or_inaccessible';report.stages.storefront='pending_or_inaccessible';}
     }
