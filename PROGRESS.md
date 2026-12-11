@@ -1,5 +1,10 @@
 # PROGRESS
 
+### Ajuste de orden detectado antes del PR #198 — 11 de diciembre, 18:29 Bogotá
+
+Vista previa de solo lectura: ordenar por nombre de Item colocaba los 610 Abada en 3.776–5.841, detrás de códigos numéricos de Literaria. Se cambia la clave estable a librería canónica/nombre y se guarda la librería con el último Item. Se interrumpió únicamente el grupo de procesos QA 31634, con cwd verificado en este worktree; su finally retiró su propio stack. Gate anterior 130, no aprobado. Las 93 unitarias de scripts pasan. Se repiten quick, prueba focalizada y gate antes de abrir PR; todavía sin despliegue de checkpoint. #205 permanece corregida y cerrada.
+
+
 ### #198: prueba nativa del checkpoint aprobada — 11 de diciembre, 18:20 Bogotá
 
 En `commerce-durable-progress`, `e056c6f`: quick final 0, 92 unitarias scripts/373 backend. QA full propio arrancó en 755,1 s. Prueba entre tres procesos ERPNext sobre servicios reales: A confirmado; B aceptado por Medusa con respuesta perdida deliberadamente, checkpoint A; proceso nuevo envía B y no A, checkpoint B; tercero solo C, termina y limpia checkpoint. Conserva IDs, stock 2, reserva 1 y precio 10.000 COP; sobre-reserva rechazada 400. Bin y precios ERP iguales. El fixture y el daemon QA se restauraron; no se borraron leases. Evidencia `.local-quality/cursor-proof.json` y logs en ese worktree. No certifica todas las operaciones todavía en curso ni un apagado forzado completo.

@@ -174,6 +174,7 @@ def resume_after(scope):
         saved=json.loads(raw)
         if (not isinstance(saved,dict) or saved.get('version')!=1 or
                 not isinstance(saved.get('last_item'),str) or not saved['last_item'] or
+                saved.get('last_bookstore') not in ('literaria','filosofica','segundazo-libros') or
                 not isinstance(saved.get('scope'),str)):
             raise ValueError()
     except (ValueError,TypeError):
@@ -181,14 +182,19 @@ def resume_after(scope):
     if saved['scope']!=scope:
         print(json.dumps({'status':'commerce_checkpoint_reset','reason':'target_scope_changed'}),flush=True)
         return None
-    return saved['last_item']
+    return saved['last_bookstore'],saved['last_item']
 
 
-def acknowledge_item(scope,code):
-    frappe.db.set_global(CHECKPOINT_KEY,json.dumps({'version':1,'scope':scope,'last_item':code}))
+def acknowledge_item(scope,code,store='literaria'):
+    frappe.db.set_global(CHECKPOINT_KEY,json.dumps({'version':1,'scope':scope,'last_bookstore':store,'last_item':code}))
     # Commit only after every remote snapshot for this item was acknowledged.
     # A later failure must not roll back this progress or its ERP price approval.
     frappe.db.commit()
+
+
+def item_bookstore(item):
+    value=item.get('custom_bookstore_id')
+    return value if isinstance(value,str) and value else 'literaria'
 
 def cycle(heartbeat=None):
     global _next_fx_attempt
@@ -210,7 +216,7 @@ def cycle(heartbeat=None):
         print(json.dumps({'status':'pending_books_retry','message':str(error)[:160]}),flush=True)
     targets=medusa_targets()
     scope=checkpoint_scope(targets)
-    last_item=resume_after(scope)
+    last_key=resume_after(scope)
     sessions=medusa_sessions(targets)
     for session in sessions: session['api'].heartbeat=heartbeat
     order_failures=0
@@ -222,16 +228,17 @@ def cycle(heartbeat=None):
         session['locations']=session['api'].call('/admin/stock-locations')['stock_locations']
         session['location']=next(x['id'] for x in session['locations'] if x['name']=='warehouse-co')
     by_store={store:session for session in sessions for store in session['stores']}
-    codes=sorted(frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},pluck='name',order_by='name asc'))
-    if last_item:
-        print(json.dumps({'status':'commerce_resume','after_item':last_item,
-                          'confirmed_prefix':sum(code<=last_item for code in codes),'total':len(codes)}),flush=True)
-    for processed,code in enumerate(codes,1):
-        if last_item and code<=last_item:continue
+    rows=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},fields=['name','custom_bookstore_id'],order_by='name asc')
+    codes=sorted((item_bookstore(row),row['name']) for row in rows)
+    if last_key:
+        print(json.dumps({'status':'commerce_resume','after_bookstore':last_key[0],'after_item':last_key[1],
+                          'confirmed_prefix':sum(key<=last_key for key in codes),'total':len(codes)}),flush=True)
+    for processed,key in enumerate(codes,1):
+        if last_key and key<=last_key:continue
+        ordered_store,code=key
         try:
             item=frappe.get_doc('Item',code)
-            store=item.get('custom_bookstore_id')
-            if not isinstance(store,str) or not store: store='literaria'
+            store=item_bookstore(item)
             if store not in by_store: raise ValueError('Librería desconocida: '+str(store))
             session=by_store[store];medusa=session['api']
             payload=snapshot(item,session['location'])
@@ -242,7 +249,7 @@ def cycle(heartbeat=None):
             if local:
                 local_result=medusa.call('/admin/erpnext/local-snapshot','POST',local)
                 if local_result['result']['status']=='error': raise RuntimeError('Medusa rechazó variante local de '+code)
-            acknowledge_item(scope,code)
+            acknowledge_item(scope,code,ordered_store)
         except Exception as error:
             # Log the original failure before an expired lock can mask it on exit.
             print(json.dumps({'status':'commerce_item_error','item_code':code,'processed':processed-1,'total':len(codes),'type':type(error).__name__,'message':str(error)[:240]}),flush=True)

@@ -253,7 +253,7 @@ class CommerceBridgeTests(unittest.TestCase):
             {"stock_locations": [{"id": "main", "name": "warehouse-co"}]},
             {"result": {"status": "ok"}},
         ]
-        self.frappe.get_all.return_value = ["ITEM"]
+        self.frappe.get_all.return_value = [self.item()]
         item = self.item()
         self.frappe.get_doc.return_value = item
         moment = SimpleNamespace(hour=13, minute=0)
@@ -295,7 +295,7 @@ class CommerceBridgeTests(unittest.TestCase):
             {"result": {"status": "ok"}}, {"result": {"status": "ok"}},
             {"result": {"status": "ok"}}, {"result": {"status": "ok"}},
         ]
-        self.frappe.get_all.return_value = ["ONE", "TWO"]
+        self.frappe.get_all.return_value = [self.item(name=code) for code in ["ONE", "TWO"]]
         self.module._next_fx_attempt = 1000
         moment = SimpleNamespace(hour=10, minute=0)
         fake_datetime = Mock(); fake_datetime.now.return_value = moment
@@ -346,7 +346,7 @@ class CommerceBridgeTests(unittest.TestCase):
                                        {"result": {"status": "ok"}}]
         items = {"LIT": self.item(name="LIT"), "BLANK": self.item(name="BLANK", custom_bookstore_id=None),
                  "FIL": self.item(name="FIL", custom_bookstore_id="filosofica")}
-        self.frappe.get_all.return_value = ["LIT", "FIL", "BLANK"]
+        self.frappe.get_all.return_value = [items[code] for code in ["LIT", "FIL", "BLANK"]]
         self.frappe.get_doc.side_effect = lambda _doctype, code: items[code]
         self.module._next_fx_attempt = 1000
         fake_datetime = Mock(); fake_datetime.now.return_value = SimpleNamespace(hour=10, minute=0)
@@ -368,6 +368,14 @@ class CommerceBridgeTests(unittest.TestCase):
                                            {"isbn": ISBN, "item": "LIT", "location": "lit-loc"}])
         self.assertEqual(sent(filosofica), [{"isbn": ISBN, "item": "FIL", "location": "fil-loc"}])
 
+    def test_item_bookstore_order_is_stable_without_numeric_skus_preempting_other_stores(self):
+        rows=[self.item(name='9788433980830'),self.item(name='filosofica-9791387521493',custom_bookstore_id='filosofica'),
+              self.item(name='BLANK',custom_bookstore_id=None),self.item(name='EMPTY',custom_bookstore_id=''),
+              self.item(name='WRONG-TYPE',custom_bookstore_id=0)]
+        self.assertEqual(sorted((self.module.item_bookstore(row),row.name) for row in rows),[
+            ('filosofica','filosofica-9791387521493'),('literaria','9788433980830'),
+            ('literaria','BLANK'),('literaria','EMPTY'),('literaria','WRONG-TYPE')])
+
     def test_checkpoint_scope_tracks_data_targets_but_not_credentials(self):
         targets={"literaria":("https://medusa","admin","secret")}
         with patch.dict(os.environ,{"DIRECTUS_URL":"https://directus","ERP_WAREHOUSE":"Main"}):
@@ -385,10 +393,10 @@ class CommerceBridgeTests(unittest.TestCase):
         self.module.acknowledge_item('scope','A')
         key,raw=self.frappe.db.set_global.call_args.args
         self.assertEqual(key,self.module.CHECKPOINT_KEY)
-        self.assertEqual(json.loads(raw),{'version':1,'scope':'scope','last_item':'A'})
+        self.assertEqual(json.loads(raw),{'version':1,'scope':'scope','last_bookstore':'literaria','last_item':'A'})
         self.frappe.db.commit.assert_called_once()
         self.frappe.db.get_global.return_value=raw
-        self.assertEqual(self.module.resume_after('scope'),'A')
+        self.assertEqual(self.module.resume_after('scope'),('literaria','A'))
         with patch('builtins.print') as output:
             self.assertIsNone(self.module.resume_after('other'))
         self.assertIn('target_scope_changed',str(output.call_args))
@@ -406,7 +414,7 @@ class CommerceBridgeTests(unittest.TestCase):
         stored={};sent=[]
         self.frappe.db.get_global.side_effect=lambda key:stored.get(key)
         self.frappe.db.set_global.side_effect=lambda key,value:stored.update({key:value})
-        self.frappe.get_all.return_value=['C','A','B']
+        self.frappe.get_all.return_value=[self.item(name=code) for code in ['C','A','B']]
         self.frappe.get_doc.side_effect=lambda _doctype,code:self.item(name=code)
         self.module._next_fx_attempt=float('inf')
         def backend(failure=None):
@@ -438,7 +446,7 @@ class CommerceBridgeTests(unittest.TestCase):
     def test_local_snapshot_must_also_be_acknowledged_before_checkpoint(self):
         env={"DIRECTUS_URL":"https://directus","DIRECTUS_EMAIL":"admin","DIRECTUS_PASSWORD":"password",
              "MEDUSA_BASE_URL":"https://medusa","MEDUSA_ADMIN_EMAIL":"admin","MEDUSA_ADMIN_PASSWORD":"password"}
-        self.frappe.get_all.return_value=['A']
+        self.frappe.get_all.return_value=[self.item(name='A')]
         self.frappe.get_doc.return_value=self.item(name='A')
         medusa=Mock();medusa.call.side_effect=[{'stock_locations':[{'name':'warehouse-co','id':'main'}]},
                                              {'result':{'status':'ok'}},TimeoutError('local response lost')]
@@ -460,8 +468,8 @@ class CommerceBridgeTests(unittest.TestCase):
         env={"DIRECTUS_URL":"https://directus","DIRECTUS_EMAIL":"admin","DIRECTUS_PASSWORD":"password",
              "MEDUSA_BASE_URL":"https://medusa","MEDUSA_ADMIN_EMAIL":"admin","MEDUSA_ADMIN_PASSWORD":"password"}
         with patch.dict(os.environ,env):scope=self.module.checkpoint_scope(self.module.medusa_targets())
-        self.frappe.db.get_global.return_value=json.dumps({'version':1,'scope':scope,'last_item':'Z-removed'})
-        self.frappe.get_all.return_value=['A']
+        self.frappe.db.get_global.return_value=json.dumps({'version':1,'scope':scope,'last_bookstore':'literaria','last_item':'Z-removed'})
+        self.frappe.get_all.return_value=[self.item(name='A')]
         medusa=Mock();medusa.call.return_value={'stock_locations':[{'name':'warehouse-co','id':'main'}]}
         self.module._next_fx_attempt=float('inf')
         with patch.dict(os.environ,env),patch.object(self.module,'API',side_effect=[Mock(),medusa]), \
@@ -475,7 +483,7 @@ class CommerceBridgeTests(unittest.TestCase):
     def test_cycle_rejects_an_unknown_bookstore(self):
         directus = Mock(); medusa = Mock()
         medusa.call.side_effect = [{"stock_locations": [{"id": "main", "name": "warehouse-co"}]}]
-        self.frappe.get_all.return_value = ["ODD"]
+        self.frappe.get_all.return_value = [self.item(name="ODD", custom_bookstore_id="otra")]
         self.frappe.get_doc.return_value = self.item(name="ODD", custom_bookstore_id="otra")
         self.module._next_fx_attempt = 1000
         fake_datetime = Mock(); fake_datetime.now.return_value = SimpleNamespace(hour=10, minute=0)

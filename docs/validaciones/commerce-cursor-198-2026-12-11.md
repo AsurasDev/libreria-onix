@@ -8,9 +8,9 @@ La incidencia separada #205 (tabla `book_import_stage` ausente) quedó corregida
 
 ## Cambio propuesto
 
-El puente conserva en el almacenamiento nativo `DefaultValue` de ERPNext, ámbito `__global`, la clave `bookstore_commerce_checkpoint_v1`. Su JSON contiene versión, huella del destino y último Item confirmado. No contiene claves ni credenciales. La huella distingue Directus, bodega y mapa librería/backend; una rotación de credenciales mantiene el progreso.
+El puente conserva en el almacenamiento nativo `DefaultValue` de ERPNext, ámbito `__global`, la clave `bookstore_commerce_checkpoint_v1`. Su JSON contiene versión, huella del destino, librería y último Item confirmado. No contiene claves ni credenciales. La huella distingue Directus, bodega y mapa librería/backend; una rotación de credenciales mantiene el progreso.
 
-El recorrido ordena por nombre del Item y persiste el avance solo después de recibir respuesta satisfactoria de los snapshots importado y local que correspondan. Confirma esa transacción por artículo. Un error de transporte, rechazo o fallo de commit detiene la pasada y conserva el último punto durable. El siguiente proceso comienza después del prefijo confirmado. Se mantienen el escritor único, su lease renovable, los 40 segundos por petición y la política HTTP existente; no se añaden reintentos dentro de la petición.
+El recorrido ordena por librería y nombre del Item y persiste el avance solo después de recibir respuesta satisfactoria de los snapshots importado y local que correspondan. Confirma esa transacción por artículo. Un error de transporte, rechazo o fallo de commit detiene la pasada y conserva el último punto durable. El siguiente proceso comienza después del prefijo confirmado. Se mantienen el escritor único, su lease renovable, los 40 segundos por petición y la política HTTP existente; no se añaden reintentos dentro de la petición.
 
 Al completar la pasada se elimina únicamente el checkpoint, para que el próximo ciclo vuelva a consultar todos los artículos actuales. Un Item eliminado o deshabilitado no impide retomar después de su posición. Un cambio de destino inicia una pasada completa; un checkpoint mal formado bloquea sin omitir artículos ni intentar repararlo silenciosamente.
 
@@ -36,3 +36,7 @@ Evidencia local del worktree `commerce-durable-progress`: `.local-quality/cursor
 El fallo se inyecta después de una respuesta real ya aceptada: prueba esa incertidumbre y la persistencia entre procesos, sin simular respuestas de servicios propios. No certifica todas las interrupciones concurrentes posibles de una operación todavía en curso ni la ventana completa de apagado forzado del servicio. No se usan existencias ficticias ni compras reales en producción.
 
 Pendientes: gate del commit final, PR/CI, despliegue autorizado por fusión y lectura de checkpoint/avance/publicación en producción.
+
+### Ajuste del orden antes de abrir PR
+
+La vista previa productiva de solo lectura mostró que ordenar únicamente los nombres colocaría Abada en 3.776–5.841 porque los códigos numéricos de Literaria preceden al prefijo `filosofica-`. Se ajusta la clave estable a `(librería, nombre del Item)`, usando el mismo valor de librería canónico que enruta el snapshot. El checkpoint conserva ambos componentes y sigue siendo recuperable si el último Item se elimina. El gate anterior se interrumpió deliberadamente (130), retiró solo su QA y no cuenta como aprobado. Las unitarias se repiten y pasan 93 casos; las comprobaciones nativas y gate deben repetirse con el nuevo SHA. El resultado focalizado anterior conserva su referencia de código y no se presenta como la aprobación final de este ajuste.
