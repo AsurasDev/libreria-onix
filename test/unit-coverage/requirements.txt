@@ -1,1 +1,3 @@
 coverage==7.10.7
+# ERP receipt unit tests import requests on clean CI runners.
+requests==2.32.5
