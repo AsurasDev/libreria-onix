@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: prueba nativa del checkpoint aprobada — 11 de diciembre, 18:20 Bogotá
+
+En `commerce-durable-progress`, `e056c6f`: quick final 0, 92 unitarias scripts/373 backend. QA full propio arrancó en 755,1 s. Prueba entre tres procesos ERPNext sobre servicios reales: A confirmado; B aceptado por Medusa con respuesta perdida deliberadamente, checkpoint A; proceso nuevo envía B y no A, checkpoint B; tercero solo C, termina y limpia checkpoint. Conserva IDs, stock 2, reserva 1 y precio 10.000 COP; sobre-reserva rechazada 400. Bin y precios ERP iguales. El fixture y el daemon QA se restauraron; no se borraron leases. Evidencia `.local-quality/cursor-proof.json` y logs en ese worktree. No certifica todas las operaciones todavía en curso ni un apagado forzado completo.
+
+Se guarda evidencia en el documento de validación y se inicia un solo gate sobre el commit final. No duplicar QA ni bajar `literaria-quality`. #198 sigue Ready, pendiente gate/PR/CI/despliegue y publicación Abada. #205 ya cerrada tras comprobación productiva de #208; origen público funciona. Sin reimportación ni recuperación manual productiva.
+
+
 ### Recuperación durable de #198 preparada — 11 de diciembre, 18:12 Bogotá
 
 Worktree `commerce-durable-progress`, rama `codex/commerce-durable-progress`, base `b692112` (#208 ya desplegado; #205 cerrada con tabla/marcador presentes y orígenes públicos 200). El puente guarda el último artículo confirmado en DefaultValue nativo y recorre nombres de Item en orden estable. Solo avanza tras ambos snapshots y commit; errores no confirman el artículo incierto. Se mantienen lease/escritor único, 40 s y política HTTP existente. Pasada completa limpia solo el checkpoint; cambios anteriores a su posición esperan la siguiente pasada completa. Documento `docs/validaciones/commerce-cursor-198-2026-12-11.md` registra el límite; no se presenta como cola urgente ni mejora de rendimiento.

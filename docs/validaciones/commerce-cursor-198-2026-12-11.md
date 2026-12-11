@@ -24,4 +24,15 @@ No se deben borrar manualmente leases, reimportar lotes ni resetear el checkpoin
 
 Pruebas unitarias cubren huella de destino, credenciales, persistencia y commit, estado inválido, fallo tras un prefijo confirmado, petición de resultado incierto, snapshot local pendiente de acuse, orden estable y finalización con el último Item eliminado. El gate obligatorio añade los servicios reales y las comprobaciones seleccionadas por la política de develop.
 
-Pendiente: prueba focalizada con procesos nuevos de ERPNext, pérdida controlada de la respuesta después de aceptación nativa, reserva Medusa y conservación de cantidades/precio/identificadores; quick final y gate sobre el commit exacto; PR, CI y comprobación productiva. No se usan existencias ficticias ni compras reales en producción.
+Quick final: código 0, con 92 unitarias de scripts y 373 de backend, además de los componentes seleccionados. Prueba focalizada sobre `e056c6f`, puente SHA-256 `14d1f780512f6b62d498b44b29e767885b48cf593028d61edac34c77a0f7970c`, con servicios propios reales y tres procesos nuevos de ERPNext:
+
+- Proceso 1 confirma A; B recibe aceptación nativa de Medusa y el transporte pierde deliberadamente su resultado. El checkpoint durable queda en A.
+- Proceso 2 retoma B sin repetir A y se detiene antes de enviar C. El checkpoint queda en B.
+- Proceso 3 envía solo C y completa la pasada; el checkpoint se elimina.
+- Se conservaron Item/inventario/producto/variante, cantidad 2, reserva Medusa 1 y precio 10.000 COP. El intento de reservar otras 2 unidades fue rechazado con HTTP 400 y la reserva permaneció en 1. Los Bin y precios aprobados ERP no cambiaron entre procesos.
+
+Evidencia local del worktree `commerce-durable-progress`: `.local-quality/cursor-proof.json` y `cursor-proof-*.log`. El guard verifica el proyecto Compose, su archivo en este worktree, empresa/bodega de QA y SHA del puente instalado. Se adquirió el lease real entre ciclos antes de pausar únicamente el daemon de QA, sin borrar leases; después se restauraron sus artículos habilitados y se reanudó el proceso. Un intento previo de controlar Supervisor no encontró su sección RPC y no llegó a preparar datos; se corrigió el control de la prueba, no el código ni una aserción del producto.
+
+El fallo se inyecta después de una respuesta real ya aceptada: prueba esa incertidumbre y la persistencia entre procesos, sin simular respuestas de servicios propios. No certifica todas las interrupciones concurrentes posibles de una operación todavía en curso ni la ventana completa de apagado forzado del servicio. No se usan existencias ficticias ni compras reales en producción.
+
+Pendientes: gate del commit final, PR/CI, despliegue autorizado por fusión y lectura de checkpoint/avance/publicación en producción.
