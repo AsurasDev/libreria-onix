@@ -113,6 +113,7 @@ COVERAGE = dict(medusa='backend', catalog='catalogo', erp='inventario',
 INTEGRATION = 'test/quality/tests/integration/'
 EDITORIAL = INTEGRATION + 'test_editorial.py::'
 ERP_VISIBILITY = INTEGRATION + 'test_secondhand.py::test_erp_accepts_two_copies_with_shared_isbn_and_owns_uploaded_photos'
+ERP_NATIVE = INTEGRATION + 'test_erp.py::test_erp_native_item_creates_one_pending_book_and_inventory_without_inventing_bibliography'
 CATALOG_TEST = INTEGRATION + 'test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing'
 WEBHOOK = INTEGRATION + 'test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync'
 THEMA = INTEGRATION + 'test_thema.py::test_synopsis_change_is_classified_through_n8n_with_fake_claude'
@@ -174,7 +175,7 @@ CASES = {
     ),
     'store-api': (EDITORIAL + 'test_real_price_and_stock_survive_a_native_cart_roundtrip',
                   'test/quality/tests/contracts/test_apis.py::test_store_prices_availability_and_catalog_visibility'),
-    'erp-channel': (ERP_VISIBILITY,),
+    'erp-channel': (ERP_VISIBILITY, ERP_NATIVE),
     'catalog': (CATALOG_TEST,),
     'onix-event': (WEBHOOK,),
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
@@ -365,7 +366,7 @@ def plan_paths(paths, read=None):
                                          'bookstore_imports/bookstore_imports/api.py'}:
             apps.update(('n8n', 'medusa'))
             routes.add('celesa-intake')
-        elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
+        elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
                                           'bookstore_imports/bookstore_imports/bookstores.py',
                                           # Celesa imports decide each item's bookstore before Medusa sees it.
@@ -373,7 +374,7 @@ def plan_paths(paths, read=None):
                                           'bookstore_imports/bookstore_imports/setup.py'}:
             apps.add('medusa')
             routes.add('erp-channel')
-            if rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
+            if rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py',
                        'bookstore_imports/bookstore_imports/bookstores.py',
                        'bookstore_imports/bookstore_imports/setup.py',
                        'bookstore_imports/bookstore_imports/catalog.py'}:
