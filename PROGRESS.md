@@ -1,5 +1,14 @@
 # PROGRESS
 
+### Recuperación del esquema de Wishlist — 11 de diciembre, 17:26 Bogotá
+
+La política [#206](https://github.com/AsurasDev/libreria-onix/pull/206) se fusionó en `8b773e143b3ac05fedeb92d97b794ae8bedf2e30` tras tres checks exactos aprobados. El diagnóstico [#204](https://github.com/AsurasDev/libreria-onix/pull/204) se fusionó en `ae9f731ab6fb5b9b54b072dd3fd88912865953e8`; falta observar su versión y resultados productivos.
+
+Corrección separada de [#205](https://github.com/AsurasDev/libreria-onix/issues/205): migración aditiva `Migration20261211010000`, sin editar la histórica y con rollback que conserva tabla y datos. En QA aislado, instalación nueva creó la tabla; se reprodujo el estado de producción (marcador antiguo aplicado, tabla ausente) y `book-origins` respondió 500. El migrador nativo recuperó la tabla y la respuesta pasó a 200. La repetición conservó huellas de once tablas de listas, catálogo, precios, inventario, reservas y canales, y una entrada guardada siguió accesible. No se ejecutó DDL productivo. Evidencia local del worktree `abada-wishlist-schema-fix`: `.local-quality/schema-upgrade-proof.json` y log.
+
+Cinco unitarias de migraciones y cinco contratos Wishlist reales aprobaron; contratos 3,89 s, cero omisiones. El quick anterior mostró 373 unitarias backend aprobadas; se repite tras incorporar develop y antes del gate obligatorio. La suite local usa el adaptador QEMU documentado: no certifica concurrencia de migradores. Siguiente: quick y gate exactos, PR por wrapper, CI/fusión autorizada, y comprobación de esquema/errores/publicación en producción. #198 conserva Ready; no se atribuye toda la saturación a la tabla ausente ni se declara Abada publicada.
+
+
 ### CI de diagnóstico #204: dependencia de unitarias ausente — 11 de diciembre, 16:30 Bogotá
 
 El gate local sobre 1a5e97d terminó 0: coberturas/Pact y tres casos reales en 165,45 s, sin omisiones. Wrapper creó PR #204. CI 48878469275 falló en cuatro unitarias existentes de recepción ERP por ModuleNotFoundError: requests; el adaptador ERP declara que solo necesita stdlib y su deps es true. No fallaron las aserciones del diagnóstico. Se añade requests 2.32.5, versión ya fijada en QA, a las dependencias de medición para que el runner limpio ejecute las mismas pruebas. La instalación aislada con Python 3.12 y solo los requirements declarados aprobó 89 unitarias ERP y 86 de scripts. verify-quick terminó 0, incluyendo 647 unitarias del gate. Se añadió la instalación de esos requirements al segundo job de CI, que corre en otro runner y no recibe paquetes en el artefacto. La segunda ejecución de verify-quick también terminó 0, con 647 unitarias del gate y 371 del backend. Falta repetir qa-pr-check sobre la nueva cabecera; no se omite ninguna suite.
