@@ -134,8 +134,18 @@ test('el agente usa Claude, las tres herramientas Thema y el esquema del catálo
 
 test('acepta objetos y JSON serializado, y conserva fallos del agente sin enviarlos a Directus', () => {
   const classification = { main: { code: 'FV', confidence: 0.9, rationale: 'Novela histórica.' }, qualifiers: [] };
+  const $ = (name) => ({
+    first(branchIndex, runIndex) {
+      assert.equal(name, 'Pedir contexto');
+      assert.equal(branchIndex, 0);
+      assert.equal(runIndex, -1);
+      return { json: { book_id: 'libro-actual', source_hash: 'huella-actual' } };
+    },
+  });
   for (const output of [classification, JSON.stringify(classification)]) {
-    assert.deepEqual(run('Preparar clasificación', { $json: { output } }), { json: { classification } });
+    assert.deepEqual(run('Preparar clasificación', { $json: { output }, $ }), {
+      json: { book_id: 'libro-actual', request_body: { source_hash: 'huella-actual', classification } },
+    });
   }
   for (const input of [{ output: '{' }, { output: '[]' }, { output: null }, {}]) {
     assert.match(run('Preparar clasificación', { $json: input }).json.error, /agente Thema/);
@@ -160,9 +170,8 @@ test('guarda cada libro con su huella antes de pasar al siguiente', () => {
 
   const save = byName('Guardar en Directus');
   assert.equal(save.parameters.method, 'POST');
-  assert.match(save.parameters.url, /\$\('Pedir contexto'\)\.item\.json\.book_id/);
-  assert.match(save.parameters.jsonBody, /source_hash: \$\('Pedir contexto'\)\.item\.json\.source_hash/);
-  assert.match(save.parameters.jsonBody, /classification: \$json\.classification/);
+  assert.match(save.parameters.url, /encodeURIComponent\(\$json\.book_id\)/);
+  assert.equal(save.parameters.jsonBody, '={{ $json.request_body }}');
   assert.equal(save.parameters.options.response.response.neverError, true);
   assert.equal(save.onError, 'continueRegularOutput');
   assert.deepEqual(next('Guardar en Directus'), ['Registrar resultado del libro']);
@@ -181,9 +190,18 @@ test('resume todos los libros y conserva sus omisiones y errores', () => {
   ];
   const results = responses.map(($json, index) => run('Registrar resultado del libro', {
     $json,
-    $: (name) => ({ item: { json: name === 'Procesar un libro'
-      ? { book_id: String(index), isbn13: String(index + 1) }
-      : {} } }),
+    $: (name) => ({
+      first(branchIndex, runIndex) {
+        assert.equal(runIndex, -1);
+        if (name === 'Procesar un libro') {
+          assert.equal(branchIndex, 1);
+          return { json: { book_id: String(index), isbn13: String(index + 1) } };
+        }
+        assert.equal(name, 'Pedir contexto');
+        assert.equal(branchIndex, 0);
+        return { json: {} };
+      },
+    }),
   }));
   const [{ json: summary }] = run('Evaluar resultado', {
     $input: { all: () => results },
