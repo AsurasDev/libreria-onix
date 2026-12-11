@@ -578,3 +578,33 @@ def test_native_erp_test_keeps_the_existing_channel_and_copy_checks():
     assert 'erp-channel' in plan['routes']
     assert {policy.ERP_NATIVE, policy.ERP_VISIBILITY} <= set(plan['scenarios'])
     assert {'erpnext', 'directus', 'medusa'} <= set(plan['services'])
+
+
+def test_wishlist_schema_recovery_exercises_native_auth_origins_interest_and_tenant_boundaries():
+    plan = policy.plan_paths(['apps/libreria/backend/src/modules/wishlist/migrations/Migration20261211010000.ts'])
+    assert plan['mode'] == 'integration'
+    assert set(plan['components']) == {'apps/libreria/backend', *[policy.COMPONENTS[store] for store in policy.STORES]}
+    assert set(plan['pacts']) == set(policy.STORES)
+    assert set(plan['coverage']) == {'backend', *policy.STORES}
+    assert plan['routes'] == ['wishlist-schema']
+    assert set(plan['services']) == {'directus', 'medusa'}
+    assert set(plan['scenarios']) == set(policy.CASES['wishlist-schema'])
+    assert len(plan['scenarios']) == 5
+    assert all(node.startswith('test/quality/tests/contracts/test_wishlist.py::') for node in plan['scenarios'])
+
+
+def test_wishlist_schema_contract_changes_retain_the_same_native_checks():
+    plan = policy.plan_paths(['test/quality/tests/contracts/test_wishlist.py'])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['wishlist-schema']
+    assert set(plan['scenarios']) == set(policy.CASES['wishlist-schema'])
+    assert set(plan['components']) == {'test/quality', 'apps/libreria/backend', *[policy.COMPONENTS[store] for store in policy.STORES]}
+    assert set(plan['pacts']) == set(policy.STORES)
+
+
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/src/modules/wishlist/migrations/Migration20261211020000.ts',
+    'apps/libreria/backend/src/modules/currency-equivalence/migrations/Migration20261211010000.ts',
+])
+def test_neighboring_migrations_still_require_their_own_classification(path):
+    assert policy.plan_paths([path])['mode'] == 'blocked'
