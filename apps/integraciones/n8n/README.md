@@ -28,7 +28,7 @@ Ver [ADR 0001](../../../docs/adr/0001-clasificacion-thema-con-claude.md).
    - el mensaje con los datos del libro;
    - `needs_classification`, que es falso sin sinopsis, con una principal manual o si el texto no cambió.
 3. **Agente:**
-   - El modelo es `claude-sonnet-5-5`.
+   - El modelo es `claude-sonnet-5` con Thinking Mode desactivado; así el agente de n8n 2.35.3 puede completar las llamadas a herramientas sin depender de bloques de pensamiento firmados.
    - Herramientas: `thema_hijos` (`/thema/children`), `thema_buscar` (`/thema/search`) y `thema_validar` (`/thema/validate`).
    - Devuelve una materia principal (93) y como máximo un calificador por esquema 94–99.
 4. **Guardado:** `POST /thema/books/:id/classification` revalida y responde:

@@ -79,6 +79,10 @@ def configure_thema_qa():
     # Override only the disposable QA project. The model endpoint stays on its private network.
     overlay = STATE/'thema-compose.json'
     overlay.write_text(json.dumps({'services': {
+        'directus': {'environment': {
+            'N8N_THEMA_WEBHOOK_URL': 'http://n8n:5678/webhook/onix-thema-v1',
+            'FLOWS_ENV_ALLOW_LIST': 'N8N_DIRECTUS_WEBHOOK_URL,DIRECTUS_WEBHOOK_SECRET,N8N_THEMA_WEBHOOK_URL',
+        }},
         'onix-sync': {'environment': {
             'DIRECTUS_URL': 'http://directus:8055',
             'DIRECTUS_EMAIL': 'admin@example.com',

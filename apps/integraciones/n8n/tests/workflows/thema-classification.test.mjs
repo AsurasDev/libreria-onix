@@ -109,7 +109,9 @@ test('el agente usa Claude, las tres herramientas Thema y el esquema del catálo
 
   const model = byName('Claude');
   assert.equal(model.type, '@n8n/n8n-nodes-langchain.lmChatAnthropic');
-  assert.deepEqual(model.parameters.model, { __rl: true, mode: 'id', value: 'claude-sonnet-5-5' });
+  assert.equal(model.typeVersion, 1.5);
+  assert.deepEqual(model.parameters.model, { __rl: true, mode: 'id', value: 'claude-sonnet-5' });
+  assert.equal(model.parameters.options.thinkingMode, 'disabled');
   assert.deepEqual(model.credentials, { anthropicApi: { id: 'CONFIGURE_ANTHROPIC', name: 'Anthropic Librería' } });
   assert.deepEqual(feeds('Claude', 'ai_languageModel'), ['Clasificador Thema']);
 
