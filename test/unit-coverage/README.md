@@ -15,8 +15,11 @@ make coverage-unit                 # Todas las apps; falla mientras haya pendien
 ```
 
 Primero instala las dependencias de las apps que vayas a medir, como para sus
-comandos `test:unit`. `coverage-deps` solo instala las herramientas de medición,
-en directorios locales. No instala ni modifica servicios de producción.
+comandos `test:unit`. `coverage-deps` instala en directorios locales las herramientas
+de medición y `requests`, que necesitan las unitarias de recepción ERP en un
+runner limpio. No instala ni modifica servicios de producción. El job de integración
+de CI instala también estos requisitos en su intérprete aislado, porque los
+reportes descargados no contienen las dependencias de Python.
 
 En inventario se excluye también `integration_tests.py`: ese archivo contiene pruebas, no código productivo. La medición inicial lo había incluido por error en el denominador.
 
