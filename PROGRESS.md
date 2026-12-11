@@ -17,6 +17,14 @@ La carga autorizada Abada ya está aplicada en producción (recepción29/lote30:
 Este cambio solo clasifica la futura ruta explícita apps/inventario/scripts/commerce_api.py como frontera ERP/Medusa y Celesa/n8n, con los casos reales de canales y recepción ya exigidos a commerce_bridge.py, y añade también el caso nativo ERP existente que ejercitará la renovación contra Directus real. No amplía comodines ni quita validaciones. La función se prepara aparte en codex/abada-commerce-auth; debe incorporar primero este PR fusionado. Colima detenido; no se reinició. Las pruebas de aplicación del arreglo requieren Docker y permanecen pendientes.
 
 
+### Clasificación previa del evaluador de Akeneo — 11 de diciembre
+
+La rama `codex/gate-akeneo-quality` clasifica las tres rutas del servicio programado. Cada una selecciona cobertura del PIM y el caso nativo de catálogo con Directus, Akeneo y onix-sync. Las rutas vecinas conservan el bloqueo del gate.
+
+En `f09c60c`, las pruebas de selección aprobaron 159 casos y `make verify-quick BASE=origin/develop` aprobó 647. `make qa-pr-check BASE=origin/develop` terminó con código 0 y cobertura del gate de 93,79 % líneas, 90,55 % ramas y 95,83 % funciones. El PR de política selecciona el harness. La prueba nativa del evaluador corresponde al PR de función.
+
+[PR #199](https://github.com/AsurasDev/libreria-onix/pull/199) abierto en borrador contra `develop`. Siguiente paso: fusionar la política tras los tres checks requeridos y actualizar la rama `codex/akeneo-quality-cron` desde `develop` antes de abrir el PR del servicio.
+
 ### Gate para inventario local en ambas librerías — 10 diciembre
 
 PR previo de clasificación separado de la funcionalidad: añade recorrido local-inventory para CSV ERP, identidad/stock local Medusa, variantes y entregas de Literaria/Filosófica. Selecciona ambos consumidores Pact, ERP y dos tiendas reales, y casos de aislamiento/concurrencia/recorrido. Mantiene los recorridos previos de migración y checkout. No habilita stock ni toca producción. Rama codex/gate-local-bookstores; la funcionalidad se prepara en codex/filosofica-local-inventory sin mezclar cambios de otras sesiones. Pendiente quick/gate/PR/CI/merge; la rama de función debe actualizarse después.

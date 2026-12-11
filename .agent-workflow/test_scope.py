@@ -411,6 +411,10 @@ def plan_paths(paths, read=None):
             if rel in {'server.mjs', 'src/celesa-status.mjs',
                        'src/directus-client.mjs', 'src/akeneo-client.mjs'}:
                 routes.add('celesa-intake')
+        elif owner == 'pim' and rel in {'docker/data-quality.sh', 'docker/data-quality.php',
+                                         'railway-data-quality.ts'}:
+            # The scheduled evaluator works on the real catalog persisted in Akeneo.
+            routes.add('catalog')
         elif owner == 'enrichment' and rel in {'enrichment/onix.py', 'enrichment/media_urls.py',
                                                  'enrichment/worker.py', 'enrichment/scrape.py',
                                                  'enrichment/directus.py', 'enrichment/trotta.py',

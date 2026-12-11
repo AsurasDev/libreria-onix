@@ -110,6 +110,24 @@ def test_pim_dockerfile_selects_only_the_pim_component():
     assert plan['services'] == [] and plan['scenarios'] == []
 
 
+@pytest.mark.parametrize('path', [
+    'apps/pim/docker/data-quality.sh',
+    'apps/pim/docker/data-quality.php',
+    'apps/pim/railway-data-quality.ts',
+])
+def test_akeneo_quality_cron_selects_pim_and_real_catalog(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert plan['components'] == ['apps/pim']
+    assert plan['coverage'] == ['pim']
+    assert plan['pacts'] == []
+    assert plan['services'] == ['akeneo', 'directus', 'onix-sync']
+    assert plan['routes'] == ['catalog']
+    assert plan['scenarios'] == [
+        'test/quality/tests/integration/test_catalog.py::test_directus_akeneo_pair_preserves_isbn_and_marketing',
+    ]
+
+
 @pytest.mark.parametrize('path,component', [
     ('apps/libreria/backend/railway.json', 'apps/libreria/backend'),
     ('apps/catalogo-libros/railway.json', 'apps/catalogo-libros'),
@@ -137,9 +155,14 @@ def test_railway_config_elsewhere_stays_unclassified(path):
     assert policy.plan_paths([path])['mode'] == 'blocked'
 
 
-@pytest.mark.parametrize('path', ['apps/pim/docker/entrypoint.sh', 'apps/pim/src/Onix/Mapper.php'])
+@pytest.mark.parametrize('path', [
+    'apps/pim/docker/data-quality-debug.sh',
+    'apps/pim/docker/entrypoint.sh',
+    'apps/pim/railway-data-quality.json',
+    'apps/pim/src/Onix/Mapper.php',
+])
 def test_other_pim_sources_stay_unclassified(path):
-    assert policy.plan_paths([path])['mode'] == 'blocked'
+    assert policy.plan_paths([path])['reasons'] == [f'Falta clasificar: {path}']
 
 
 @pytest.mark.parametrize('path', [
