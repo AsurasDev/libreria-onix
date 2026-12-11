@@ -143,6 +143,7 @@ LOCAL_INVENTORY_PATHS = {
 
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
 SERVICES = {
+    'wishlist-schema': ('directus', 'medusa'),
     'local-inventory': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront', 'filosofica-storefront'),
     'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'),
     'checkout': ('directus', 'medusa', 'storefront'),
@@ -162,6 +163,11 @@ VISUAL_REFERENCES = {
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 CASES = {
+    'wishlist-schema': tuple('test/quality/tests/contracts/test_wishlist.py::' + name for name in (
+        'test_wishlist_requires_authentication', 'test_wishlist_input_boundaries',
+        'test_saved_is_idempotent_private_and_per_store',
+        'test_interest_only_for_imported_books_with_public_counts',
+        'test_arrival_notice_goes_once_to_readers_who_asked')),
     'local-inventory': (LOCAL_JOURNEY,
         INTEGRATION + 'test_local_inventory.py::test_local_csv_scopes_same_isbn_to_its_bookstore',
         INTEGRATION + 'test_local_supply.py::test_filosofica_local_stock_concurrency_and_isolation',
@@ -345,6 +351,10 @@ def plan_paths(paths, read=None):
             apps.update(STORES)
             pacts.update(STORES)
             routes.add('store-api')
+        elif owner == 'medusa' and rel == 'src/modules/wishlist/migrations/Migration20261211010000.ts':
+            # Recover the missing import-stage table without rerunning the applied
+            # Wishlist migration or altering existing saved/interest records.
+            routes.add('wishlist-schema')
         elif owner == 'medusa' and rel.startswith(('src/jobs/reconcile-pending-books.ts',
                                                     'src/subscribers/import-stage-arrived.ts')):
             apps.add('erp')
@@ -426,6 +436,9 @@ def plan_paths(paths, read=None):
         return blocked('Falta clasificar: ' + ', '.join(unknown))
     if unexercised:
         return blocked('Flujo sin prueba que lo ejecute: ' + '; '.join(unexercised))
+    if 'wishlist-schema' in routes:
+        apps.update(('medusa', *STORES))
+        pacts.update(STORES)
     if 'celesa-intake' in routes:
         apps.update(('erp', 'n8n', 'medusa', 'literaria'))
         pacts.add('literaria')
