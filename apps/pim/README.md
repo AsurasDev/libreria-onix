@@ -125,6 +125,12 @@ espera a que el comando termine antes de activar el horario.
 
 ```sh
 railway ssh --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID" --service Akeneo -- /usr/local/bin/akeneo-data-quality initialize
+```
+
+Cuando la inicialización termine con código 0 y una ficha existente muestre
+su nota, aplica el plan y confirma el horario en Railway.
+
+```sh
 railway config apply --file railway-data-quality.ts --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID"
 railway cron list --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID" --service "Akeneo Data Quality"
 ```

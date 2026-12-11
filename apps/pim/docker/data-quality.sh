@@ -25,5 +25,18 @@ case "$mode" in
     incremental) preparation="prepare-evaluations" ;;
 esac
 
-timeout --kill-after=30s 45m php bin/console "pim:data-quality-insights:$preparation" --env=prod --no-interaction --no-ansi
+prepare_status=0
+prepare_output=$(timeout --kill-after=30s 45m php bin/console "pim:data-quality-insights:$preparation" --env=prod --no-interaction --no-ansi 2>&1) || prepare_status=$?
+printf '%s\n' "$prepare_output"
+if [ "$prepare_status" -ne 0 ]; then
+    exit "$prepare_status"
+fi
+# Akeneo 2026.3 logs marking failures but can still return zero.
+case "$prepare_output" in
+    *failed_to_mark_product_criteria_to_evaluate*|*failed_to_mark_product_model_criteria_to_evaluate*)
+        echo "Akeneo could not prepare the data quality evaluations." >&2
+        exit 1
+        ;;
+esac
+
 exec timeout --kill-after=30s 45m php bin/console pim:data-quality-insights:evaluate-all-products --env=prod --no-interaction --no-ansi
