@@ -1,5 +1,15 @@
 # PROGRESS
 
+### Abada: carga aplicada; corrección de sesión en validación — 11 de diciembre
+
+La recepción CELESA-REC-00029 quedó Aplicado y el único lote CELESA-IMP-00030, Importado a las 13:28:43 Bogotá: 610 ofertas y costos actualizados, cinco códigos rechazados conservados, cero artículos nuevos, retiros o cambios de stock. Se reutilizó el CSV manual del 8 de diciembre y se preservaron sus bytes, la bibliografía y otras ofertas. No repetir esa importación.
+
+La muestra de tres ISBN está confirmada en Directus/Akeneo y todavía ausente en Medusa. Se confirmó la causa del bloqueo: una sesión real de Directus duró 900 segundos; a las 13:52:32 devolvió 401 TOKEN_EXPIRED. El worker reiniciaba tras unos 90 artículos y después perdía su lease de Redis. Issue #190 abierta y Ready. No es evidencia del 422 histórico ni requiere cambiar el backend.
+
+PR de política #191 fusionado en 97c0b885, con los tres checks obligatorios aprobados. La rama aislada codex/abada-commerce-auth incorpora esa base y prepara renovación de autenticación con un solo reintento y mantenimiento del lease nativo. Las 84 pruebas de scripts y 89 de ERP pasaron; verify-quick también terminó 0. La regresión de Directus real en QA aún debe ejecutarse: no se presenta como aprobada.
+
+El usuario autorizó iniciar Colima y continuar; colima start informó que ya estaba activo. Se consultó la otra sesión: su QA local terminó y está esperando CI; Docker no tiene contenedores y hay 18 GiB libres. No se reinició Docker ni se tocó su trabajo. Siguiente: commit del arreglo, gate aislado con Directus/ERP/Medusa/n8n reales, PR mediante wrapper, CI del SHA exacto y fusión autorizada. Después verificar despliegue, avance del worker y publicación de Abada sin reimportar. CELESA_STORE_ENDPOINTS sigue pendiente y separado de este arreglo; no se modificó onix-sync directamente. Evidencia privada: .local-quality/abada-20261211 en la raíz compartida. La extensión local de Filosófica sigue conservada en su propio worktree.
+
 ### Abada: clasificación previa del cliente HTTP de comercio — 11 de diciembre
 
 La carga autorizada Abada ya está aplicada en producción (recepción29/lote30:610válidas,5rechazos auditados,cero stock). La publicación sigue bloqueada por HTTP401 de Directus en el worker ERP; JWT medido900segundos y ciclos reinician tras~90/5231artículos. Issue190 abierta,bug,ProjectReady verificados. No es evidencia de carrera ni del422 dePR21. Caducidad precisa pendiente de prueba temporizada del cuerpo; no se alteró backend.

@@ -6,8 +6,6 @@ import os,json,time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
-from urllib.request import Request,urlopen
-from urllib.error import HTTPError
 import frappe
 from commerce_policy import isbn13,projected_stock,suggested_price
 from daily_fx import daily_fx
@@ -15,19 +13,7 @@ from commerce_orders import sync_orders
 from pending_books import sync_pending
 
 
-class API:
-    def __init__(self,url): self.url=url.rstrip('/');self.token=None
-    def call(self,path,method='GET',data=None):
-        headers={'Accept':'application/json'}
-        if self.token: headers['Authorization']='Bearer '+self.token
-        if data is not None: headers['Content-Type']='application/json'
-        try:
-            with urlopen(Request(self.url+path,data=None if data is None else json.dumps(data).encode(),method=method,headers=headers),timeout=40) as r:
-                return json.loads(r.read())
-        except HTTPError as e: raise RuntimeError(f'{method} {path.split("?")[0]} HTTP {e.code}') from None
-    def login(self,path,email,password):
-        body=self.call(path,'POST',{'email':email,'password':password})
-        self.token=body.get('token') or body['data']['access_token']
+from commerce_api import API
 
 
 def ensure_book(api,isbn):
@@ -169,8 +155,9 @@ def medusa_sessions(targets):
 
 _next_fx_attempt=0
 
-def cycle():
+def cycle(heartbeat=None):
     global _next_fx_attempt
+    if heartbeat: heartbeat()
     now=datetime.now(ZoneInfo('America/Bogota'))
     if (now.hour,now.minute)>=(12,15) and time.monotonic()>=_next_fx_attempt:
         try: daily_fx()
@@ -178,7 +165,8 @@ def cycle():
             frappe.db.rollback()
             print(json.dumps({'status':'fx_error','message':str(error)[:160]}),flush=True)
         _next_fx_attempt=time.monotonic()+900
-    directus=API(os.environ['DIRECTUS_URL']);directus.login('/auth/login',os.environ['DIRECTUS_EMAIL'],os.environ['DIRECTUS_PASSWORD'])
+    directus=API(os.environ['DIRECTUS_URL']);directus.heartbeat=heartbeat
+    directus.login('/auth/login',os.environ['DIRECTUS_EMAIL'],os.environ['DIRECTUS_PASSWORD'])
     try:
         pending_count=sync_pending(directus)
         if pending_count:print(json.dumps({'pending_books_sent':pending_count}),flush=True)
@@ -186,6 +174,7 @@ def cycle():
         frappe.db.rollback()
         print(json.dumps({'status':'pending_books_retry','message':str(error)[:160]}),flush=True)
     sessions=medusa_sessions(medusa_targets())
+    for session in sessions: session['api'].heartbeat=heartbeat
     order_failures=0
     for session in sessions: order_failures+=sync_orders(session['api'])
     # Publish acknowledgments only after native deliveries are durable. Otherwise
@@ -221,12 +210,17 @@ def cycle():
     return order_failures
 
 
+def run_cycle():
+    with frappe.cache.lock('bookstore-commerce-worker',timeout=900,blocking_timeout=1) as lease:
+        return cycle(heartbeat=lease.reacquire)
+
+
 if __name__=='__main__':
     os.chdir('/home/frappe/frappe-bench/sites')
     while True:
         try:
             frappe.init(site='frontend');frappe.connect();frappe.set_user('Administrator')
-            with frappe.cache.lock('bookstore-commerce-worker',timeout=900,blocking_timeout=1): failures=cycle()
+            failures=run_cycle()
             print(json.dumps({'status':'partial' if failures else 'ok','order_failures':failures,'at':datetime.now().isoformat()}),flush=True)
         except Exception as error:
             if frappe.db: frappe.db.rollback()
