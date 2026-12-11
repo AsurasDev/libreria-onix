@@ -1,5 +1,12 @@
 # PROGRESS
 
+### Issue #198: margen de disco y nuevo corte — 11 de diciembre, 16:04 Bogotá
+
+Se liberaron aproximadamente 3,78 GB de cachés BuildKit QA por ID y 6,31 GB netos adicionales de cachés host de tres copias históricas inactivas. Se comprobaron procesos, directorios de trabajo abiertos y enlaces antes de retirar dependencias ignoradas, V8 raw y caché npm. Se conservaron fuentes, cambios pendientes, informes, LCOV, recibos, dependencias de worktrees activos, contenedores, imágenes y volúmenes. Quedan 15,63 GB libres; la recomendación de 25 GB para la cadena ampliada sigue siendo superior a ese margen. Evidencia en el repositorio principal `.local-quality/abada-20261211/host-qa-cache-cleanup.json` y `cache-*-prune.stdout`.
+
+Corte real 16:02:53: recepción 29 Aplicado, único lote 30 Importado desde 13:28:43; 610 ofertas y cinco rechazos conservados. Stock, otras ofertas y bibliografía mantienen sus huellas. Medusa: 97 productos en el canal Filosófica, cero Abada y las tres muestras ausentes. No se repitió la importación. Cinco lecturas de locks Medusa dieron ausente; no confirman la hipótesis de contención. Diagnóstico 7839035 listo para gate completo, todavía sin desplegar.
+
+
 ### Issue #198: caché de QA liberada y diagnóstico preparado — 11 de diciembre
 
 El usuario autorizó liberar cachés de QA sin afectar otras sesiones y continuar hasta identificar los timeouts/publicación Abada. Se consultaron chats y procesos: Thema y Akeneo ejecutan QA; no se inició otro stack. Se eliminaron por ID dos registros recuperables de un build previo de este chat (5av53ae9zf6vi2zr3hgu7q04n:1,133GB; jt7cmtevgkvy8gm5cf5sqye73:238,8MB), con guarda de último uso45min. Total informado por BuildKit1,3718GB. Contenedores, imágenes, volúmenes y datos de otras sesiones conservados; Docker no se reinició. La disponibilidad fluctúa por los otros QA; última lectura15,7GB/14,63GiB.
