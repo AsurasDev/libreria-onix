@@ -119,7 +119,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Un item por libro, sin duplicados, venga del webhook o del lote manual.\nconst seen = new Set();\nconst books = [];\nfor (const item of $input.all()) {\n  for (const entry of item.json.items ?? []) {\n    if (!entry?.book_id || seen.has(entry.book_id)) continue;\n    seen.add(entry.book_id);\n    books.push({ json: { book_id: entry.book_id } });\n  }\n}\nreturn books;"
+        "jsCode": "// Un item por libro, sin duplicados, venga del webhook o del lote manual.\nconst seen = new Set();\nconst books = [];\nfor (const item of $input.all()) {\n  for (const entry of item.json.items ?? []) {\n    if (!entry?.book_id || seen.has(entry.book_id)) continue;\n    seen.add(entry.book_id);\n    books.push({ json: { book_id: entry.book_id, isbn13: entry.isbn13 ?? null } });\n  }\n}\nreturn books;"
       },
       "id": "c4000000-0000-4000-8000-000000000006",
       "name": "Separar libros",
@@ -127,6 +127,20 @@
       "typeVersion": 2,
       "position": [
         0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "c4000000-0000-4000-8000-000000000022",
+      "name": "Procesar un libro",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        220,
         0
       ]
     },
@@ -151,12 +165,13 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        220,
-        0
+        440,
+        80
       ],
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 2000
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -168,7 +183,7 @@
           "conditions": [
             {
               "id": "cond-needs",
-              "leftValue": "={{ $json.needs_classification }}",
+              "leftValue": "={{ $json.needs_classification === true }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -186,8 +201,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        440,
-        0
+        660,
+        80
       ]
     },
     {
@@ -205,8 +220,8 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        680,
-        -100
+        890,
+        20
       ],
       "onError": "continueRegularOutput"
     },
@@ -227,8 +242,8 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
       "typeVersion": 1.5,
       "position": [
-        560,
-        140
+        780,
+        240
       ],
       "credentials": {
         "anthropicApi": {
@@ -272,8 +287,8 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.2,
       "position": [
-        700,
-        140
+        920,
+        240
       ]
     },
     {
@@ -315,8 +330,8 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.2,
       "position": [
-        840,
-        140
+        1060,
+        240
       ]
     },
     {
@@ -345,8 +360,8 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.2,
       "position": [
-        980,
-        140
+        1200,
+        240
       ]
     },
     {
@@ -359,8 +374,8 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        1120,
-        140
+        1340,
+        240
       ]
     },
     {
@@ -394,9 +409,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1440,
-        -100
-      ]
+        1580,
+        -40
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -407,18 +423,28 @@
       "name": "Preparar clasificación",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1000, -100]
+      "position": [
+        1120,
+        20
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "version": 2 },
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
           "conditions": [
             {
               "id": "cond-classification",
               "leftValue": "={{ Boolean($json.classification) }}",
               "rightValue": true,
-              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
             }
           ],
           "combinator": "and"
@@ -428,19 +454,36 @@
       "name": "¿Hay clasificación?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1220, -100]
+      "position": [
+        1340,
+        20
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Resume cada libro: aplicado, rechazado por onix-sync o fallido en el agente.\nconst results = $input.all().map((item, index) => {\n  const context = $('Pedir contexto').itemMatching(index)?.json ?? {};\n  const status = item.json.statusCode ?? (item.json.error ? 0 : 200);\n  const body = item.json.body ?? item.json;\n  return {\n    book_id: context.book_id ?? body.book_id ?? null,\n    isbn13: context.isbn13 ?? null,\n    ok: status === 200,\n    status,\n    created: body.created?.map((row) => row.subject_code) ?? [],\n    errors: body.errors ?? (body.error ? [body.error] : [])\n  };\n});\nconst failed = results.filter((result) => !result.ok);\nreturn [{ json: { ok: failed.length === 0, total: results.length, failed: failed.length, results } }];"
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Devuelve un resultado al bucle, incluso si el libro se omite o falla.\nconst book = $('Procesar un libro').item.json;\nconst context = $('Pedir contexto').item.json;\nconst body = $json.body ?? $json;\nconst skipped = $json.needs_classification === false && !$json.error;\nconst status = $json.statusCode ?? 0;\nconst ok = skipped || status === 200;\nconst detail = typeof body.error === 'string' ? body.error : body.error?.message;\nconst errors = [];\nif (!ok) {\n  if (Array.isArray(body.errors) && body.errors.length) errors.push(...body.errors);\n  else errors.push(detail || 'No se pudo procesar el libro.');\n}\n\nreturn { json: {\n  book_id: book.book_id,\n  isbn13: context.isbn13 ?? book.isbn13 ?? null,\n  ok,\n  status,\n  ...(skipped ? { skipped: true, reason: $json.skip_reason } : {}),\n  created: body.created?.map((row) => row.subject_code) ?? [],\n  errors\n} };"
+      },
+      "id": "c4000000-0000-4000-8000-000000000023",
+      "name": "Registrar resultado del libro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// El bucle devuelve un resultado por libro después de guardar o registrar el fallo.\nconst results = $input.all().map(({ json }) => json);\nconst failed = results.filter((result) => !result.ok).length;\nconst skipped = results.filter((result) => result.skipped).length;\nreturn [{ json: { ok: failed === 0, total: results.length, failed, skipped, results } }];"
       },
       "id": "c4000000-0000-4000-8000-000000000016",
       "name": "Evaluar resultado",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1660,
-        -100
+        440,
+        -280
       ]
     },
     {
@@ -471,8 +514,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1440,
-        -100
+        660,
+        -280
       ]
     },
     {
@@ -484,8 +527,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1660,
-        -200
+        880,
+        -360
       ]
     },
     {
@@ -497,8 +540,8 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        1660,
-        0
+        880,
+        -200
       ]
     }
   ],
@@ -562,7 +605,7 @@
       "main": [
         [
           {
-            "node": "Pedir contexto",
+            "node": "Procesar un libro",
             "type": "main",
             "index": 0
           }
@@ -589,7 +632,13 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Registrar resultado del libro",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Clasificador Thema": {
@@ -604,19 +653,39 @@
       ]
     },
     "Preparar clasificación": {
-      "main": [[{ "node": "¿Hay clasificación?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "¿Hay clasificación?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "¿Hay clasificación?": {
       "main": [
-        [{ "node": "Guardar en Directus", "type": "main", "index": 0 }],
-        [{ "node": "Evaluar resultado", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Guardar en Directus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar resultado del libro",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Guardar en Directus": {
       "main": [
         [
           {
-            "node": "Evaluar resultado",
+            "node": "Registrar resultado del libro",
             "type": "main",
             "index": 0
           }
@@ -702,6 +771,35 @@
           {
             "node": "Clasificador Thema",
             "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar un libro": {
+      "main": [
+        [
+          {
+            "node": "Evaluar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir contexto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar resultado del libro": {
+      "main": [
+        [
+          {
+            "node": "Procesar un libro",
+            "type": "main",
             "index": 0
           }
         ]

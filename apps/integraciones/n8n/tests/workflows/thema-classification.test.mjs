@@ -91,10 +91,11 @@ test('todas las llamadas a onix-sync usan su URL y el bearer del entorno', () =>
     assert.ok(node.parameters.options.timeout <= 30000, node.name);
   }
   assert.equal(byName('Pedir contexto').retryOnFail, true);
+  assert.equal(byName('Pedir contexto').onError, 'continueRegularOutput');
   assert.match(byName('Pedir contexto').parameters.url, /\/thema\/books\/\{\{ encodeURIComponent\(\$json\.book_id\) \}\}\/context$/);
   assert.deepEqual(next('Pedir contexto'), ['¿Necesita clasificación?']);
   assert.deepEqual(next('¿Necesita clasificación?', 0), ['Clasificador Thema']);
-  assert.deepEqual(next('¿Necesita clasificación?', 1), []);
+  assert.deepEqual(next('¿Necesita clasificación?', 1), ['Registrar resultado del libro']);
 });
 
 test('el agente usa Claude, las tres herramientas Thema y el esquema del catálogo', () => {
@@ -145,37 +146,56 @@ test('acepta objetos y JSON serializado, y conserva fallos del agente sin enviar
   assert.deepEqual(next('Clasificador Thema'), ['Preparar clasificación']);
   assert.deepEqual(next('Preparar clasificación'), ['¿Hay clasificación?']);
   assert.deepEqual(next('¿Hay clasificación?'), ['Guardar en Directus']);
-  assert.deepEqual(next('¿Hay clasificación?', 1), ['Evaluar resultado']);
+  assert.deepEqual(next('¿Hay clasificación?', 1), ['Registrar resultado del libro']);
 });
 
-test('guarda con la huella del contexto y resume fallos sin perder libros', () => {
+test('guarda cada libro con su huella antes de pasar al siguiente', () => {
+  const loop = byName('Procesar un libro');
+  assert.equal(loop.type, 'n8n-nodes-base.splitInBatches');
+  assert.equal(loop.typeVersion, 3);
+  assert.equal(loop.parameters.batchSize, 1);
+  assert.deepEqual(next('Separar libros'), ['Procesar un libro']);
+  assert.deepEqual(next('Procesar un libro', 0), ['Evaluar resultado']);
+  assert.deepEqual(next('Procesar un libro', 1), ['Pedir contexto']);
+
   const save = byName('Guardar en Directus');
   assert.equal(save.parameters.method, 'POST');
   assert.match(save.parameters.url, /\$\('Pedir contexto'\)\.item\.json\.book_id/);
   assert.match(save.parameters.jsonBody, /source_hash: \$\('Pedir contexto'\)\.item\.json\.source_hash/);
   assert.match(save.parameters.jsonBody, /classification: \$json\.classification/);
   assert.equal(save.parameters.options.response.response.neverError, true);
-  assert.deepEqual(next('Guardar en Directus'), ['Evaluar resultado']);
+  assert.equal(save.onError, 'continueRegularOutput');
+  assert.deepEqual(next('Guardar en Directus'), ['Registrar resultado del libro']);
+  assert.deepEqual(next('Registrar resultado del libro'), ['Procesar un libro']);
+});
+
+test('resume todos los libros y conserva sus omisiones y errores', () => {
   assert.deepEqual(next('¿Sin fallos?', 0), ['Registrar éxito']);
   assert.deepEqual(next('¿Sin fallos?', 1), ['Detener con error']);
 
-  const contexts = [{ book_id: 'a', isbn13: '1' }, { book_id: 'b', isbn13: '2' }];
   const responses = [
-    { json: { statusCode: 200, body: { created: [{ subject_code: 'FV' }, { subject_code: '3MN' }] } } },
-    { json: { statusCode: 422, body: { error: 'Clasificación no válida.', errors: ['main: ZZZ no existe'] } } }
+    { statusCode: 200, body: { created: [{ subject_code: 'FV' }, { subject_code: '3MN' }] } },
+    { statusCode: 422, body: { error: 'Clasificación no válida.', errors: ['main: ZZZ no existe'] } },
+    { needs_classification: false, skip_reason: 'principal-manual' },
+    { error: { message: 'Tiempo de espera' } },
   ];
+  const results = responses.map(($json, index) => run('Registrar resultado del libro', {
+    $json,
+    $: (name) => ({ item: { json: name === 'Procesar un libro'
+      ? { book_id: String(index), isbn13: String(index + 1) }
+      : {} } }),
+  }));
   const [{ json: summary }] = run('Evaluar resultado', {
-    $input: { all: () => responses },
-    $: (name) => {
-      assert.equal(name, 'Pedir contexto');
-      return { itemMatching: (index) => ({ json: contexts[index] }) };
-    }
+    $input: { all: () => results },
   });
   assert.equal(summary.ok, false);
-  assert.equal(summary.total, 2);
-  assert.equal(summary.failed, 1);
-  assert.deepEqual(summary.results[0], { book_id: 'a', isbn13: '1', ok: true, status: 200, created: ['FV', '3MN'], errors: [] });
+  assert.equal(summary.total, 4);
+  assert.equal(summary.failed, 2);
+  assert.equal(summary.skipped, 1);
+  assert.deepEqual(summary.results[0], { book_id: '0', isbn13: '1', ok: true, status: 200, created: ['FV', '3MN'], errors: [] });
   assert.deepEqual(summary.results[1].errors, ['main: ZZZ no existe']);
+  assert.equal(summary.results[2].reason, 'principal-manual');
+  assert.deepEqual(summary.results[3].errors, ['Tiempo de espera']);
 });
 
 test('el Dockerfile empaqueta el flujo 04 para el arranque seguro', async () => {

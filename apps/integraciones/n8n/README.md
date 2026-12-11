@@ -36,7 +36,7 @@ Ver [ADR 0001](../../../docs/adr/0001-clasificacion-thema-con-claude.md).
    - `409` si la sinopsis cambió;
    - en caso contrario, sustituye solo las filas `origin = 'ai'`.
 
-   El Flow 01 lleva después las materias a Akeneo.
+   n8n completa y guarda un libro antes de pedir la clasificación del siguiente. El resumen final recoge guardados, omisiones y fallos. Si se interrumpe el lote, la siguiente ejecución vuelve a consultar los libros pendientes y conserva los que ya tienen su materia principal. El Flow 01 lleva las materias guardadas a Akeneo.
 
 **Variables de n8n:**
 - `THEMA_WORKFLOW_ENABLED=true` hace que el arranque seguro importe y active el flujo. Sin ella, el flujo se desactiva en cada arranque.
