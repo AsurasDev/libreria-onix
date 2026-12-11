@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: prueba cruzada final aprobada — 11 de diciembre, 18:38 Bogotá
+
+Código `74fb2a3`, quick 0 (93 scripts/373 backend). Prueba nativa entre tres procesos con A Filosófica y B/C Literaria aprobada, incluyendo checkpoint con librería, respuesta perdida después de aceptación, stock 2/reserva 1/precio 10.000 COP e IDs sin cambios y sobre-reserva 400. El rechazo previo era un canal Filo ausente en QA: se capturó, se configuró un canal real mediante overlay aislado y se repitió sin cambiar backend ni aserciones. El fixture y daemon se restauraron. Evidencia `.local-quality/cursor-proof.json`, `cursor-qa-channel.json` y `cursor-group-proof-driver-3.log` del worktree.
+
+Se inicia un solo gate exacto tras guardar este registro; no duplicar ni bajar QA. Gate anterior 130 se conserva como interrumpido, no aprobado. PR y despliegue del checkpoint aún pendientes. #205 cerrada con orígenes 200; Abada sigue sin darse por publicada.
+
+
 ### Ajuste de orden detectado antes del PR #198 — 11 de diciembre, 18:29 Bogotá
 
 Vista previa de solo lectura: ordenar por nombre de Item colocaba los 610 Abada en 3.776–5.841, detrás de códigos numéricos de Literaria. Se cambia la clave estable a librería canónica/nombre y se guarda la librería con el último Item. Se interrumpió únicamente el grupo de procesos QA 31634, con cwd verificado en este worktree; su finally retiró su propio stack. Gate anterior 130, no aprobado. Las 93 unitarias de scripts pasan. Se repiten quick, prueba focalizada y gate antes de abrir PR; todavía sin despliegue de checkpoint. #205 permanece corregida y cerrada.
