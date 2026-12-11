@@ -23,7 +23,7 @@ La rama `codex/gate-akeneo-quality` clasifica las tres rutas del servicio progra
 
 En `f09c60c`, las pruebas de selección aprobaron 159 casos y `make verify-quick BASE=origin/develop` aprobó 647. `make qa-pr-check BASE=origin/develop` terminó con código 0 y cobertura del gate de 93,79 % líneas, 90,55 % ramas y 95,83 % funciones. El PR de política selecciona el harness. La prueba nativa del evaluador corresponde al PR de función.
 
-Siguiente paso: fusionar la política tras los tres checks requeridos y actualizar la rama `codex/akeneo-quality-cron` desde `develop` antes de abrir el PR del servicio.
+[PR #199](https://github.com/AsurasDev/libreria-onix/pull/199) abierto en borrador contra `develop`. Siguiente paso: fusionar la política tras los tres checks requeridos y actualizar la rama `codex/akeneo-quality-cron` desde `develop` antes de abrir el PR del servicio.
 
 ### Gate para inventario local en ambas librerías — 10 diciembre
 
