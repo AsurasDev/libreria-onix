@@ -1,5 +1,9 @@
 # PROGRESS
 
+### Gate para inventario local en ambas librerías — 10 diciembre
+
+PR previo de clasificación separado de la funcionalidad: añade recorrido local-inventory para CSV ERP, identidad/stock local Medusa, variantes y entregas de Literaria/Filosófica. Selecciona ambos consumidores Pact, ERP y dos tiendas reales, y casos de aislamiento/concurrencia/recorrido. Mantiene los recorridos previos de migración y checkout. No habilita stock ni toca producción. Rama codex/gate-local-bookstores; la funcionalidad se prepara en codex/filosofica-local-inventory sin mezclar cambios de otras sesiones. Pendiente quick/gate/PR/CI/merge; la rama de función debe actualizarse después.
+
 ### Codificación Celesa: gate aprobado para129237f — 10 diciembre
 
 make qa-pr-check BASE=origin/develop terminó0 (sesión5958) sobre129237fa08bf52ee0573ee6bccebb2e40a5d94e7: cinco coberturas ≥90 %, escenario crítico con siete proveedores reales aprobado en138,77s, Pact Literaria. verify-quick38723 también0. Fuentes sin cambios; recibo .local-quality/pr-receipt.json en worktree celesa-valid-rows. La prueba exige Niñez y PIÑERO hasta Directus y conserva rechazos, idempotencia y retiro real. Siguiente: commit documental de este resultado, wrapper PR a develop, CI exacto, merge y verificar runtime; después recuperar mismo lote28 con derivado UTF-8 guardado y cotejado, conservando original y adjunto anterior. Producción aún Bloqueado; no se ha repetido la importación. Incidencias185/186 Ready confirmadas.

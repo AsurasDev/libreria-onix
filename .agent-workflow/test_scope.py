@@ -117,8 +117,32 @@ CATALOG_TEST = INTEGRATION + 'test_catalog.py::test_directus_akeneo_pair_preserv
 WEBHOOK = INTEGRATION + 'test_orchestration.py::test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync'
 THEMA = INTEGRATION + 'test_thema.py::test_synopsis_change_is_classified_through_n8n_with_fake_claude'
 CHECKOUT = 'test/quality/tests/e2e/test_storefront.py::test_checkout_address_survives_abandoned_payment_and_retry[chromium]'
+LOCAL_JOURNEY = INTEGRATION + 'test_local_journey.py::test_filosofica_local_inventory_end_to_end[chromium]'
+LOCAL_INVENTORY_PATHS = {
+    'apps/inventario/bookstore_imports/bookstore_imports/' + name for name in (
+        'local_inventory.py', 'local_inventory_parser.py', 'local_inventory_policy.py',
+        'local_inventory_form.js', 'local_stock_ledger.py', 'local_inventory_integration_tests.py')
+} | {
+    'apps/inventario/scripts/local_order_policy.py', 'apps/inventario/scripts/commerce_orders.py',
+    'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
+    'apps/libreria/backend/src/migration-scripts/local-inventory-guard.ts',
+    'apps/libreria/backend/src/workflows/inventory-book/local-supply-policy.ts',
+    'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+    'apps/libreria/backend/src/workflows/inventory-book/local-availability.ts',
+    'apps/libreria/backend/src/workflows/inventory-book/reconcile-local-supply.ts',
+    INTEGRATION + 'test_local_inventory.py', INTEGRATION + 'test_local_supply.py',
+    INTEGRATION + 'test_local_journey.py',
+} | {
+    'apps/libreria/frontends/' + store + '/' + rel
+    for store in ('literaria', 'filosofica') for rel in (
+        'src/modules/literaria/data/books.ts', 'src/modules/literaria/lib/book-adapter.ts',
+        'src/modules/literaria/lib/delivery.ts', 'src/modules/literaria/lib/line-delivery.ts',
+        'src/modules/literaria/lib/account-lists.ts', 'src/modules/literaria/templates/pdp/AddToCart.tsx')
+}
+
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
 SERVICES = {
+    'local-inventory': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront', 'filosofica-storefront'),
     'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'),
     'checkout': ('directus', 'medusa', 'storefront'),
     'store-api': ('directus', 'medusa'),
@@ -137,6 +161,10 @@ VISUAL_REFERENCES = {
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 CASES = {
+    'local-inventory': (LOCAL_JOURNEY,
+        INTEGRATION + 'test_local_inventory.py::test_local_csv_scopes_same_isbn_to_its_bookstore',
+        INTEGRATION + 'test_local_supply.py::test_filosofica_local_stock_concurrency_and_isolation',
+        INTEGRATION + 'test_local_journey.py::test_mixed_local_celesa_order_reserves_only_local_with_destination_business_dates'),
     'celesa-intake': (CELESA_INTAKE,),
     'checkout': (
         CHECKOUT, 'test/quality/tests/contracts/test_apis.py::test_cart_rejects_fractional_quantity_and_foreign_customer',
@@ -222,6 +250,8 @@ def plan_paths(paths, read=None):
     for path in sorted(set(paths)):
         if review_document(path):
             continue
+        if path in LOCAL_INVENTORY_PATHS:
+            routes.add('local-inventory')
         if path in HARNESS or path.startswith(('.agent-workflow/', 'test/quality/tests/unit/', 'test/unit-coverage/')):
             apps.add('gate')
             continue
@@ -262,6 +292,14 @@ def plan_paths(paths, read=None):
             # Shared Railway config of the three store services; no component owns it.
             apps.update(STORES)
             continue
+        if path in {'test/quality/paths.json', 'test/quality/scripts/seed-medusa.cjs'}:
+            apps.add('gate')
+            routes.update(CASES)
+            continue
+        if path == 'test/quality/scripts/tls-proxy.cjs':
+            apps.add('gate')
+            routes.update(('checkout', 'local-inventory'))
+            continue
         if path == 'test/quality/compose.yaml':
             # Defines every service of every route, so any edit reruns all of them.
             apps.add('gate')
@@ -280,6 +318,8 @@ def plan_paths(paths, read=None):
         if owner in {'medusa', *STORES} and rel == 'telemetry/preload.cjs':
             # Copy of apps/monitoring/agent; the gate's images do not load it.
             apps.add('monitoring')
+            continue
+        if owner == 'erp' and path in LOCAL_INVENTORY_PATHS:
             continue
         # integration-scenarios.json is checked against pytest's collection by the gate's unit tests.
         if owner == 'gate' and rel in {'pr_gate.py','run.py','results.py','impact_run.py','Makefile','tests/conftest.py',
@@ -384,6 +424,9 @@ def plan_paths(paths, read=None):
     if 'celesa-intake' in routes:
         apps.update(('erp', 'n8n', 'medusa', 'literaria'))
         pacts.add('literaria')
+    if 'local-inventory' in routes:
+        apps.update(('erp', 'medusa', 'literaria', 'filosofica'))
+        pacts.update(('literaria', 'filosofica'))
     services = {s for r in routes for s in SERVICES[r]}
     scenarios = {n for r in routes for n in CASES[r]}
     return {'version': 2, 'mode': 'integration' if routes else 'component' if apps else 'review-only',

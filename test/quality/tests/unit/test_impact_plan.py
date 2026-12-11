@@ -356,7 +356,7 @@ def test_database_and_inventory_workflow_changes_keep_full_validation():
         'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
         'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
     ):
-        assert policy.plan_paths([path])['routes'] == ['erp-channel']
+        assert policy.plan_paths([path])['routes'] == ['erp-channel', 'local-inventory']
 
 
 def test_receipt_is_invalidated_when_the_trusted_plan_changes():
@@ -500,3 +500,41 @@ def test_celesa_intake_workflow_without_its_webhook_test_is_blocked():
     assert plan['mode'] == 'blocked'
     files = {path: flow('celesa-intake-v1'), policy.CELESA_INTAKE.split('::')[0]: "post('/webhook/celesa-intake-v1')"}
     assert policy.plan_paths([path], reader(files))['mode'] == 'integration'
+
+
+@pytest.mark.parametrize('path', sorted(policy.LOCAL_INVENTORY_PATHS))
+def test_local_inventory_selects_both_storefronts_real_erp_and_delivery_journeys(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert 'local-inventory' in plan['routes']
+    assert {'apps/inventario', 'apps/libreria/backend', FILOSOFICA,
+            'apps/libreria/frontends/literaria'} <= set(plan['components'])
+    assert {'literaria', 'filosofica'} <= set(plan['pacts'])
+    assert {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext',
+            'storefront', 'filosofica-storefront'} <= set(plan['services'])
+    assert set(policy.CASES['local-inventory']) <= set(plan['scenarios'])
+    assert policy.LOCAL_JOURNEY in plan['scenarios']
+
+
+def test_local_inventory_classification_does_not_admit_an_unknown_erp_file():
+    plan = policy.plan_paths(['apps/inventario/scripts/unclassified_local_shortcut.py'])
+    assert plan['mode'] == 'blocked'
+
+
+def test_local_guard_keeps_existing_cross_store_payment_and_used_stock_checks():
+    plan = policy.plan_paths(['apps/libreria/backend/src/migration-scripts/local-inventory-guard.ts'])
+    assert {'local-inventory', 'checkout', 'store-api', 'erp-channel', 'used-event'} <= set(plan['routes'])
+    assert {'literaria', 'filosofica', 'segundazo'} <= set(plan['pacts'])
+
+
+@pytest.mark.parametrize('path', ['test/quality/paths.json', 'test/quality/scripts/seed-medusa.cjs'])
+def test_quality_store_configuration_exercises_every_existing_route(path):
+    plan = policy.plan_paths([path])
+    assert set(plan['routes']) == set(policy.CASES)
+    assert set(plan['scenarios']) == {node for nodes in policy.CASES.values() for node in nodes}
+
+
+def test_test_tls_proxy_covers_both_stores_and_checkout():
+    plan = policy.plan_paths(['test/quality/scripts/tls-proxy.cjs'])
+    assert {'local-inventory', 'checkout'} <= set(plan['routes'])
+    assert {'storefront', 'filosofica-storefront'} <= set(plan['services'])
