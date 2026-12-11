@@ -215,9 +215,10 @@
         "model": {
           "__rl": true,
           "mode": "id",
-          "value": "claude-sonnet-5-5"
+          "value": "claude-sonnet-5"
         },
         "options": {
+          "thinkingMode": "disabled",
           "maxTokensToSample": 4096
         }
       },
