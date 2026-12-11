@@ -1,0 +1,84 @@
+import io
+import json
+import unittest
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from commerce_api import API
+
+
+class Response:
+    def __init__(self, data): self.data = data
+    def __enter__(self): return self
+    def __exit__(self, *_args): return False
+    def read(self): return json.dumps(self.data).encode()
+
+
+def rejected(code=401):
+    return HTTPError('https://service.test/private?secret=hidden', code, 'hidden-password', {}, io.BytesIO())
+
+
+class AuthenticationTests(unittest.TestCase):
+    def test_expired_request_reauthenticates_without_bearer_and_replays_identical_payload_once(self):
+        client = API('https://service.test/')
+        heartbeat = Mock(); client.heartbeat = heartbeat
+        with patch('commerce_api.urlopen', side_effect=[Response({'data': {'access_token': 'old'}}),
+                rejected(), Response({'token': 'fresh'}), Response({'ok': True})]) as transport:
+            client.login('/auth/login', 'user@example.test', 'hidden-password')
+            value = client.call('/snapshot?isbn=123', 'POST', {'stocked_quantity': 2})
+        self.assertEqual(value, {'ok': True})
+        self.assertEqual(transport.call_count, 4)
+        requests = [call.args[0] for call in transport.call_args_list]
+        for request in (requests[0], requests[2]):
+            self.assertIsNone(request.get_header('Authorization'))
+            self.assertEqual(json.loads(request.data), {'email': 'user@example.test', 'password': 'hidden-password'})
+        self.assertEqual(requests[1].full_url, requests[3].full_url)
+        self.assertEqual(requests[1].method, requests[3].method)
+        self.assertEqual(requests[1].data, requests[3].data)
+        self.assertEqual(requests[1].get_header('Authorization'), 'Bearer old')
+        self.assertEqual(requests[3].get_header('Authorization'), 'Bearer fresh')
+        self.assertEqual(heartbeat.call_count, 4)
+
+    def test_second_401_is_final_and_no_credential_or_query_leaks(self):
+        client = API('https://service.test')
+        with patch('commerce_api.urlopen', side_effect=[Response({'token': 'old'}), rejected(),
+                Response({'token': 'new'}), rejected()]) as transport:
+            client.login('/auth/login', 'user@example.test', 'hidden-password')
+            with self.assertRaisesRegex(RuntimeError, '^GET /private HTTP 401$') as error:
+                client.call('/private?secret=hidden')
+        self.assertEqual(transport.call_count, 4)
+        self.assertNotIn('hidden', str(error.exception))
+        self.assertNotIn('example.test', str(error.exception))
+
+    def test_login_failure_is_not_retried_even_when_old_credentials_exist(self):
+        client = API('https://service.test')
+        with patch('commerce_api.urlopen', side_effect=[Response({'token': 'old'}), rejected()]) as transport:
+            client.login('/auth/login', 'user@example.test', 'hidden-password')
+            with self.assertRaisesRegex(RuntimeError, '^POST /auth/login HTTP 401$'):
+                client.login('/auth/login?secret=hidden', 'user@example.test', 'hidden-password')
+        self.assertEqual(transport.call_count, 2)
+
+    def test_reauthentication_failure_is_final(self):
+        client = API('https://service.test')
+        with patch('commerce_api.urlopen', side_effect=[Response({'token': 'old'}), rejected(), rejected()]) as transport:
+            client.login('/auth/login', 'user@example.test', 'hidden-password')
+            with self.assertRaisesRegex(RuntimeError, '^POST /auth/login HTTP 401$'):
+                client.call('/private')
+        self.assertEqual(transport.call_count, 3)
+
+    def test_non_auth_failures_and_token_only_clients_are_never_replayed(self):
+        for code, credentials in [(401, False), (403, True), (422, True), (500, True), (503, True)]:
+            with self.subTest(code=code):
+                client = API('https://service.test'); client.token = 'fixed'
+                if credentials: client._credentials = ('/login', 'user', 'hidden-password')
+                with patch('commerce_api.urlopen', side_effect=rejected(code)) as transport:
+                    with self.assertRaisesRegex(RuntimeError, f'^GET /private HTTP {code}$'):
+                        client.call('/private?secret=hidden')
+                self.assertEqual(transport.call_count, 1)
+
+    def test_lost_lease_stops_before_any_request(self):
+        client = API('https://service.test')
+        client.heartbeat = Mock(side_effect=RuntimeError('worker lease lost'))
+        with patch('commerce_api.urlopen') as transport:
+            with self.assertRaisesRegex(RuntimeError, 'lease lost'):
+                client.call('/private')
+        transport.assert_not_called()

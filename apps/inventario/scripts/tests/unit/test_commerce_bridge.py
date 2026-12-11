@@ -5,7 +5,7 @@ import os
 import sys
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, MagicMock, patch
 from urllib.error import HTTPError
 
 
@@ -69,17 +69,29 @@ class CommerceBridgeTests(unittest.TestCase):
 
     def test_api_transport_login_and_bounded_http_errors(self):
         api = self.module.API("https://service.test/")
-        with patch.object(self.module, "urlopen", return_value=Response({"data": {"access_token": "token"}})) as open_call:
+        with patch("commerce_api.urlopen", return_value=Response({"data": {"access_token": "token"}})) as open_call:
             api.login("/login", "user@test", "password")
         self.assertEqual(api.token, "token")
         request = open_call.call_args.args[0]
         self.assertEqual(request.method, "POST")
-        with patch.object(self.module, "urlopen", return_value=Response({"ok": True})):
+        with patch("commerce_api.urlopen", return_value=Response({"ok": True})):
             self.assertEqual(api.call("/resource"), {"ok": True})
+        api = self.module.API("https://service.test/")
+        api.token = "static-token"
         error = HTTPError("https://service.test/private?secret=x", 401, "Unauthorized", {}, io.BytesIO())
-        with patch.object(self.module, "urlopen", side_effect=error):
+        with patch("commerce_api.urlopen", side_effect=error):
             with self.assertRaisesRegex(RuntimeError, r"GET /private HTTP 401"):
                 api.call("/private?secret=x")
+
+    def test_run_cycle_keeps_one_owned_lease_for_every_http_operation(self):
+        lease = Mock()
+        context = MagicMock(); context.__enter__.return_value = lease
+        self.frappe.cache = Mock(); self.frappe.cache.lock.return_value = context
+        with patch.object(self.module, "cycle", return_value=0) as cycle:
+            self.assertEqual(self.module.run_cycle(), 0)
+        self.frappe.cache.lock.assert_called_once_with("bookstore-commerce-worker", timeout=900, blocking_timeout=1)
+        cycle.assert_called_once_with(heartbeat=lease.reacquire)
+        context.__exit__.assert_called_once()
 
     def test_ensure_book_is_idempotent_across_existing_create_and_race(self):
         api = Mock()
@@ -256,7 +268,11 @@ class CommerceBridgeTests(unittest.TestCase):
              patch.object(self.module, "snapshot", return_value={"isbn": ISBN}), \
              patch.object(self.module, "local_snapshot", return_value=None), patch.object(self.module, "ensure_book"), \
              patch("builtins.print") as output:
-            self.assertEqual(self.module.cycle(), 2)
+            heartbeat = Mock()
+            self.assertEqual(self.module.cycle(heartbeat=heartbeat), 2)
+        heartbeat.assert_called_once()
+        self.assertIs(directus.heartbeat, heartbeat)
+        self.assertIs(medusa.heartbeat, heartbeat)
         self.assertGreaterEqual(self.frappe.db.commit.call_count, 2)
         self.assertTrue(any("commerce_progress" in str(call) for call in output.call_args_list))
 

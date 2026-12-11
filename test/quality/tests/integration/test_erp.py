@@ -6,12 +6,53 @@ from quality.catalog import synthetic_isbn,clone_bibliography
 pytestmark=[pytest.mark.integration,pytest.mark.erp]
 
 
+
+def verify_expired_commerce_session(directus):
+    """Use the production client against real Directus, with an expired QA JWT.
+
+    The signing secret is only the disposable Compose fixture. Nothing is mocked
+    and this function cannot use a production origin or credentials.
+    """
+    import base64, hashlib, hmac, sys
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+    from conftest import ROOT
+    assert directus.url == 'http://directus:8055'
+    scripts = str(ROOT / 'apps/inventario/scripts')
+    if scripts not in sys.path: sys.path.insert(0, scripts)
+    from commerce_api import API
+    client = API(directus.url)
+    client.login('/auth/login', 'admin@example.com', 'Quality-Directus-local-2026!')
+    header, encoded, signature = client.token.split('.')
+    signing_key = b'quality-directus-secret-local-only'
+    encode = lambda data: base64.urlsafe_b64encode(data).decode().rstrip('=')
+    assert hmac.compare_digest(signature, encode(hmac.digest(signing_key, (header+'.'+encoded).encode(), hashlib.sha256)))
+    claims = json.loads(base64.urlsafe_b64decode(encoded+'==='))
+    claims.update(iat=int(time.time())-120, exp=int(time.time())-60)
+    encoded = encode(json.dumps(claims,separators=(',',':')).encode())
+    expired = header+'.'+encoded+'.'+encode(hmac.digest(signing_key,(header+'.'+encoded).encode(),hashlib.sha256))
+    path = '/items/books?limit=1&fields=id'
+    try:
+        with urlopen(Request(directus.url+path,headers={'Authorization':'Bearer '+expired}),timeout=40):
+            raise AssertionError('Directus accepted an expired token')
+    except HTTPError as error:
+        assert error.code == 401
+        assert json.loads(error.read())['errors'][0]['extensions']['code'] == 'TOKEN_EXPIRED'
+    client.token = expired
+    heartbeats = []
+    client.heartbeat = lambda: heartbeats.append(True)
+    assert client.call(path)['data']
+    assert client.token != expired
+    assert len(heartbeats) == 3, 'Lease must renew before rejected request, login and replay'
+
+
 def list_erp(erp,doctype,filters,fields):
     return erp.json('/api/resource/'+doctype,params={'filters':json.dumps(filters),'fields':json.dumps(fields),'limit_page_length':100})['data']
 
 
 @pytest.mark.services('erpnext','directus','medusa')
 def test_erp_native_item_creates_one_pending_book_and_inventory_without_inventing_bibliography(erp,directus,medusa,wait_for):
+    verify_expired_commerce_session(directus)
     isbn=synthetic_isbn(int(time.time()*1000)%10**9)
     code='QUALITY-ERP-'+isbn
     erp.json('/api/resource/Item',method='POST',json={'item_code':code,'item_name':code,'item_group':'Pruebas Contrato','stock_uom':'Nos','is_stock_item':1,'custom_commerce_enabled':1,'custom_commerce_isbn':isbn,'custom_commerce_mode':'stock'})
