@@ -4,7 +4,7 @@
 
 La carga autorizada Abada ya está aplicada en producción (recepción29/lote30:610válidas,5rechazos auditados,cero stock). La publicación sigue bloqueada por HTTP401 de Directus en el worker ERP; JWT medido900segundos y ciclos reinician tras~90/5231artículos. Issue190 abierta,bug,ProjectReady verificados. No es evidencia de carrera ni del422 dePR21. Caducidad precisa pendiente de prueba temporizada del cuerpo; no se alteró backend.
 
-Este cambio solo clasifica la futura ruta explícita apps/inventario/scripts/commerce_api.py como frontera ERP/Medusa y Celesa/n8n, con los mismos casos reales ya exigidos a commerce_bridge.py. No amplía comodines ni quita validaciones. La función se prepara aparte en codex/abada-commerce-auth; debe incorporar primero este PR fusionado. Colima detenido; no se reinició. Las pruebas de aplicación del arreglo requieren Docker y permanecen pendientes.
+Este cambio solo clasifica la futura ruta explícita apps/inventario/scripts/commerce_api.py como frontera ERP/Medusa y Celesa/n8n, con los casos reales de canales y recepción ya exigidos a commerce_bridge.py, y añade también el caso nativo ERP existente que ejercitará la renovación contra Directus real. No amplía comodines ni quita validaciones. La función se prepara aparte en codex/abada-commerce-auth; debe incorporar primero este PR fusionado. Colima detenido; no se reinició. Las pruebas de aplicación del arreglo requieren Docker y permanecen pendientes.
 
 
 ### Gate para inventario local en ambas librerías — 10 diciembre

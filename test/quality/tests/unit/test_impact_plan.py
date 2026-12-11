@@ -316,7 +316,7 @@ def test_known_harness_change_and_mixed_frontiers():
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
     plan = policy.plan_paths(paths+paths, read=policy.working_tree_reader(ROOT))
     assert plan['routes'] == ['celesa-intake','erp-channel','onix-event']
-    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 3
+    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 4
     assert 'storefront' in plan['services']
 
 
@@ -545,5 +545,13 @@ def test_commerce_http_client_keeps_native_erp_and_celesa_verification():
     assert plan['mode'] == 'integration'
     assert {'erp-channel', 'celesa-intake'} <= set(plan['routes'])
     assert {'apps/inventario', 'apps/libreria/backend', 'apps/integraciones/n8n'} <= set(plan['components'])
-    assert {policy.ERP_VISIBILITY, policy.CELESA_INTAKE} <= set(plan['scenarios'])
+    assert {policy.ERP_VISIBILITY, policy.ERP_NATIVE, policy.CELESA_INTAKE} <= set(plan['scenarios'])
     assert {'erpnext', 'directus', 'medusa', 'akeneo', 'onix-sync', 'n8n', 'storefront'} <= set(plan['services'])
+
+
+def test_native_erp_test_keeps_the_existing_channel_and_copy_checks():
+    plan = policy.plan_paths(['test/quality/tests/integration/test_erp.py'])
+    assert plan['mode'] == 'integration'
+    assert 'erp-channel' in plan['routes']
+    assert {policy.ERP_NATIVE, policy.ERP_VISIBILITY} <= set(plan['scenarios'])
+    assert {'erpnext', 'directus', 'medusa'} <= set(plan['services'])
