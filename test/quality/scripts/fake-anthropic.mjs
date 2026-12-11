@@ -11,6 +11,37 @@ const searchCall = {
   name: 'thema_buscar',
   input: { q: 'ficción histórica', scheme: '93' },
 };
+const batches = new Map();
+
+async function batchRejection(input) {
+  const user = input.messages.find(({ role }) => role === 'user');
+  const marker = /THEMA_QA_BATCH:([0-9a-f]{32}):([0-9a-f-]{36})/.exec(JSON.stringify(user?.content ?? ''));
+  if (!marker) return null;
+
+  const [, caseId, bookId] = marker;
+  const batch = batches.get(caseId) ?? { bookIds: [], startedTooEarly: false };
+  const { bookIds } = batch;
+  if (!bookIds.includes(bookId)) bookIds.push(bookId);
+  batches.set(caseId, batch);
+
+  // Check onix-sync's view of Directus before every subsequent model call.
+  // The original workflow sent the full batch to Claude before any of these saves.
+  if (bookId === bookIds[0]) return null;
+  const context = await fetch(`http://onix-sync:3000/thema/books/${bookIds[0]}/context`, {
+    headers: { Authorization: 'Bearer quality-local-sync-secret' },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!context.ok) return 'No se pudo leer el primer libro desde onix-sync.';
+  const result = await context.json();
+  const saved = result.current_subjects.some(({ code, is_main, origin }) =>
+    code === 'FV' && is_main && origin === 'ai'
+  );
+  if (!saved) batch.startedTooEarly = true;
+  if (batch.startedTooEarly) return 'Claude recibió otro libro antes de guardar el primero en Directus.';
+  if (bookId === bookIds[1]) return 'Fallo de Claude provocado para el segundo libro del lote.';
+  return null;
+}
+
 function invalidRequest(response, message) {
   console.log('fixture: ' + message);
   response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({
@@ -75,6 +106,12 @@ createServer(async (request, response) => {
   }
   const search = input.messages.find(({ role }) => role === 'assistant');
   if (!search) {
+    try {
+      const rejection = await batchRejection(input);
+      if (rejection) return invalidRequest(response, rejection);
+    } catch {
+      return invalidRequest(response, 'No se pudo comprobar la persistencia del primer libro del lote.');
+    }
     console.log('fixture: solicita la búsqueda Thema');
     return sendMessage(response, input, searchCall);
   }
