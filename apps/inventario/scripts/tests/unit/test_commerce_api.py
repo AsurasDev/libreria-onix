@@ -18,6 +18,31 @@ def rejected(code=401):
 
 
 class AuthenticationTests(unittest.TestCase):
+    def test_timeout_identifies_headers_or_body_without_replaying_unknown_writes_or_leaking_data(self):
+        for phase in ['response_headers', 'response_body']:
+            with self.subTest(phase=phase):
+                client = API('https://service.test'); client.token = 'private-token'
+                client._credentials = ('/auth/login', 'user', 'private-password')
+                response = Mock(wraps=Response({}))
+                response.__enter__ = Mock(return_value=response)
+                response.__exit__ = Mock(return_value=False)
+                response.read.side_effect = TimeoutError('private-password')
+                kwargs = {'side_effect': TimeoutError('private-password')} if phase == 'response_headers' else {'return_value': response}
+                with patch('commerce_api.urlopen', **kwargs) as transport:
+                    with self.assertRaisesRegex(TimeoutError, f'^POST /admin/erpnext/snapshot {phase} timed out after 40s$') as caught:
+                        client.call('/admin/erpnext/snapshot?api_key=private-key', 'POST', {'private': 'private-payload'})
+                self.assertEqual(transport.call_count, 1)
+                self.assertEqual(transport.call_args.kwargs['timeout'], 40)
+                self.assertNotIn('private', str(caught.exception))
+                self.assertTrue(caught.exception.__suppress_context__)
+
+    def test_login_timeout_never_replays_or_exposes_credentials(self):
+        client = API('https://service.test')
+        with patch('commerce_api.urlopen', side_effect=TimeoutError('private-password')) as transport:
+            with self.assertRaisesRegex(TimeoutError, '^POST /auth/login response_headers timed out after 40s$'):
+                client.login('/auth/login?api_key=private-key', 'user', 'private-password')
+        self.assertEqual(transport.call_count, 1)
+
     def test_expired_request_reauthenticates_without_bearer_and_replays_identical_payload_once(self):
         client = API('https://service.test/')
         heartbeat = Mock(); client.heartbeat = heartbeat

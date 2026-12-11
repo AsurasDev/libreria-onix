@@ -1,5 +1,16 @@
 # PROGRESS
 
+### Issue #198: caché de QA liberada y diagnóstico preparado — 11 de diciembre
+
+El usuario autorizó liberar cachés de QA sin afectar otras sesiones y continuar hasta identificar los timeouts/publicación Abada. Se consultaron chats y procesos: Thema y Akeneo ejecutan QA; no se inició otro stack. Se eliminaron por ID dos registros recuperables de un build previo de este chat (5av53ae9zf6vi2zr3hgu7q04n:1,133GB; jt7cmtevgkvy8gm5cf5sqye73:238,8MB), con guarda de último uso45min. Total informado por BuildKit1,3718GB. Contenedores, imágenes, volúmenes y datos de otras sesiones conservados; Docker no se reinició. La disponibilidad fluctúa por los otros QA; última lectura15,7GB/14,63GiB.
+
+Issue198 abierta/Ready confirmada, sin duplicados. Rama aislada codex/commerce-timeout-diagnostics en el worktree abada-commerce-auth, desde develop. Diagnóstico de TimeoutError distingue response_headers/response_body y añade método/ruta sin consulta, payload, credenciales ni excepción original. Mantiene40s y un solo envío para escrituras de resultado desconocido. 86unitarias de scripts y verify-quick BASE=origin/develop aprobaron. Gate, PR y despliegue todavía pendientes; no presentar este código local como activo.
+
+Producción: función real de fuentes ejecutada únicamente en lectura desde backend: OAuth Akeneo1,82s, producto2,12s; Directus libro0,97s y pendiente0,50s. Datos encontrados, sin error de catálogo en los tres Items observados. No se ha demostrado todavía la causa. El código dispara reconciliación directa y eventos de Item/Level con el mismo bloqueo; se contrasta esa hipótesis antes de tocar backend. Tabla workflow_execution sin registros de ese workflow en la última hora; no se usa como prueba de ausencia de ejecuciones.
+
+Siguiente: completar correlación pasiva de bloqueo/petición; cuando quede libre el QA compartido, commit, gate real, wrapper PR y CI exacto del diagnóstico. Identificar la fase/ruta con evidencia antes de corrección funcional; preservar lote Abada29/30 y cinco rechazos. Autorización onix-sync y verificación ya aplicada, no pedirla otra vez. Evidencia en .local-quality/abada-20261211 y logs timeout-unit/timeout-quick del worktree.
+
+
 ### Abada: carga aplicada; corrección de sesión en validación — 11 de diciembre
 
 La recepción CELESA-REC-00029 quedó Aplicado y el único lote CELESA-IMP-00030, Importado a las 13:28:43 Bogotá: 610 ofertas y costos actualizados, cinco códigos rechazados conservados, cero artículos nuevos, retiros o cambios de stock. Se reutilizó el CSV manual del 8 de diciembre y se preservaron sus bytes, la bibliografía y otras ofertas. No repetir esa importación.
