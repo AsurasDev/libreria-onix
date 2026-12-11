@@ -26,8 +26,16 @@ class API:
         request = Request(self.url + path,
             data=None if data is None else json.dumps(data).encode(),
             method=method, headers=headers)
-        with urlopen(request, timeout=40) as response:
-            return json.loads(response.read())
+        phase = 'response_headers'
+        try:
+            with urlopen(request, timeout=40) as response:
+                phase = 'response_body'
+                return json.loads(response.read())
+        except TimeoutError:
+            # Identify the failed operation without leaking its query, payload,
+            # credentials or the original socket exception. Never replay a POST
+            # whose result is unknown.
+            raise TimeoutError(f'{method} {path.split("?")[0]} {phase} timed out after 40s') from None
 
     @staticmethod
     def _http_error(path, method, error):

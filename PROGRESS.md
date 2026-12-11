@@ -1,5 +1,30 @@
 # PROGRESS
 
+### CI de diagnóstico #204: dependencia de unitarias ausente — 11 de diciembre, 16:30 Bogotá
+
+El gate local sobre 1a5e97d terminó 0: coberturas/Pact y tres casos reales en 165,45 s, sin omisiones. Wrapper creó PR #204. CI 48878469275 falló en cuatro unitarias existentes de recepción ERP por ModuleNotFoundError: requests; el adaptador ERP declara que solo necesita stdlib y su deps es true. No fallaron las aserciones del diagnóstico. Se añade requests 2.32.5, versión ya fijada en QA, a las dependencias de medición para que el runner limpio ejecute las mismas pruebas. La instalación aislada con Python 3.12 y solo los requirements declarados aprobó 89 unitarias ERP y 86 de scripts. verify-quick terminó 0, incluyendo 647 unitarias del gate. Se añadió la instalación de esos requirements al segundo job de CI, que corre en otro runner y no recibe paquetes en el artefacto. La segunda ejecución de verify-quick también terminó 0, con 647 unitarias del gate y 371 del backend. Falta repetir qa-pr-check sobre la nueva cabecera; no se omite ninguna suite.
+
+Diagnóstico operativo separado: Directus login 0,944 s; Medusa login 20,803 s, GET de un pedido 36,07 s y ubicaciones 12,765 s. Los tiempos HTTP registrados por Medusa coinciden con la espera del cliente; otras dos lecturas de pedidos terminaron sin respuesta. PostgreSQL tenía diez conexiones idle y ninguna consulta bloqueada en la muestra 16:24:48. Node consumió 3,89 s de CPU en 4,008 s de reloj (16:26:35), RSS ~3,7 GB. Hay saturación de un núcleo en esa muestra, todavía sin atribución a una función concreta. La hipótesis de lock persistente no se confirmó. Sin cambios de backend, datos, límites ni reimportación.
+
+
+### Issue #198: margen de disco y nuevo corte — 11 de diciembre, 16:04 Bogotá
+
+Se liberaron aproximadamente 3,78 GB de cachés BuildKit QA por ID y 6,31 GB netos adicionales de cachés host de tres copias históricas inactivas. Se comprobaron procesos, directorios de trabajo abiertos y enlaces antes de retirar dependencias ignoradas, V8 raw y caché npm. Se conservaron fuentes, cambios pendientes, informes, LCOV, recibos, dependencias de worktrees activos, contenedores, imágenes y volúmenes. Quedan 15,63 GB libres; la recomendación de 25 GB para la cadena ampliada sigue siendo superior a ese margen. Evidencia en el repositorio principal `.local-quality/abada-20261211/host-qa-cache-cleanup.json` y `cache-*-prune.stdout`.
+
+Corte real 16:02:53: recepción 29 Aplicado, único lote 30 Importado desde 13:28:43; 610 ofertas y cinco rechazos conservados. Stock, otras ofertas y bibliografía mantienen sus huellas. Medusa: 97 productos en el canal Filosófica, cero Abada y las tres muestras ausentes. No se repitió la importación. Cinco lecturas de locks Medusa dieron ausente; no confirman la hipótesis de contención. Diagnóstico 7839035 listo para gate completo, todavía sin desplegar.
+
+
+### Issue #198: caché de QA liberada y diagnóstico preparado — 11 de diciembre
+
+El usuario autorizó liberar cachés de QA sin afectar otras sesiones y continuar hasta identificar los timeouts/publicación Abada. Se consultaron chats y procesos: Thema y Akeneo ejecutan QA; no se inició otro stack. Se eliminaron por ID dos registros recuperables de un build previo de este chat (5av53ae9zf6vi2zr3hgu7q04n:1,133GB; jt7cmtevgkvy8gm5cf5sqye73:238,8MB), con guarda de último uso45min. Total informado por BuildKit1,3718GB. Contenedores, imágenes, volúmenes y datos de otras sesiones conservados; Docker no se reinició. La disponibilidad fluctúa por los otros QA; última lectura15,7GB/14,63GiB.
+
+Issue198 abierta/Ready confirmada, sin duplicados. Rama aislada codex/commerce-timeout-diagnostics en el worktree abada-commerce-auth, desde develop. Diagnóstico de TimeoutError distingue response_headers/response_body y añade método/ruta sin consulta, payload, credenciales ni excepción original. Mantiene40s y un solo envío para escrituras de resultado desconocido. 86unitarias de scripts y verify-quick BASE=origin/develop aprobaron. Gate, PR y despliegue todavía pendientes; no presentar este código local como activo.
+
+Producción: función real de fuentes ejecutada únicamente en lectura desde backend: OAuth Akeneo1,82s, producto2,12s; Directus libro0,97s y pendiente0,50s. Datos encontrados, sin error de catálogo en los tres Items observados. No se ha demostrado todavía la causa. El código dispara reconciliación directa y eventos de Item/Level con el mismo bloqueo; se contrasta esa hipótesis antes de tocar backend. Tabla workflow_execution sin registros de ese workflow en la última hora; no se usa como prueba de ausencia de ejecuciones.
+
+Siguiente: completar correlación pasiva de bloqueo/petición; cuando quede libre el QA compartido, commit, gate real, wrapper PR y CI exacto del diagnóstico. Identificar la fase/ruta con evidencia antes de corrección funcional; preservar lote Abada29/30 y cinco rechazos. Autorización onix-sync y verificación ya aplicada, no pedirla otra vez. Evidencia en .local-quality/abada-20261211 y logs timeout-unit/timeout-quick del worktree.
+
+
 ### Abada: carga aplicada; corrección de sesión en validación — 11 de diciembre
 
 La recepción CELESA-REC-00029 quedó Aplicado y el único lote CELESA-IMP-00030, Importado a las 13:28:43 Bogotá: 610 ofertas y costos actualizados, cinco códigos rechazados conservados, cero artículos nuevos, retiros o cambios de stock. Se reutilizó el CSV manual del 8 de diciembre y se preservaron sus bytes, la bibliografía y otras ofertas. No repetir esa importación.
