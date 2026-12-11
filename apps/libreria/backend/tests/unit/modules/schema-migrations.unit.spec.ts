@@ -39,7 +39,7 @@ test("Wishlist recovery expands only the import-stage schema and keeps historica
   for (const sql of statements) {
     expect(sql.toLowerCase()).toContain("if not exists")
     expect(sql).toContain('"book_import_stage"')
-    expect(sql).not.toMatch(/\b(drop|alter|insert|update|delete|truncate)\b/i)
+    expect(sql).toMatch(/^(?:create table|create (?:unique )?index) if not exists /i)
     expect(sql).not.toMatch(/"wishlist(?:_item)?"/)
   }
   expect(statements.some(sql => /create unique index/i.test(sql) && /"product_id"/.test(sql) && /deleted_at/i.test(sql))).toBe(true)
