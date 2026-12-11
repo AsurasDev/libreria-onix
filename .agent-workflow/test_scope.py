@@ -365,7 +365,7 @@ def plan_paths(paths, read=None):
                                          'bookstore_imports/bookstore_imports/api.py'}:
             apps.update(('n8n', 'medusa'))
             routes.add('celesa-intake')
-        elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
+        elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
                                           'bookstore_imports/bookstore_imports/bookstores.py',
                                           # Celesa imports decide each item's bookstore before Medusa sees it.
@@ -373,7 +373,7 @@ def plan_paths(paths, read=None):
                                           'bookstore_imports/bookstore_imports/setup.py'}:
             apps.add('medusa')
             routes.add('erp-channel')
-            if rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py',
+            if rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py',
                        'bookstore_imports/bookstore_imports/bookstores.py',
                        'bookstore_imports/bookstore_imports/setup.py',
                        'bookstore_imports/bookstore_imports/catalog.py'}:

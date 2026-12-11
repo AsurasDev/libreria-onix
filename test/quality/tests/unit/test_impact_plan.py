@@ -538,3 +538,12 @@ def test_test_tls_proxy_covers_both_stores_and_checkout():
     plan = policy.plan_paths(['test/quality/scripts/tls-proxy.cjs'])
     assert {'local-inventory', 'checkout'} <= set(plan['routes'])
     assert {'storefront', 'filosofica-storefront'} <= set(plan['services'])
+
+
+def test_commerce_http_client_keeps_native_erp_and_celesa_verification():
+    plan = policy.plan_paths(['apps/inventario/scripts/commerce_api.py'])
+    assert plan['mode'] == 'integration'
+    assert {'erp-channel', 'celesa-intake'} <= set(plan['routes'])
+    assert {'apps/inventario', 'apps/libreria/backend', 'apps/integraciones/n8n'} <= set(plan['components'])
+    assert {policy.ERP_VISIBILITY, policy.CELESA_INTAKE} <= set(plan['scenarios'])
+    assert {'erpnext', 'directus', 'medusa', 'akeneo', 'onix-sync', 'n8n', 'storefront'} <= set(plan['services'])
