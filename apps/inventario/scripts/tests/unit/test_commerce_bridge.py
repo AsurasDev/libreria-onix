@@ -48,6 +48,7 @@ class CommerceBridgeTests(unittest.TestCase):
         self.frappe.new_doc = Mock()
         self.frappe._dict = lambda **values: Document(values)
         self.frappe.db = Mock(); self.frappe.db.get_value.return_value = None
+        self.frappe.db.get_global.return_value = None
         self.context = patch.dict(sys.modules, {"frappe": self.frappe, "frappe.utils": utils})
         self.context.start()
         sys.modules.pop("commerce_bridge", None)
@@ -363,9 +364,113 @@ class CommerceBridgeTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in api.call_args_list[1:]], ["https://medusa", "https://filosofica-api"])
         self.assertEqual([call.args[0] for call in orders.call_args_list], [literaria, filosofica])
         sent = lambda backend: [call.args[2] for call in backend.call.call_args_list if call.args[0] == "/admin/erpnext/snapshot"]
-        self.assertEqual(sent(literaria), [{"isbn": ISBN, "item": "LIT", "location": "lit-loc"},
-                                           {"isbn": ISBN, "item": "BLANK", "location": "lit-loc"}])
+        self.assertEqual(sent(literaria), [{"isbn": ISBN, "item": "BLANK", "location": "lit-loc"},
+                                           {"isbn": ISBN, "item": "LIT", "location": "lit-loc"}])
         self.assertEqual(sent(filosofica), [{"isbn": ISBN, "item": "FIL", "location": "fil-loc"}])
+
+    def test_checkpoint_scope_tracks_data_targets_but_not_credentials(self):
+        targets={"literaria":("https://medusa","admin","secret")}
+        with patch.dict(os.environ,{"DIRECTUS_URL":"https://directus","ERP_WAREHOUSE":"Main"}):
+            scope=self.module.checkpoint_scope(targets)
+            self.assertEqual(scope,self.module.checkpoint_scope({"literaria":("https://medusa","new","new-secret")}))
+            self.assertNotEqual(scope,self.module.checkpoint_scope({"filosofica":targets['literaria']}))
+            self.assertNotEqual(scope,self.module.checkpoint_scope({"literaria":("https://other","admin","secret")}))
+            with patch.dict(os.environ,{"ERP_WAREHOUSE":"Other"}):
+                self.assertNotEqual(scope,self.module.checkpoint_scope(targets))
+            with patch.dict(os.environ,{"DIRECTUS_URL":"https://other"}):
+                self.assertNotEqual(scope,self.module.checkpoint_scope(targets))
+
+    def test_checkpoint_is_committed_and_invalid_state_never_skips_items(self):
+        self.assertIsNone(self.module.resume_after('scope'))
+        self.module.acknowledge_item('scope','A')
+        key,raw=self.frappe.db.set_global.call_args.args
+        self.assertEqual(key,self.module.CHECKPOINT_KEY)
+        self.assertEqual(json.loads(raw),{'version':1,'scope':'scope','last_item':'A'})
+        self.frappe.db.commit.assert_called_once()
+        self.frappe.db.get_global.return_value=raw
+        self.assertEqual(self.module.resume_after('scope'),'A')
+        with patch('builtins.print') as output:
+            self.assertIsNone(self.module.resume_after('other'))
+        self.assertIn('target_scope_changed',str(output.call_args))
+        for invalid in ['not-json','[]','null','{}','{"version":2}',
+                        json.dumps({'version':1,'scope':'scope','last_item':''}),
+                        json.dumps({'version':1,'scope':None,'last_item':'A'})]:
+            with self.subTest(invalid=invalid):
+                self.frappe.db.get_global.return_value=invalid
+                with self.assertRaisesRegex(ValueError,'no se omitieron'):
+                    self.module.resume_after('scope')
+
+    def test_cycle_resumes_after_acknowledged_prefix_and_never_acknowledges_uncertain_item(self):
+        env={"DIRECTUS_URL":"https://directus","DIRECTUS_EMAIL":"admin","DIRECTUS_PASSWORD":"password",
+             "MEDUSA_BASE_URL":"https://medusa","MEDUSA_ADMIN_EMAIL":"admin","MEDUSA_ADMIN_PASSWORD":"password"}
+        stored={};sent=[]
+        self.frappe.db.get_global.side_effect=lambda key:stored.get(key)
+        self.frappe.db.set_global.side_effect=lambda key,value:stored.update({key:value})
+        self.frappe.get_all.return_value=['C','A','B']
+        self.frappe.get_doc.side_effect=lambda _doctype,code:self.item(name=code)
+        self.module._next_fx_attempt=float('inf')
+        def backend(failure=None):
+            api=Mock()
+            def call(path,method='GET',payload=None):
+                if path=='/admin/stock-locations':return {'stock_locations':[{'name':'warehouse-co','id':'main'}]}
+                sent.append((path,payload['item']))
+                if payload['item']==failure:raise TimeoutError('uncertain response')
+                return {'result':{'status':'ok'}}
+            api.call.side_effect=call
+            return api
+        def run(failure=None,local=None):
+            with patch.dict(os.environ,env),patch.object(self.module,'API',side_effect=[Mock(),backend(failure)]), \
+                 patch.object(self.module,'sync_pending',return_value=0),patch.object(self.module,'sync_orders',return_value=0), \
+                 patch.object(self.module,'snapshot',side_effect=lambda item,_location:{'isbn':ISBN,'item':item.name}), \
+                 patch.object(self.module,'local_snapshot',return_value=local),patch.object(self.module,'ensure_book'),patch('builtins.print'):
+                return self.module.cycle()
+        with self.assertRaises(TimeoutError):run('B')
+        self.assertEqual(sent,[('/admin/erpnext/snapshot','A'),('/admin/erpnext/snapshot','B')])
+        self.assertEqual(json.loads(stored[self.module.CHECKPOINT_KEY])['last_item'],'A')
+        # A new cycle/process may finish B; already acknowledged A is not replayed.
+        sent.clear()
+        self.assertEqual(run(),0)
+        self.assertEqual(sent,[('/admin/erpnext/snapshot','B'),('/admin/erpnext/snapshot','C')])
+        self.assertIsNone(stored[self.module.CHECKPOINT_KEY])
+        sent.clear();run()
+        self.assertEqual([code for _,code in sent],['A','B','C'])
+
+    def test_local_snapshot_must_also_be_acknowledged_before_checkpoint(self):
+        env={"DIRECTUS_URL":"https://directus","DIRECTUS_EMAIL":"admin","DIRECTUS_PASSWORD":"password",
+             "MEDUSA_BASE_URL":"https://medusa","MEDUSA_ADMIN_EMAIL":"admin","MEDUSA_ADMIN_PASSWORD":"password"}
+        self.frappe.get_all.return_value=['A']
+        self.frappe.get_doc.return_value=self.item(name='A')
+        medusa=Mock();medusa.call.side_effect=[{'stock_locations':[{'name':'warehouse-co','id':'main'}]},
+                                             {'result':{'status':'ok'}},TimeoutError('local response lost')]
+        self.module._next_fx_attempt=float('inf')
+        with patch.dict(os.environ,env),patch.object(self.module,'API',side_effect=[Mock(),medusa]), \
+             patch.object(self.module,'sync_pending',return_value=0),patch.object(self.module,'sync_orders',return_value=0), \
+             patch.object(self.module,'snapshot',return_value={'isbn':ISBN}), \
+             patch.object(self.module,'local_snapshot',return_value={'isbn':ISBN}),patch.object(self.module,'ensure_book'),patch('builtins.print'):
+            with self.assertRaises(TimeoutError):self.module.cycle()
+        self.frappe.db.set_global.assert_not_called()
+
+    def test_checkpoint_commit_failure_is_not_treated_as_an_acknowledgment(self):
+        self.frappe.db.commit.side_effect=RuntimeError('database unavailable')
+        with self.assertRaisesRegex(RuntimeError,'database unavailable'):
+            self.module.acknowledge_item('scope','A')
+        self.frappe.db.commit.assert_called_once()
+
+    def test_cursor_for_removed_last_item_and_finished_pass_does_not_erase_stock(self):
+        env={"DIRECTUS_URL":"https://directus","DIRECTUS_EMAIL":"admin","DIRECTUS_PASSWORD":"password",
+             "MEDUSA_BASE_URL":"https://medusa","MEDUSA_ADMIN_EMAIL":"admin","MEDUSA_ADMIN_PASSWORD":"password"}
+        with patch.dict(os.environ,env):scope=self.module.checkpoint_scope(self.module.medusa_targets())
+        self.frappe.db.get_global.return_value=json.dumps({'version':1,'scope':scope,'last_item':'Z-removed'})
+        self.frappe.get_all.return_value=['A']
+        medusa=Mock();medusa.call.return_value={'stock_locations':[{'name':'warehouse-co','id':'main'}]}
+        self.module._next_fx_attempt=float('inf')
+        with patch.dict(os.environ,env),patch.object(self.module,'API',side_effect=[Mock(),medusa]), \
+             patch.object(self.module,'sync_pending',return_value=0),patch.object(self.module,'sync_orders',return_value=0), \
+             patch.object(self.module,'snapshot') as snapshot,patch('builtins.print'):
+            self.assertEqual(self.module.cycle(),0)
+        snapshot.assert_not_called()
+        self.frappe.db.set_global.assert_called_once_with(self.module.CHECKPOINT_KEY,None)
+        self.frappe.get_doc.assert_not_called()
 
     def test_cycle_rejects_an_unknown_bookstore(self):
         directus = Mock(); medusa = Mock()

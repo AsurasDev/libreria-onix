@@ -1,5 +1,12 @@
 # PROGRESS
 
+### Recuperación durable de #198 preparada — 11 de diciembre, 18:12 Bogotá
+
+Worktree `commerce-durable-progress`, rama `codex/commerce-durable-progress`, base `b692112` (#208 ya desplegado; #205 cerrada con tabla/marcador presentes y orígenes públicos 200). El puente guarda el último artículo confirmado en DefaultValue nativo y recorre nombres de Item en orden estable. Solo avanza tras ambos snapshots y commit; errores no confirman el artículo incierto. Se mantienen lease/escritor único, 40 s y política HTTP existente. Pasada completa limpia solo el checkpoint; cambios anteriores a su posición esperan la siguiente pasada completa. Documento `docs/validaciones/commerce-cursor-198-2026-12-11.md` registra el límite; no se presenta como cola urgente ni mejora de rendimiento.
+
+Primer quick aprobó (91 unitarias scripts y 373 backend), después se añadió prueba de fallo de commit y se repite antes del gate. QA full propio se está preparando para prueba focalizada de persistencia entre procesos y respuesta perdida después de aceptación, con reserva/stock/precio nativos; no duplicar ese stack. Publicación de Abada todavía pendiente; conservar recepción 29/lote 30 y las 150 incidencias de metadatos aparte. Falta prueba focalizada, commit final, quick/gate, PR/CI y despliegue. Sin recuperación manual ni stock falso productivo.
+
+
 ### Recuperación del esquema de Wishlist — 11 de diciembre, 17:26 Bogotá
 
 La política [#206](https://github.com/AsurasDev/libreria-onix/pull/206) se fusionó en `8b773e143b3ac05fedeb92d97b794ae8bedf2e30` tras tres checks exactos aprobados. El diagnóstico [#204](https://github.com/AsurasDev/libreria-onix/pull/204) se fusionó en `ae9f731ab6fb5b9b54b072dd3fd88912865953e8`; falta observar su versión y resultados productivos.
