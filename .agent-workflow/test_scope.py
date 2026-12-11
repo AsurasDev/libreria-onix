@@ -292,6 +292,14 @@ def plan_paths(paths, read=None):
             # Shared Railway config of the three store services; no component owns it.
             apps.update(STORES)
             continue
+        if path in {'test/quality/paths.json', 'test/quality/scripts/seed-medusa.cjs'}:
+            apps.add('gate')
+            routes.update(CASES)
+            continue
+        if path == 'test/quality/scripts/tls-proxy.cjs':
+            apps.add('gate')
+            routes.update(('checkout', 'local-inventory'))
+            continue
         if path == 'test/quality/compose.yaml':
             # Defines every service of every route, so any edit reruns all of them.
             apps.add('gate')

@@ -525,3 +525,16 @@ def test_local_guard_keeps_existing_cross_store_payment_and_used_stock_checks():
     plan = policy.plan_paths(['apps/libreria/backend/src/migration-scripts/local-inventory-guard.ts'])
     assert {'local-inventory', 'checkout', 'store-api', 'erp-channel', 'used-event'} <= set(plan['routes'])
     assert {'literaria', 'filosofica', 'segundazo'} <= set(plan['pacts'])
+
+
+@pytest.mark.parametrize('path', ['test/quality/paths.json', 'test/quality/scripts/seed-medusa.cjs'])
+def test_quality_store_configuration_exercises_every_existing_route(path):
+    plan = policy.plan_paths([path])
+    assert set(plan['routes']) == set(policy.CASES)
+    assert set(plan['scenarios']) == {node for nodes in policy.CASES.values() for node in nodes}
+
+
+def test_test_tls_proxy_covers_both_stores_and_checkout():
+    plan = policy.plan_paths(['test/quality/scripts/tls-proxy.cjs'])
+    assert {'local-inventory', 'checkout'} <= set(plan['routes'])
+    assert {'storefront', 'filosofica-storefront'} <= set(plan['services'])
