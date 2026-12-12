@@ -1,5 +1,15 @@
 # PROGRESS
 
+### Evaluador de calidad de Akeneo en Railway — 11 de diciembre
+
+El usuario eligió un servicio programado de Railway para recuperar la puntuación. Se definió `Akeneo Data Quality` con la imagen del PIM y las conexiones del Akeneo existente, cada hora al minuto 10. El plan de solo lectura sobre producción propuso crear un servicio, con cero cambios y cero eliminaciones.
+
+QA nativo en Akeneo, MySQL y Elasticsearch reales. Una ficha histórica sin criterios guardó A con la inicialización y una ficha nueva guardó A con la ejecución incremental. El API confirmó ambas notas en `ecommerce/en_US` y la repetición conservó las dos puntuaciones. Una base inaccesible devolvió código 255 y un Elasticsearch inaccesible devolvió 1 al detectar el error de preparación que Akeneo registraba con código 0. Evidencia `.local-quality/akeneo-cron/native-qa.json`.
+
+El PR previo de clasificación [#199](https://github.com/AsurasDev/libreria-onix/pull/199) se fusionó en `2fb90bcc`. Sobre `54e7a07`, `make verify-quick BASE=origin/develop` y `make qa-pr-check BASE=origin/develop` terminaron con código 0. El gate acreditó 100 % de líneas, ramas y funciones de PIM y el escenario real Directus → Akeneo en 2,96 s. Evidencia `.local-quality/akeneo-cron/qa-pr-check.log` y `.local-quality/reports/impact.xml`. El gate reinició otro stack de QA local que compartía el nombre fijo `literaria-quality`, sin efecto en producción.
+
+Siguiente paso: abrir el PR de la implementación, verificar los tres checks del mismo SHA y completar la fusión con la autorización de producción exigida para el despliegue web. La inicialización y activación del cron en producción corresponden a la persona operadora. El procedimiento está en `apps/pim/README.md`.
+
 ### #198: prueba cruzada final aprobada — 11 de diciembre, 18:38 Bogotá
 
 Código `74fb2a3`, quick 0 (93 scripts/373 backend). Prueba nativa entre tres procesos con A Filosófica y B/C Literaria aprobada, incluyendo checkpoint con librería, respuesta perdida después de aceptación, stock 2/reserva 1/precio 10.000 COP e IDs sin cambios y sobre-reserva 400. El rechazo previo era un canal Filo ausente en QA: se capturó, se configuró un canal real mediante overlay aislado y se repitió sin cambiar backend ni aserciones. El fixture y daemon se restauraron. Evidencia `.local-quality/cursor-proof.json`, `cursor-qa-channel.json` y `cursor-group-proof-driver-3.log` del worktree.

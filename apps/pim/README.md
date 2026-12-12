@@ -97,6 +97,50 @@ The runtime also disables PHP-FPM's `clear_env` setting. Without that change,
 CLI installation commands see Railway's variables but web requests fall back
 to the distribution's `.env` hosts (`mysql` and `elasticsearch`).
 
+## Calificación programada en Railway
+
+`railway-data-quality.ts` define el servicio **Akeneo Data Quality** en
+`libreria-medusa`. Reutiliza la imagen de `apps/pim` y las variables de
+conexión del servicio Akeneo. Railway lo inicia cada hora al minuto 10 y el
+contenedor termina cuando se agotan las evaluaciones pendientes. La misma
+imagen sigue sirviendo el PIM web mediante su arranque habitual.
+
+La persona operadora puede activar el servicio después de fusionar y verificar
+el despliegue de Akeneo desde `develop`. Desde la raíz del monorepo, prepara
+el SDK de Railway en un directorio local y revisa el plan para el proyecto y
+entorno elegidos. Usa el ID del proyecto `libreria-medusa` como
+`AKENEO_RAILWAY_PROJECT_ID` y el ID del entorno como `AKENEO_RAILWAY_ENV_ID`.
+
+```sh
+mkdir -p .local-quality/akeneo-railway-iac
+npm install railway@3.22.0 --prefix .local-quality/akeneo-railway-iac --no-save --no-package-lock
+cp apps/pim/railway-data-quality.ts .local-quality/akeneo-railway-iac/
+cd .local-quality/akeneo-railway-iac
+railway config plan --file railway-data-quality.ts --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID"
+```
+
+En la primera activación, el plan debe mostrar una creación y cero cambios o
+eliminaciones. Inicializa una vez las evaluaciones del catálogo existente y
+espera a que el comando termine antes de activar el horario.
+
+```sh
+railway ssh --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID" --service Akeneo -- /usr/local/bin/akeneo-data-quality initialize
+```
+
+Cuando la inicialización termine con código 0 y una ficha existente muestre
+su nota, aplica el plan y confirma el horario en Railway.
+
+```sh
+railway config apply --file railway-data-quality.ts --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID"
+railway cron list --project "$AKENEO_RAILWAY_PROJECT_ID" --environment "$AKENEO_RAILWAY_ENV_ID" --service "Akeneo Data Quality"
+```
+
+Comprueba una nota A–E de una ficha existente y, tras un ciclo programado,
+la de una ficha nueva o modificada para el canal e idioma que corresponden.
+El API de productos devuelve las notas con `with_quality_scores=true`.
+[Infraestructura como código en Railway](https://docs.railway.com/infrastructure-as-code)
+· [Tareas programadas en Railway](https://docs.railway.com/cron-jobs)
+
 ## Integración ONIX → Akeneo → Medusa
 
 El catálogo ONIX en Directus, sus migraciones y el servicio que sincroniza hacia

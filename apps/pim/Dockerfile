@@ -98,6 +98,7 @@ COPY --from=build --chown=www-data:www-data /srv/pim /srv/pim
 COPY docker/nginx.conf.template /etc/nginx/nginx.conf.template
 COPY docker/supervisord.conf /etc/supervisor/conf.d/akeneo.conf
 COPY docker/entrypoint.sh /usr/local/bin/akeneo-entrypoint
+COPY --chmod=0755 docker/data-quality.sh /usr/local/bin/akeneo-data-quality
 
 RUN chmod +x /usr/local/bin/akeneo-entrypoint \
     && mkdir -p /run/php /run/nginx /srv/pim/var \
