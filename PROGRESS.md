@@ -1,5 +1,30 @@
 # PROGRESS
 
+### #198: gate final del diagnóstico aprobado — 11 de diciembre, 22:00 Bogotá
+
+Cabecera6f70b3c0389cbd5a46d34bbdb44d3964b396d1fc. Quick y qa-pr-check0;383 pruebas backend, coberturas Medusa98,17/91,56/96,26% y ERP96,55/90,38/98,41% (líneas/ramas/funciones). Plan final íntegro:ERP+Medusa, dos casos nativos aprobados4,212s/9,676s, cero omisiones. QA38190 terminó0 y retiró su stack; el lector81093 terminó0. Ocho fases completas en cada uno de cuatro snapshots,80 eventos con correlación real y formatos seguros. Evidencia .local-quality/snapshot-diagnostics/native-phase-proof.json, logs y JUnit.
+
+Se actualizan solo documentos de registro después del gate; las fuentes ejecutables y el plan no cambian, conforme a la excepción de recibo. Siguiente: crear PR por make pr --draft --fill, comprobar checks sobre su cabecera exacta y fusionar a develop con la autorización del pipeline. Luego leer fases productivas antes de corregir comportamiento y continuar hasta los tres originales. El diagnóstico no cierra #198 ni publica por sí solo los pendientes.
+
+
+### #198: diagnóstico acotado a endpoint y fuentes — 11 de diciembre, 21:54 Bogotá
+
+El gate de 3881cfa terminó 130 por interrupción controlada del único grupo QA 80257, cwd verificado. Su finally retiró su propio stack; Docker no se reinició. La política de la base seleccionaba tres pruebas de inventario local que aún no existen en develop. No se omiten ni se cambia la política. Se conservan sin modificaciones desde la base reconcile-inventory-book.ts, types.ts y su test, y se instrumentan snapshot/route.ts y sources.ts con helper en la frontera ya clasificada inventory-book. AsyncLocalStorage mantiene correlación; no cambia el input del workflow. La espera antes de consultar fuentes todavía puede ser lock o placeholder.
+
+El quick/gate del alcance anterior no acreditan el código final. Siguiente: guardar el nuevo alcance, comprobar el plan calculado por la política y repetir quick y qa-pr-check completos. No crear PR sin recibo vigente. Fuente de verdad productiva sigue siendo el lote 29/30 y los originales pendientes; no importar ni sincronizar manualmente. Informe actualizado docs/validaciones/issue-198-diagnostico-fases-2026-12-11.md.
+
+
+### #198: diagnóstico por fases preparado — 11 de diciembre, 21:38 Bogotá
+
+Rama codex/abada-snapshot-diagnostics, base60c5919. Snapshot y reconciliación emiten fases correlacionadas seguras, eventos pending a10s y tipo/código de error sin mensajes/credenciales. No cambia reintentos, locks, publicación, precios ni stock. Quick final terminó0:381 unitarias Medusa, más lint/tipos y checks seleccionados ERP/Filo/Lit. Se reutilizan dependencias QA con lockfile idéntico y autoinstalación pnpm en warn para no purgar otra instalación por el path.
+
+Producción continúa en el lote29/30 sin reimportación: checkpoint384,208 de460 completos publicados a21:34:47, tres originales aún ausentes. El observador terminó5 por estancamiento. Se preparó diagnóstico porque también se observaron tres ready→fetch failed→draft, fuentes posteriormente completas y demoras API/ocupación Node; todavía no hay causa CPU única. Comentario de #198: https://github.com/AsurasDev/libreria-onix/issues/198#issuecomment-7642491713, abierta Ready y leído de vuelta.
+
+El primer qa-pr-check terminó2 antes de Docker: faltaba c8 en el worktree nuevo. Backend e inventario superaron90%; Filo/Lit no se ejecutaron y no se aprueban. Se instaló test/unit-coverage con npm ci y su lock versionado; se repite el gate completo.
+
+Siguiente: guardar commit y ejecutar qa-pr-check con el plan íntegro (ERP/Medusa/Filo/Lit, dos Pact, seis escenarios reales). Solo entonces wrapper PR borrador, checks exactos y fusión autorizada a develop. Leer fases del runtime nuevo y corregir la causa verificada; mantener las tres muestras originales como aceptación y nunca repetir CSV ni forzar recuperación productiva. Informe docs/validaciones/issue-198-diagnostico-fases-2026-12-11.md.
+
+
 ### Evaluador de calidad de Akeneo en Railway — 11 de diciembre
 
 El usuario eligió un servicio programado de Railway para recuperar la puntuación. Se definió `Akeneo Data Quality` con la imagen del PIM y las conexiones del Akeneo existente, cada hora al minuto 10. El plan de solo lectura sobre producción propuso crear un servicio, con cero cambios y cero eliminaciones.

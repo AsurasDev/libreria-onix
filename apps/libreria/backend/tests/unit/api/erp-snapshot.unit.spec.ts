@@ -1,5 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows"
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { POST } from "../../../src/api/admin/erpnext/snapshot/route"
 import { reconcileInventoryBookWorkflow } from "../../../src/workflows/inventory-book"
 
@@ -21,9 +22,10 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const update = jest.fn().mockResolvedValue({})
   jest.mocked(reconcileInventoryBookWorkflow).mockReturnValue({ run: reconcile } as never)
   jest.mocked(updateProductVariantsWorkflow).mockReturnValue({ run: update } as never)
-  const req = { body, scope: { resolve: () => inventory } } as unknown as MedusaRequest
+  const logger = { info: jest.fn() }
+  const req = { body, scope: { resolve: (key: string) => key === ContainerRegistrationKeys.LOGGER ? logger : inventory } } as unknown as MedusaRequest
   const response = { status: jest.fn().mockReturnThis(), json: jest.fn() }
-  return { body, inventory, req, res: response as unknown as MedusaResponse, response, reconcile, update }
+  return { body, inventory, req, res: response as unknown as MedusaResponse, response, reconcile, update, logger }
 }
 
 test("invalid ERP identity, money, quantities and lead times are rejected before any write", async () => {
@@ -53,7 +55,13 @@ test("native snapshots create absolute levels and allow backorders only for conf
   }) })
   expect(state.inventory.createInventoryLevels).toHaveBeenCalledWith({ inventory_item_id: "inventory", location_id: "warehouse", stocked_quantity: 2 })
   expect(state.update).toHaveBeenCalledWith({ input: { product_variants: [{ id: "variant", manage_inventory: true, allow_backorder: true }] } })
+  const events = state.logger.info.mock.calls.map(([line]) => JSON.parse(line))
   expect(state.reconcile).toHaveBeenCalledWith({ input: { inventoryItemId: "inventory" } })
+  expect(events.filter(event => event.state === "completed").map(event => event.phase)).toEqual([
+    "snapshot.inventory_lookup", "snapshot.inventory_write", "snapshot.level_lookup", "snapshot.level_write",
+    "snapshot.reconcile", "snapshot.variant_policy",
+  ])
+  expect(new Set(events.map(event => event.trace_id)).size).toBe(1)
   const existing = fixture({ bookstore_id: "filosofica", sku: `filosofica-${isbn}`, approved_price: null })
   existing.inventory.listInventoryItems.mockResolvedValue([{ id: "existing", metadata: { retained: true, erpnext_item_code: "erp-book" } }])
   existing.inventory.listInventoryLevels.mockResolvedValue([{ id: "level" }])

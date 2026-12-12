@@ -4,6 +4,7 @@ import {
   DirectusAssetReference,
   DirectusBookParties,
 } from "./types"
+import { traceBookSource } from "./commerce-trace"
 
 type FetchLike = typeof fetch
 type AkeneoValue = { data?: unknown; locale?: string | null; scope?: string | null }
@@ -331,7 +332,7 @@ async function akeneoAccessToken(fetchImpl: FetchLike): Promise<string> {
   return body.access_token
 }
 
-export async function fetchAkeneoBook(
+async function fetchAkeneoBookData(
   isbn: string,
   fetchImpl: FetchLike = fetch
 ): Promise<AkeneoBook | null> {
@@ -347,7 +348,7 @@ export async function fetchAkeneoBook(
   return mapAkeneoProduct((await response.json()) as AkeneoResource)
 }
 
-export async function fetchDirectusBookParties(
+async function fetchDirectusBookPartiesData(
   isbn: string,
   fetchImpl: FetchLike = fetch,
   requireEnrichment = false
@@ -400,6 +401,14 @@ export async function fetchDirectusBookParties(
     resource.enrichment_status = row?.book_id === resource.id ? row!.extraction_status : "pending"
   }
   return resource ? mapDirectusBook(resource) : null
+}
+
+export function fetchAkeneoBook(isbn: string, fetchImpl: FetchLike = fetch): Promise<AkeneoBook | null> {
+  return traceBookSource("source.akeneo", isbn, () => fetchAkeneoBookData(isbn, fetchImpl))
+}
+
+export function fetchDirectusBookParties(isbn: string, fetchImpl: FetchLike = fetch, requireEnrichment = false): Promise<DirectusBookParties | null> {
+  return traceBookSource("source.directus", isbn, () => fetchDirectusBookPartiesData(isbn, fetchImpl, requireEnrichment))
 }
 
 export function determineCatalogStatus(input: {
