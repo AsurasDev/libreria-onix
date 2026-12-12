@@ -4,9 +4,11 @@ import { randomUUID } from "node:crypto"
 
 type Logger = { info(message: string): void }
 type Context = { trace_id?: string; isbn?: string }
+export type CatalogSourcePhase = "source.akeneo" | "source.directus"
+type SourceTracePhase = CatalogSourcePhase | `${CatalogSourcePhase}.retry`
 type Phase = "snapshot.inventory_lookup" | "snapshot.inventory_write" | "snapshot.level_lookup" |
   "snapshot.level_write" | "snapshot.reconcile" | "snapshot.variant_policy" |
-  "source.akeneo" | "source.directus"
+  SourceTracePhase
 const traceContext = new AsyncLocalStorage<Context>()
 
 /** Diagnostics never include exception messages, URLs, headers, bodies or credentials. */
@@ -51,7 +53,7 @@ export function commerceTrace(logger: Logger, context: Context) {
 }
 
 /** Scheduled/subscriber reads get their own ID; an inline snapshot keeps its correlation. */
-export function traceBookSource<T>(phase: "source.akeneo" | "source.directus", isbn: string, operation: () => Promise<T>) {
+export function traceBookSource<T>(phase: SourceTracePhase, isbn: string, operation: () => Promise<T>) {
   const context = traceContext.getStore() ?? { trace_id: randomUUID() }
   return commerceTrace(console, { ...context, isbn })(phase, operation)
 }

@@ -1,6 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { POST } from "../../../src/api/admin/erpnext/snapshot/route"
 import { reconcileInventoryBookWorkflow } from "../../../src/workflows/inventory-book"
 
@@ -22,10 +22,11 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const update = jest.fn().mockResolvedValue({})
   jest.mocked(reconcileInventoryBookWorkflow).mockReturnValue({ run: reconcile } as never)
   jest.mocked(updateProductVariantsWorkflow).mockReturnValue({ run: update } as never)
+  const events = { releaseGroupedEvents: jest.fn().mockResolvedValue(undefined) }
   const logger = { info: jest.fn() }
-  const req = { body, scope: { resolve: (key: string) => key === ContainerRegistrationKeys.LOGGER ? logger : inventory } } as unknown as MedusaRequest
+  const req = { body, scope: { resolve: (key: string) => key === ContainerRegistrationKeys.LOGGER ? logger : key === Modules.EVENT_BUS ? events : inventory } } as unknown as MedusaRequest
   const response = { status: jest.fn().mockReturnThis(), json: jest.fn() }
-  return { body, inventory, req, res: response as unknown as MedusaResponse, response, reconcile, update, logger }
+  return { body, inventory, req, res: response as unknown as MedusaResponse, response, reconcile, update, logger, events }
 }
 
 test("invalid ERP identity, money, quantities and lead times are rejected before any write", async () => {
@@ -52,8 +53,8 @@ test("native snapshots create absolute levels and allow backorders only for conf
   expect(state.inventory.createInventoryItems).toHaveBeenCalledWith({ sku: isbn, metadata: expect.objectContaining({
     erpnext_item_code: "erp-book", erpnext_stocked_quantity: 2, erpnext_supplier_available: true,
     erpnext_metadata_workflow: "publisher", erpnext_supply_origin: "import",
-  }) })
-  expect(state.inventory.createInventoryLevels).toHaveBeenCalledWith({ inventory_item_id: "inventory", location_id: "warehouse", stocked_quantity: 2 })
+  }) }, expect.objectContaining({ eventGroupId: expect.stringMatching(/^erpnext-snapshot-v1:/) }))
+  expect(state.inventory.createInventoryLevels).toHaveBeenCalledWith({ inventory_item_id: "inventory", location_id: "warehouse", stocked_quantity: 2 }, expect.objectContaining({ eventGroupId: expect.stringMatching(/^erpnext-snapshot-v1:/) }))
   expect(state.update).toHaveBeenCalledWith({ input: { product_variants: [{ id: "variant", manage_inventory: true, allow_backorder: true }] } })
   const events = state.logger.info.mock.calls.map(([line]) => JSON.parse(line))
   expect(state.reconcile).toHaveBeenCalledWith({ input: { inventoryItemId: "inventory" } })
@@ -66,8 +67,8 @@ test("native snapshots create absolute levels and allow backorders only for conf
   existing.inventory.listInventoryItems.mockResolvedValue([{ id: "existing", metadata: { retained: true, erpnext_item_code: "erp-book" } }])
   existing.inventory.listInventoryLevels.mockResolvedValue([{ id: "level" }])
   await POST(existing.req, existing.res)
-  expect(existing.inventory.updateInventoryItems).toHaveBeenCalledWith({ id: "existing", metadata: expect.objectContaining({ retained: true, bookstore_id: "filosofica" }) })
-  expect(existing.inventory.updateInventoryLevels).toHaveBeenCalledWith({ inventory_item_id: "existing", location_id: "warehouse", stocked_quantity: 2 })
+  expect(existing.inventory.updateInventoryItems).toHaveBeenCalledWith({ id: "existing", metadata: expect.objectContaining({ retained: true, bookstore_id: "filosofica" }) }, expect.objectContaining({ eventGroupId: expect.stringMatching(/^erpnext-snapshot-v1:/) }))
+  expect(existing.inventory.updateInventoryLevels).toHaveBeenCalledWith({ inventory_item_id: "existing", location_id: "warehouse", stocked_quantity: 2 }, expect.objectContaining({ eventGroupId: expect.stringMatching(/^erpnext-snapshot-v1:/) }))
   expect(existing.update.mock.calls[0][0].input.product_variants[0].allow_backorder).toBe(false)
 })
 
@@ -85,7 +86,7 @@ test("used copies require their own identity, uploaded photo, condition and zero
     inventory_images: [{ file_id: "photo", url: "https://inventory.invalid/files/photo.jpg" }] }
   const valid = fixture(used)
   await POST(valid.req, valid.res)
-  expect(valid.inventory.createInventoryItems).toHaveBeenCalledWith(expect.objectContaining({ sku: "segundazo-copy" }))
+  expect(valid.inventory.createInventoryItems).toHaveBeenCalledWith(expect.objectContaining({ sku: "segundazo-copy" }), expect.objectContaining({ eventGroupId: expect.stringMatching(/^erpnext-snapshot-v1:/) }))
   expect(valid.update.mock.calls[0][0].input.product_variants[0].allow_backorder).toBe(false)
   for (const change of [{ stocked_quantity: 2 }, { stocked_quantity: 0.5 }, { mode: "on_demand" }, { condition_description: "" }, { inventory_images: [] }]) {
     const state = fixture({ ...used, ...change })
@@ -114,6 +115,27 @@ describe("dedicated bookstore backend", () => {
     const state = fixture({ bookstore_id: "filosofica", sku: `filosofica-${isbn}` })
     await POST(state.req, state.res)
     expect(state.response.status).not.toHaveBeenCalledWith(409)
-    expect(state.inventory.createInventoryItems).toHaveBeenCalledWith(expect.objectContaining({ sku: `filosofica-${isbn}` }))
+    expect(state.inventory.createInventoryItems).toHaveBeenCalledWith(expect.objectContaining({ sku: `filosofica-${isbn}` }), expect.objectContaining({ eventGroupId: expect.stringMatching(/^erpnext-snapshot-v1:/) }))
   })
+})
+
+
+test("snapshot groups only its writes and releases events before acknowledging", async () => {
+  const state = fixture()
+  await POST(state.req, state.res)
+  const context = state.inventory.createInventoryItems.mock.calls[0][1]
+  expect(state.inventory.createInventoryLevels.mock.calls[0][1]).toEqual(context)
+  expect(state.events.releaseGroupedEvents).toHaveBeenCalledWith(context.eventGroupId)
+  expect(state.reconcile.mock.invocationCallOrder[0]).toBeLessThan(state.events.releaseGroupedEvents.mock.invocationCallOrder[0])
+  expect(state.events.releaseGroupedEvents.mock.invocationCallOrder[0]).toBeLessThan(state.response.json.mock.invocationCallOrder[0])
+  expect(state.inventory.createInventoryItems.mock.calls[0][0].metadata).not.toHaveProperty("erpnext_reconciliation_owner")
+})
+
+test("failed snapshot releases its native events without acknowledging the ERP cursor", async () => {
+  const state = fixture()
+  const failure = new Error("native reconcile failed")
+  state.reconcile.mockRejectedValueOnce(failure)
+  await expect(POST(state.req, state.res)).rejects.toBe(failure)
+  expect(state.events.releaseGroupedEvents).toHaveBeenCalledTimes(1)
+  expect(state.response.json).not.toHaveBeenCalled()
 })

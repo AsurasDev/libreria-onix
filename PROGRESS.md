@@ -6,6 +6,10 @@ Rama codex/abada-local-channel-policy, base2649086. Clasifica cuatro superficies
 
 Diagnóstico de95b8771 confirmado con cuerpos y SQL:750ms de demora controlada SOLO en restauración de canal QA; dos clientes observaron canales vacíos y recibieron422 mientrasprimeraHTTP200. Transacciones1113/1114 y horas00:11:20,883→21,645, prueba real. Tres repeticiones focales ordinarias antes pasaron, por lo que el fallo es de concurrencia. No backend modificado aún. Appabada-single-reconcile conserva95b y gate5/6fallido, sin PR ni aprobación. No hay stackQA activo después del diagnóstico. Observador33681/lector g5:170 sigue solo lectura, ninguna reimportación. Siguiente: política+gate+CImerge; luego protección por locks de lecturas del canal y regresión controlada, quick/gate25 y publicación hasta originales.
 
+### #198: responsabilidad por evento preparada — 11 de diciembre, 23:22 Bogotá
+
+Base26490867 tras fusionar PR215. Worktree abada-single-reconcile, rama codex/abada-single-reconcile. Cambio usa eventGroupId nativo UUID solo de la petición; finalmente libera todos los eventos y el subscriber evita esa ejecución duplicada. Eventos posteriores/local/reservas siguen normales; no hay marcador persistente. Recuperación única de lecturas/autenticación ante transporte conocido; HTTP/metadatos/cancelación siguen rechazando y no se reintentan escrituras de negocio. Prueba nativa versionada TCP real + Directus/Akeneo y HTTP401/403 obligatoria en el plan de seis escenarios y PactLit. Quick íntegro activo76437; anteriores fallos de dependencias/lint/narrowing corregidos, no aprobados. Sin otro stackQA. Observador productivo33681/lector g5:170 único y originales aún pendientes. Siguiente: quick0, commit, qa-pr-check y captura nativa por fase; PR wrapper solo si recibo válido.
+
 
 ### #198: clasificación validada antes de corregir — 11 de diciembre, 23:14 Bogotá
 
