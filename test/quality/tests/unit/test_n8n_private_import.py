@@ -109,7 +109,8 @@ def test_restart_handoff_stops_only_onix_after_http_acceptance(tmp_path):
         if args[0] == 'run':
             name = next(arg.split('=', 1)[1] for arg in args if arg.startswith('QUALITY_THEMA_RESTART='))
             handoff = tmp_path / name
-            (handoff/'subject').write_text(subject)
+            (handoff/'subject.new').write_text(subject)
+            (handoff/'subject.new').rename(handoff/'subject')
             deadline = time.monotonic() + 3
             while not (handoff/'restarted').exists() and time.monotonic() < deadline:
                 time.sleep(.01)
