@@ -7,3 +7,9 @@ La base no clasifica el subscriber reconcile-inventory-book.ts. Este primer camb
 El runner prepara las mismas guardas y comprobaciones nativas de inventario local que la suite ERP/full antes de esos casos. Si un prerrequisito falla, no ejecuta ni aprueba los escenarios y retira su stack. Se conservan los rechazos de rutas desconocidas y toda la política vigente para cambios del inventario local. Una prueba verifica mediante AST que los seis nodos registrados existen, para evitar depender de escenarios futuros ausentes.
 
 Quick:657 unitarias aprobadas. La validación nativa del plan candidato y qa-pr-check están pendientes; no se marca completado antes de esas pruebas. No se usan identidades ni servicios productivos en QA.
+
+## Validación de preparación y alcance
+
+El plan candidato del subscriber se ejecutó en el commit 23056a7 sobre aplicaciones sin modificar de la base 221c6913: seis escenarios reales aprobados en 200,84 s, sin fallos ni omisiones, y Pact de Literaria generado y verificado contra Medusa. Las comprobaciones nativas previas de inventario local aprobaron 9/9; finalmente se retiró el stack propio. Esta evidencia caracteriza el preparador y las aplicaciones de esa revisión; la implementación deberá repetir el plan sobre su propia cabecera.
+
+Después se registró también la ruta exacta del futuro script test/quality/scripts/test-inventory-source-recovery.cjs. No se añadió aún ese archivo ni se declaró un escenario futuro inexistente. La selección del subscriber y el preparador no cambiaron. Quick final: 659 unitarias, código 0. La aprobación formal de este PR depende de qa-pr-check sobre su commit final; no se usa la ejecución anterior como recibo de nuevas fuentes.

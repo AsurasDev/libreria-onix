@@ -313,6 +313,11 @@ def plan_paths(paths, read=None):
             apps.add('gate')
             routes.update(('checkout', 'local-inventory'))
             continue
+        if path == 'test/quality/scripts/test-inventory-source-recovery.cjs':
+            # Register the native fault proof before its implementation lands.
+            apps.update(('gate', 'erp', 'medusa'))
+            routes.update(('erp-channel', 'celesa-intake', 'inventory-events'))
+            continue
         if path == 'test/quality/compose.yaml':
             # Defines every service of every route, so any edit reruns all of them.
             apps.add('gate')

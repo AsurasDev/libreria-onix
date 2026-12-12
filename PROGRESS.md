@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: clasificación completa lista para gate — 11 de diciembre, 23:06 Bogotá
+
+El baseline candidato sobre23056a7 terminó0:seis escenarios reales200,84s, cero fallos/omisiones, PactLit consumidor/proveedor y prepruebas locales9/9. Limpió su stack; sesión58526 terminada. Esta ejecución caracteriza ese preparador con appbase221c6913; no acredita otra revisión. Después se clasificó la ruta exacta del futuro test-inventory-source-recovery.cjs (todavía no agregado), sin cambiar la selección del subscriber ni sus prerrequisitos. Quick actual0/659 unitarias.
+
+Siguiente: guardar cambios y ejecutar qa-pr-check del commit final; wrapperPR separado a develop, checks exactos/fusión. Solo después se abrirá el cambio de aplicación y se repetirá el plan sobre su cabecera con prueba nativa de recuperación. La regla no relaja rutas locales ni acepta vecinos desconocidos.
+
+
 ### #198: clasificación previa del subscriber de inventario — 11 de diciembre, 22:51 Bogotá
 
 Las trazas de #213 confirman dos consultas a cada fuente por snapshot, tanto en cuatro casos reales de QA (80 eventos/4 traces) como en producción (8105/7767/10040/14072ms de snapshot.reconcile para9788417301569/1576/1583/1590). El evento de inventario y la petición HTTP reconcilian el mismo artículo. No se presenta esto como causa única de todos los40s; transporte de Directus/Akeneo también registró ETIMEDOUT. No hay reimportación.

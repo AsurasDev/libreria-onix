@@ -572,12 +572,19 @@ def test_commerce_http_client_keeps_native_erp_and_celesa_verification():
     assert {'erpnext', 'directus', 'medusa', 'akeneo', 'onix-sync', 'n8n', 'storefront'} <= set(plan['services'])
 
 
-def test_inventory_event_handler_keeps_native_producers_local_reservations_and_contract():
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/src/subscribers/reconcile-inventory-book.ts',
+    'test/quality/scripts/test-inventory-source-recovery.cjs',
+])
+def test_inventory_event_handler_keeps_native_producers_local_reservations_and_contract(path):
     import ast
-    plan = policy.plan_paths(['apps/libreria/backend/src/subscribers/reconcile-inventory-book.ts'])
+    plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
-    assert set(plan['components']) == {'apps/inventario', 'apps/integraciones/n8n',
+    components = {'apps/inventario', 'apps/integraciones/n8n',
         'apps/libreria/backend', 'apps/libreria/frontends/literaria'}
+    if path.startswith('test/'):
+        components.add('test/quality')
+    assert set(plan['components']) == components
     assert set(plan['routes']) == {'erp-channel', 'celesa-intake', 'inventory-events'}
     assert plan['pacts'] == ['literaria']
     assert set(plan['services']) == {'directus', 'akeneo', 'onix-sync', 'medusa',
@@ -592,8 +599,12 @@ def test_inventory_event_handler_keeps_native_producers_local_reservations_and_c
                    for item in tree.body), node
 
 
-def test_inventory_event_registration_does_not_admit_an_unknown_subscriber():
-    plan = policy.plan_paths(['apps/libreria/backend/src/subscribers/unregistered-inventory.ts'])
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/src/subscribers/unregistered-inventory.ts',
+    'test/quality/scripts/unregistered-inventory-proof.cjs',
+])
+def test_inventory_event_registration_does_not_admit_an_unknown_subscriber(path):
+    plan = policy.plan_paths([path])
     assert plan['mode'] == 'blocked'
 
 
