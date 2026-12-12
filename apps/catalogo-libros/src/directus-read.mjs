@@ -8,7 +8,7 @@ import pg from 'pg';
  * depender de un token de aplicación que caduque.
  */
 
-export function poolFromEnvironment() {
+export function poolFromEnvironment({ connectionTimeoutMillis, queryTimeoutMillis } = {}) {
   const connectionString = process.env.DIRECTUS_DATABASE_URL ?? process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error('Falta DIRECTUS_DATABASE_URL (o DATABASE_URL) para leer el catálogo ONIX.');
@@ -16,7 +16,9 @@ export function poolFromEnvironment() {
   return new pg.Pool({
     connectionString,
     ssl: connectionString.includes('proxy.rlwy.net') ? { rejectUnauthorized: false } : undefined,
-    max: 4
+    max: 4,
+    connectionTimeoutMillis,
+    query_timeout: queryTimeoutMillis
   });
 }
 
@@ -29,6 +31,25 @@ const groupBy = (rows, key) => {
   }
   return map;
 };
+
+/** Null means at least one affected book could not be resolved. */
+export async function resolveSubjectIsbns(pool, subjectIds) {
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  if (!subjectIds.length || subjectIds.some(id => typeof id !== 'string' || !uuid.test(id))) {
+    return null;
+  }
+  const ids = [...new Set(subjectIds.map(id => id.toLowerCase()))];
+  const { rows } = await pool.query(
+    `SELECT b.isbn13
+       FROM book_subjects s JOIN books b ON b.id = s.book_id
+      WHERE s.id = ANY($1::uuid[])`,
+    [ids]
+  );
+  if (rows.length !== ids.length || rows.some(({ isbn13 }) => !/^97[89]\d{10}$/.test(isbn13 ?? ''))) {
+    return null;
+  }
+  return [...new Set(rows.map(({ isbn13 }) => isbn13))].sort();
+}
 
 /**
  * Devuelve un libro por fila con todas sus dependencias ya resueltas.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -18,14 +19,18 @@ function startThemaProvision(options) {
   return { status: () => (options.enabled ? 'pending' : 'disabled') };
 }
 
-async function fixture({ cli = false, secret, env = {} } = {}) {
+async function fixture({ cli = false, secret, env = {}, thema, resolveSubjects } = {}) {
   let handler, port;
-  const server = { listen(value, callback) { port = value; callback(); } };
+  const server = Object.assign(new EventEmitter(), {
+    listen(value, callback) { port = value; callback(); this.emit('listening'); }
+  });
   const run = await executeModule(new URL('../../server.mjs', import.meta.url), {
     cli, env: { ...env, ...(secret ? { SYNC_SECRET: secret } : {}) }, imports: {
       'node:http': { createServer(callback) { handler = callback; return server; } },
       'node:path': { resolve }, 'node:url': { fileURLToPath },
       './src/sync-queue.mjs': { createCoalescingSyncQueue },
+      './src/directus-read.mjs': { poolFromEnvironment() {}, resolveSubjectIsbns: resolveSubjects },
+      './src/thema-sync-queue.mjs': { createThemaSyncQueue: () => thema },
       './src/thema-routes.mjs': { handleThemaRequest },
       './src/thema-provision.mjs': { startThemaProvision },
     },
@@ -33,7 +38,10 @@ async function fixture({ cli = false, secret, env = {} } = {}) {
   const requests = [];
   let report = { products: { ok: 1, failed: 0 }, associations: { ok: 0, failed: 0 } };
   let failure;
-  if (!cli) run.exports.createSyncServer({ sync: async options => { requests.push(options); if (failure) throw failure; return report; } });
+  if (!cli) run.exports.createSyncServer({
+    sync: async options => { requests.push(options); if (failure) throw failure; return report; },
+    themaPool: thema ? {} : null
+  });
   async function request(url, { method = 'POST', authorization, body } = {}) {
     const req = { url, method, headers: { host: 'sync.invalid', authorization }, async *[Symbol.asyncIterator]() {
       if (body !== undefined) yield Buffer.from(body);
@@ -78,6 +86,53 @@ test('async requests acknowledge acceptance and capture queue failures without u
   assert.equal((await state.request('/sync/products/async')).status, 202);
   await new Promise(resolve => setImmediate(resolve));
   assert(state.run.errors.some(message => message.includes('asíncrona')));
+});
+
+test('thema acknowledges only after persistence and preserves the full-scan fallback', async () => {
+  const pending = [];
+  let committed, prepare;
+  const waitingToCommit = new Promise(resolve => { committed = resolve; });
+  const started = new Promise(resolve => { prepare = resolve; });
+  let fail = false;
+  const authorization = 'Bearer qa-secret';
+  const isbn = '9788410171015';
+  const state = await fixture({
+    secret: 'qa-secret',
+    resolveSubjects: async (_pool, ids) => ids.length ? [isbn] : null,
+    thema: {
+      async enqueue({ isbns }) {
+        if (fail) throw Error('fixture write failed');
+        prepare();
+        await waitingToCommit;
+        pending.push(isbns);
+      },
+      async state() { return { ready: true, pending: pending.length }; }
+    }
+  });
+  const path = '/sync/products/async';
+  const send = ids => state.request(path, { authorization, body: JSON.stringify({ book_subject_ids: ids }) });
+  let responded = false;
+  const accepted = send(['subject-1']).then(response => { responded = true; return response; });
+  await started;
+  assert.equal(responded, false);
+  committed();
+  assert.deepEqual((await accepted).body.options.isbns, [isbn]);
+  assert.deepEqual((await send([])).body.options.isbns, null);
+  assert.deepEqual(pending, [[isbn], null]);
+  assert.equal((await send('invalid')).status, 400);
+  fail = true;
+  assert.equal((await send([])).status, 503);
+  assert.equal(state.requests.length, 0);
+});
+
+test('a configured n8n cannot accidentally acknowledge a Thema job in memory', async () => {
+  const state = await fixture({ secret: 'qa-secret' });
+  const request = { body: JSON.stringify({ book_subject_ids: [] }) };
+  assert.equal((await state.request('/sync/products/async', request)).status, 401);
+  assert.equal((await state.request('/sync/products/async', {
+    ...request, authorization: 'Bearer qa-secret'
+  })).status, 503);
+  assert.equal(state.requests.length, 0);
 });
 
 test('thema routes authenticate, pass POST bodies and map failures to 502', async () => {

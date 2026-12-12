@@ -1,5 +1,9 @@
 """Optional real services. No mocked Akeneo/ERPNext is counted as integration."""
-import json, re, subprocess
+import json, re, subprocess, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import UUID
 
 # Los JSON privados de /runtime (0600, dueño root del contenedor tools) no se
 # abren desde n8n, que corre como node (UID 1000): en Linux daría EACCES y no se
@@ -22,6 +26,35 @@ N8N_NODE_OWNED_IMPORT=(
     "finally{fs.rmSync(dir,{recursive:true,force:true});}"
 )
 N8N_STDIN_IMPORT=('run','--rm','-T','--no-deps','--user=node','--entrypoint=node','n8n','-e',N8N_NODE_OWNED_IMPORT)
+THEMA_RESTART_CASE = ('test/quality/tests/integration/test_orchestration.py::'
+                      'test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync')
+# The execution stores references using flatted. Read only the two node outputs
+# needed for correlation, omitting the stored webhook headers.
+THEMA_ACCEPTED = """
+const {DatabaseSync} = require('node:sqlite');
+const db = new DatabaseSync('/home/node/.n8n/database.sqlite', {readOnly: true});
+const rows = db.prepare(`SELECT d.data FROM execution_data d INNER JOIN execution_entity e ON e.id = d.executionId
+  WHERE e.workflowId = 'LibreriaOnixE2E01' AND e.status = 'success' ORDER BY e.id DESC LIMIT 30`).all();
+for (const row of rows) {
+  const data = JSON.parse(row.data);
+  const get = (entry) => typeof entry === 'string' ? data[Number(entry)] : entry;
+  const runs = get(get(data[0].resultData).runData);
+  const output = (node) => {
+    const run = get(get(runs?.[node])?.[0]);
+    const main = get(get(run?.data)?.main);
+    return get(get(get(main?.[0])?.[0])?.json);
+  };
+  const event = get(output('Validar evento Directus')?.sourceEvent);
+  const keys = get(event?.keys) ?? [];
+  const result = output('Evaluar sincronización');
+  if (get(event?.collection) === 'book_subjects' &&
+      [get(event?.key), ...keys.map(get)].includes(process.argv[1]) &&
+      result?.codigo === 202 && result.aceptado === true) {
+    console.log('202');
+    break;
+  }
+}
+"""
 
 
 def read_private_runtime(compose,path):
@@ -66,7 +99,60 @@ def prepare_erp(compose,env,state):
     compose('--profile','erp','up','-d','--wait','--wait-timeout','1500','erpnext')
 
 
-def prepare_orchestration(compose, include_used=True):
+def verify_thema_restart(compose, state, include_medusa):
+    # The host can restart one disposable service. The test container never gets
+    # the Docker socket, and holds the PostgreSQL lock throughout that restart.
+    with TemporaryDirectory(prefix='thema-restart-', dir=state) as directory, ThreadPoolExecutor(max_workers=1) as executor:
+        handoff = Path(directory)
+        request = handoff/'subject'
+        restarted = handoff/'restarted'
+        test = executor.submit(
+            compose, 'run', '--rm', '-T', '--no-deps',
+            '-e', f'QUALITY_THEMA_RESTART={handoff.name}',
+            '-e', f'QUALITY_THEMA_RESTART_MEDUSA={int(include_medusa)}',
+            'runner', THEMA_RESTART_CASE, '--integration-path', 'full', '-s', timeout=400,
+        )
+        try:
+            deadline = time.monotonic() + 200
+            while not request.exists():
+                if test.done():
+                    test.result()
+                    raise RuntimeError('La prueba terminó antes de solicitar el reinicio de onix-sync')
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Directus no encoló una materia de prueba a tiempo')
+                time.sleep(.25)
+
+            subject_id = str(UUID(request.read_text()))
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline:
+                evidence = compose('exec', '-T', 'n8n', 'node', '--no-warnings', '-e', THEMA_ACCEPTED,
+                                   subject_id, capture_output=True, text=True, timeout=10)
+                if evidence.stdout.strip() == '202':
+                    break
+                time.sleep(.5)
+            else:
+                raise RuntimeError(f'El flujo 01 no registró HTTP 202 para la materia {subject_id}')
+
+            print(f'Flujo 01 confirmó HTTP 202 para {subject_id}; reiniciando onix-sync de QA', flush=True)
+            compose('kill', '-s', 'SIGKILL', 'onix-sync', timeout=30)
+            compose('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
+                    '--no-recreate', '--wait-timeout', '60', 'onix-sync', timeout=70)
+            restarted.with_suffix('.new').write_text('ok')
+            restarted.with_suffix('.new').rename(restarted)
+            test.result()
+        finally:
+            if not restarted.exists():
+                restarted.write_text('falló')
+
+
+def prepare_orchestration(compose, include_used=True, *, state=None):
+    state = state or Path(__file__).resolve().parents[2]/'.local-quality'
+    overlay = state/'durable-thema-compose.json'
+    overlay.write_text(json.dumps({'services': {'n8n': {'environment': {
+        'ONIX_DURABLE_THEMA': 'true',
+        'EXECUTIONS_DATA_SAVE_ON_SUCCESS': 'all',
+    }}}}))
+    compose('run','--rm','-T','--no-deps','tools','node','scripts/provision-thema-sync-queue.mjs')
     compose('stop','n8n')
     compose('--profile','orchestration','build','n8n')
     compose('run','--rm','-T','--no-deps','tools','node','test/integracion/scripts/prepare-n8n-workflow.mjs')
@@ -77,12 +163,12 @@ def prepare_orchestration(compose, include_used=True):
         import_private_n8n(compose,'import:credentials','/runtime/segundazo-credentials.json')
         import_private_n8n(compose,'import:workflow','/runtime/workflow-03-quality.json')
         compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
-    compose('--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
+    compose('-f',str(overlay),'--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')
+    verify_thema_restart(compose, state, include_used)
 
 
 def prepare_celesa_intake(compose, state):
-    from pathlib import Path
     from datetime import datetime
     from zoneinfo import ZoneInfo
     root = Path(__file__).resolve().parents[2]

@@ -25,13 +25,14 @@ export class AkeneoClient {
     this.tokenExpiresAt = 0;
   }
 
-  async authenticate() {
+  async authenticate(signal) {
     if (this.token && Date.now() < this.tokenExpiresAt - 60_000) return this.token;
 
     const credentials = Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64');
     const response = await fetch(`${this.baseUrl}/api/oauth/v1/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Basic ${credentials}` },
+      signal,
       body: JSON.stringify({
         grant_type: 'password',
         username: this.username,
@@ -79,13 +80,13 @@ export class AkeneoClient {
    * PATCH por lotes. Akeneo acepta JSON delimitado por líneas, máximo 100 por
    * llamada, y devuelve una línea de resultado por elemento.
    */
-  async upsertMany(collection, items, { batchSize = 100, label = collection } = {}) {
+  async upsertMany(collection, items, { batchSize = 100, label = collection, signal } = {}) {
     const summary = { ok: 0, failed: 0, errors: [] };
 
     for (let index = 0; index < items.length; index += batchSize) {
       const batch = items.slice(index, index + batchSize);
       const raw = batch.map((item) => JSON.stringify(item)).join('\n');
-      const response = await this.requestBulk(`/${collection}`, raw);
+      const response = await this.requestBulk(`/${collection}`, raw, signal);
 
       for (const line of response) {
         if (line.status_code >= 200 && line.status_code < 300) {
@@ -108,15 +109,16 @@ export class AkeneoClient {
     return summary;
   }
 
-  async requestBulk(path, raw) {
-    const token = await this.authenticate();
+  async requestBulk(path, raw, signal) {
+    const token = await this.authenticate(signal);
     const response = await fetch(`${this.baseUrl}/api/rest/v1${path}`, {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/vnd.akeneo.collection+json'
       },
-      body: raw
+      body: raw,
+      signal
     });
     const text = await response.text();
     if (!response.ok && response.status !== 207) {

@@ -5,7 +5,7 @@ permisos: tools lee el archivo y un node efímero (usuario node) recibe los byte
 por stdin (FD 0, sin reabrir /dev/stdin), los deja en un 0600 de un directorio
 0700 propio y ejecuta n8n con ese archivo, sin imprimirlo ni pasarlo por argv.
 """
-import subprocess, sys
+import subprocess, sys, time
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
@@ -76,9 +76,10 @@ def test_private_json_is_read_by_tools_and_handed_to_n8n_over_stdin(command,path
     _assert_never_exposed(compose.calls,capsys.readouterr())
 
 
-def test_orchestration_imports_both_private_files_only_through_stdin_in_order(capsys):
+def test_orchestration_imports_both_private_files_only_through_stdin_in_order(capsys, tmp_path, monkeypatch):
     compose=FakeCompose()
-    extras.prepare_orchestration(compose)
+    monkeypatch.setattr(extras, 'verify_thema_restart', lambda *args: None)
+    extras.prepare_orchestration(compose, state=tmp_path)
     calls=[args for args,_ in compose.calls]
     flat=[' '.join(args) for args in calls]
     for path in PAYLOADS:
@@ -99,15 +100,43 @@ def test_orchestration_imports_both_private_files_only_through_stdin_in_order(ca
     _assert_never_exposed(compose.calls,capsys.readouterr())
 
 
+def test_restart_handoff_stops_only_onix_after_http_acceptance(tmp_path):
+    subject = '7a55fc41-cf48-4aea-98c1-7e71fa880c68'
+    calls = []
+
+    def compose(*args, **kwargs):
+        calls.append(args)
+        if args[0] == 'run':
+            name = next(arg.split('=', 1)[1] for arg in args if arg.startswith('QUALITY_THEMA_RESTART='))
+            handoff = tmp_path / name
+            (handoff/'subject.new').write_text(subject)
+            (handoff/'subject.new').rename(handoff/'subject')
+            deadline = time.monotonic() + 3
+            while not (handoff/'restarted').exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            assert (handoff/'restarted').read_text() == 'ok'
+        if args[0] == 'exec':
+            assert args[-1] == subject
+            return SimpleNamespace(stdout='202\n')
+
+    extras.verify_thema_restart(compose, tmp_path, include_medusa=True)
+    assert len(calls) == 4
+    assert [args[0] for args in calls[:3]] == ['run', 'exec', 'kill']
+    assert calls[2] == ('kill', '-s', 'SIGKILL', 'onix-sync')
+    assert calls[3] == ('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
+                        '--no-recreate', '--wait-timeout', '60', 'onix-sync')
+    assert not list(tmp_path.iterdir())
+
+
 @pytest.mark.parametrize('failing,expected_last',[
     (lambda a:a[-1]=='/runtime/segundazo-credentials.json','read'),
     (lambda a:'import:credentials' in a,'import'),
     (lambda a:a[-1]=='/runtime/workflow-03-quality.json','read'),
     (lambda a:'import:workflow' in a and '--entrypoint=node' in a,'import'),
 ])
-def test_reader_or_importer_failure_stops_orchestration(failing,expected_last,capsys):
+def test_reader_or_importer_failure_stops_orchestration(failing,expected_last,capsys,tmp_path):
     compose=FakeCompose(fail_on=failing)
-    with pytest.raises(subprocess.CalledProcessError):extras.prepare_orchestration(compose)
+    with pytest.raises(subprocess.CalledProcessError):extras.prepare_orchestration(compose,state=tmp_path)
     last,_=compose.calls[-1]
     assert failing(last)
     if expected_last=='read':

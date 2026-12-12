@@ -105,11 +105,29 @@ identificador exacto en Akeneo.
 
 **Directus guarda muchas relaciones a la vez.** Cada escritura genera un webhook.
 `onix-sync` serializa las llamadas y fusiona las que llegan mientras hay una pasada en
-curso; una reconciliación completa domina listas parciales de ISBN.
+curso. Con la cola Thema activada, las altas y ediciones de materias se registran
+en PostgreSQL antes del HTTP 202. Una vez libre el sincronizador, atiende los ISBN
+pendientes de Thema antes del siguiente barrido general.
 
 **Akeneo rechaza un valor en silencio.** No falla la llamada: descarta el valor y sigue.
 Por eso conviene comparar recuentos entre los dos sistemas y no fiarse del código de
 respuesta.
+
+### Activar la cola Thema
+
+1. Con la versión que incluye la cola desplegada, la persona operadora ejecuta
+   `node scripts/provision-thema-sync-queue.mjs` desde el servicio onix-sync.
+   La creación aditiva de la tabla se puede repetir. Comprueba `thema_sync.ready`
+   igual a `true` en el `/health` de ese servicio.
+2. Habilita `ONIX_DURABLE_THEMA=true` en n8n cuando no haya un lote de clasificación
+   en curso. En el flujo 01, un evento de materias va al mismo endpoint asíncrono
+   con los UUID afectados. `thema_sync` muestra los pendientes por ISBN y si hay
+   un barrido completo pendiente.
+3. Confirma el campo `onix_thema` por ISBN en Akeneo y, tras la conciliación
+   de Medusa, coteja `metadata.subjects` con esos mismos códigos. Para recuperar
+   ISBN aceptados antes de activar la cola, la persona operadora usa
+   `npm run sync:akeneo:products -- --isbn=<lista explícita>` con las materias ya
+   guardadas en Directus.
 
 ### Retomar los lotes de Filosófica de #121 y #122
 
