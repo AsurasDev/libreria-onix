@@ -120,9 +120,11 @@ def test_restart_handoff_stops_only_onix_after_http_acceptance(tmp_path):
             return SimpleNamespace(stdout='202\n')
 
     extras.verify_thema_restart(compose, tmp_path, include_medusa=True)
-    assert [args[0] for args in calls] == ['run', 'exec', 'kill', 'start']
+    assert len(calls) == 4
+    assert [args[0] for args in calls[:3]] == ['run', 'exec', 'kill']
     assert calls[2] == ('kill', '-s', 'SIGKILL', 'onix-sync')
-    assert calls[3][-1] == 'onix-sync'
+    assert calls[3] == ('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
+                        '--no-recreate', '--wait-timeout', '60', 'onix-sync')
     assert not list(tmp_path.iterdir())
 
 

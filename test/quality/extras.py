@@ -135,7 +135,8 @@ def verify_thema_restart(compose, state, include_medusa):
 
             print(f'Flujo 01 confirmó HTTP 202 para {subject_id}; reiniciando onix-sync de QA', flush=True)
             compose('kill', '-s', 'SIGKILL', 'onix-sync', timeout=30)
-            compose('start', '--wait', '--wait-timeout', '60', 'onix-sync', timeout=70)
+            compose('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
+                    '--no-recreate', '--wait-timeout', '60', 'onix-sync', timeout=70)
             restarted.with_suffix('.new').write_text('ok')
             restarted.with_suffix('.new').rename(restarted)
             test.result()
