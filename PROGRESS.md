@@ -1,5 +1,28 @@
 # PROGRESS
 
+### #198: clasificación validada antes de corregir — 11 de diciembre, 23:14 Bogotá
+
+Rama codex/abada-inventory-event-policy, fuentes f48df57. Quick0/659 y qa-pr-check0 con recibo ligado al SHA; cobertura gate93,80/90,67/95,83. El baseline candidato23056a7 terminó0: seis escenarios nativos200,84s y PactLiteraria, preparadores9/9; stack propio retirado. No queda activa58526. Se añadieron solo las reglas exactas del subscriber y del futuro script de recuperación de transporte, más prerrequisitos reales; no código de aplicación. Siguiente: PR wrapper a develop y tres checks exactos antes de fusión, luego implementar y validar responsabilidad única/recovery en otra rama.
+
+Observador33681/lector g5:170 sigue único. Corte23:10:52:cursor579/5841,324/460 completed publicados,136 ausentes,150 retenidos; originales pendientes. No reimportar ni forzar snapshots/leases.
+
+
+### #198: clasificación completa lista para gate — 11 de diciembre, 23:06 Bogotá
+
+El baseline candidato sobre23056a7 terminó0:seis escenarios reales200,84s, cero fallos/omisiones, PactLit consumidor/proveedor y prepruebas locales9/9. Limpió su stack; sesión58526 terminada. Esta ejecución caracteriza ese preparador con appbase221c6913; no acredita otra revisión. Después se clasificó la ruta exacta del futuro test-inventory-source-recovery.cjs (todavía no agregado), sin cambiar la selección del subscriber ni sus prerrequisitos. Quick actual0/659 unitarias.
+
+Siguiente: guardar cambios y ejecutar qa-pr-check del commit final; wrapperPR separado a develop, checks exactos/fusión. Solo después se abrirá el cambio de aplicación y se repetirá el plan sobre su cabecera con prueba nativa de recuperación. La regla no relaja rutas locales ni acepta vecinos desconocidos.
+
+
+### #198: clasificación previa del subscriber de inventario — 11 de diciembre, 22:51 Bogotá
+
+Las trazas de #213 confirman dos consultas a cada fuente por snapshot, tanto en cuatro casos reales de QA (80 eventos/4 traces) como en producción (8105/7767/10040/14072ms de snapshot.reconcile para9788417301569/1576/1583/1590). El evento de inventario y la petición HTTP reconcilian el mismo artículo. No se presenta esto como causa única de todos los40s; transporte de Directus/Akeneo también registró ETIMEDOUT. No hay reimportación.
+
+Antes de corregir, se clasifica src/subscribers/reconcile-inventory-book.ts, que la base bloqueaba como desconocido. Nueva frontera inventory-events conserva los recorridos ERP/Celesa, PactLiteraria y tres casos locales existentes: altas concurrentes, última unidad/reserva/cancelación y pedido mixto con plazos. Incluye sus prerrequisitos nativos de guardas; un fallo detiene el gate. Pruebas de clasificación verifican que los seis casos existen en el árbol y un subscriber vecino desconocido sigue bloqueado. No se cambia la regla local-inventory ni se omiten sus casos.
+
+Quick final0:657 unitarias del gate. Primer quick falló por una inserción que desplazó tres aserciones de su prueba original; se restauraron en la función original y se repitió íntegro. Siguiente: guardar commit, validar el plan candidato sobre servicios reales/Pact y ejecutar qa-pr-check; PR de clasificación separado y fusión antes de tocar el subscriber. Todavía no hay cambios de aplicación en esta rama.
+
+
 ### #198: gate final del diagnóstico aprobado — 11 de diciembre, 22:00 Bogotá
 
 Cabecera6f70b3c0389cbd5a46d34bbdb44d3964b396d1fc. Quick y qa-pr-check0;383 pruebas backend, coberturas Medusa98,17/91,56/96,26% y ERP96,55/90,38/98,41% (líneas/ramas/funciones). Plan final íntegro:ERP+Medusa, dos casos nativos aprobados4,212s/9,676s, cero omisiones. QA38190 terminó0 y retiró su stack; el lector81093 terminó0. Ocho fases completas en cada uno de cuatro snapshots,80 eventos con correlación real y formatos seguros. Evidencia .local-quality/snapshot-diagnostics/native-phase-proof.json, logs y JUnit.

@@ -51,6 +51,40 @@ def test_no_services_requires_no_docker(impact, monkeypatch):
     impact.execute({'services': [], 'scenarios': []})
 
 
+@pytest.mark.parametrize('failure', [None, 'bench', 'test-local-stock-guard.cjs', 'test-local-supply.cjs'])
+def test_inventory_event_gate_prepares_native_guards_before_cases_and_cleans_on_failure(
+        impact, tmp_path, monkeypatch, failure):
+    events = []
+    reports = tmp_path / 'reports'
+    reports.mkdir()
+    plan = {'services': ['erpnext', 'medusa'], 'routes': ['inventory-events'],
+            'scenarios': ['test/quality/tests/integration/example.py::test_selected']}
+    def compose(*args):
+        events.append(args)
+        if failure and (failure in args or '/quality/' + failure in args):
+            raise RuntimeError('native prerequisite failed')
+        if args[0] == 'run':
+            (reports / 'impact.xml').write_text('<testsuite tests="1" skipped="0">'
+                '<testcase classname="tests.integration.example" name="test_selected"/></testsuite>')
+    monkeypatch.setattr(impact.qa, 'STATE', tmp_path)
+    monkeypatch.setattr(impact.qa, 'compose', compose)
+    monkeypatch.setattr(impact.qa, 'run', lambda cmd: events.append(cmd[-1]))
+    monkeypatch.setattr(impact.qa, 'build_images', lambda path: None)
+    monkeypatch.setattr(impact.qa, 'start_services', lambda *args, **kwargs: None)
+    if failure:
+        with pytest.raises(RuntimeError, match='native prerequisite failed'):
+            impact.execute(plan)
+        assert not any(isinstance(event, tuple) and event[0] == 'run' for event in events)
+    else:
+        impact.execute(plan)
+        commands = [event for event in events if isinstance(event, tuple)]
+        assert commands[0][-1] == 'bookstore_imports.local_inventory_integration_tests.run'
+        assert commands[1][-1] == '/quality/test-local-stock-guard.cjs'
+        assert commands[2][-1] == '/quality/test-local-supply.cjs'
+        assert commands[3][0] == 'run'
+    assert events[0] == events[-1] == 'down'
+
+
 @pytest.mark.parametrize('participants,existing,mutated', [
     (['literaria'], False, False), ([], True, False), (['n8n'], True, True),
 ])

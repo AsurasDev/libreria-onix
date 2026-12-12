@@ -572,6 +572,42 @@ def test_commerce_http_client_keeps_native_erp_and_celesa_verification():
     assert {'erpnext', 'directus', 'medusa', 'akeneo', 'onix-sync', 'n8n', 'storefront'} <= set(plan['services'])
 
 
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/src/subscribers/reconcile-inventory-book.ts',
+    'test/quality/scripts/test-inventory-source-recovery.cjs',
+])
+def test_inventory_event_handler_keeps_native_producers_local_reservations_and_contract(path):
+    import ast
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    components = {'apps/inventario', 'apps/integraciones/n8n',
+        'apps/libreria/backend', 'apps/libreria/frontends/literaria'}
+    if path.startswith('test/'):
+        components.add('test/quality')
+    assert set(plan['components']) == components
+    assert set(plan['routes']) == {'erp-channel', 'celesa-intake', 'inventory-events'}
+    assert plan['pacts'] == ['literaria']
+    assert set(plan['services']) == {'directus', 'akeneo', 'onix-sync', 'medusa',
+        'erpnext', 'n8n', 'storefront'}
+    expected = {case for route in plan['routes'] for case in policy.CASES[route]}
+    assert set(plan['scenarios']) == expected and len(expected) == 6
+    # Do not register a gate that depends on a future, absent scenario.
+    for node in expected:
+        path, name = node.split('::')
+        tree = ast.parse((ROOT / path).read_text())
+        assert any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == name
+                   for item in tree.body), node
+
+
+@pytest.mark.parametrize('path', [
+    'apps/libreria/backend/src/subscribers/unregistered-inventory.ts',
+    'test/quality/scripts/unregistered-inventory-proof.cjs',
+])
+def test_inventory_event_registration_does_not_admit_an_unknown_subscriber(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'blocked'
+
+
 def test_native_erp_test_keeps_the_existing_channel_and_copy_checks():
     plan = policy.plan_paths(['test/quality/tests/integration/test_erp.py'])
     assert plan['mode'] == 'integration'

@@ -143,6 +143,7 @@ LOCAL_INVENTORY_PATHS = {
 
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
 SERVICES = {
+    'inventory-events': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
     'wishlist-schema': ('directus', 'medusa'),
     'local-inventory': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront', 'filosofica-storefront'),
     'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'),
@@ -163,6 +164,11 @@ VISUAL_REFERENCES = {
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 CASES = {
+    'inventory-events': (
+        INTEGRATION + 'test_local_supply.py::test_concurrent_first_snapshots_create_one_inventory_level_and_variant',
+        INTEGRATION + 'test_local_supply.py::test_last_unit_concurrent_checkouts_sell_once_and_cancellation_releases',
+        INTEGRATION + 'test_local_journey.py::test_mixed_local_celesa_order_reserves_only_local_with_destination_business_dates',
+    ),
     'wishlist-schema': tuple('test/quality/tests/contracts/test_wishlist.py::' + name for name in (
         'test_wishlist_requires_authentication', 'test_wishlist_input_boundaries',
         'test_saved_is_idempotent_private_and_per_store',
@@ -307,6 +313,11 @@ def plan_paths(paths, read=None):
             apps.add('gate')
             routes.update(('checkout', 'local-inventory'))
             continue
+        if path == 'test/quality/scripts/test-inventory-source-recovery.cjs':
+            # Register the native fault proof before its implementation lands.
+            apps.update(('gate', 'erp', 'medusa'))
+            routes.update(('erp-channel', 'celesa-intake', 'inventory-events'))
+            continue
         if path == 'test/quality/compose.yaml':
             # Defines every service of every route, so any edit reruns all of them.
             apps.add('gate')
@@ -359,6 +370,11 @@ def plan_paths(paths, read=None):
                                                     'src/subscribers/import-stage-arrived.ts')):
             apps.add('erp')
             routes.add('erp-channel')
+        elif owner == 'medusa' and rel == 'src/subscribers/reconcile-inventory-book.ts':
+            # Inventory item/level events serve native ERP, Celesa and local
+            # reservations. Keep all three consumers' real producer journeys.
+            apps.add('erp')
+            routes.update(('erp-channel', 'celesa-intake', 'inventory-events'))
         elif owner == 'medusa' and rel.startswith('src/api/hooks/mercadopago/'):
             apps.update(('payments', *STORES))
             routes.add('checkout')
