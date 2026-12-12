@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: diagnóstico acotado a endpoint y fuentes — 11 de diciembre, 21:54 Bogotá
+
+El gate de 3881cfa terminó 130 por interrupción controlada del único grupo QA 80257, cwd verificado. Su finally retiró su propio stack; Docker no se reinició. La política de la base seleccionaba tres pruebas de inventario local que aún no existen en develop. No se omiten ni se cambia la política. Se conservan sin modificaciones desde la base reconcile-inventory-book.ts, types.ts y su test, y se instrumentan snapshot/route.ts y sources.ts con helper en la frontera ya clasificada inventory-book. AsyncLocalStorage mantiene correlación; no cambia el input del workflow. La espera antes de consultar fuentes todavía puede ser lock o placeholder.
+
+El quick/gate del alcance anterior no acreditan el código final. Siguiente: guardar el nuevo alcance, comprobar el plan calculado por la política y repetir quick y qa-pr-check completos. No crear PR sin recibo vigente. Fuente de verdad productiva sigue siendo el lote 29/30 y los originales pendientes; no importar ni sincronizar manualmente. Informe actualizado docs/validaciones/issue-198-diagnostico-fases-2026-12-11.md.
+
+
 ### #198: diagnóstico por fases preparado — 11 de diciembre, 21:38 Bogotá
 
 Rama codex/abada-snapshot-diagnostics, base60c5919. Snapshot y reconciliación emiten fases correlacionadas seguras, eventos pending a10s y tipo/código de error sin mensajes/credenciales. No cambia reintentos, locks, publicación, precios ni stock. Quick final terminó0:381 unitarias Medusa, más lint/tipos y checks seleccionados ERP/Filo/Lit. Se reutilizan dependencias QA con lockfile idéntico y autoinstalación pnpm en warn para no purgar otra instalación por el path.

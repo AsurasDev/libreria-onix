@@ -56,7 +56,7 @@ test("native snapshots create absolute levels and allow backorders only for conf
   expect(state.inventory.createInventoryLevels).toHaveBeenCalledWith({ inventory_item_id: "inventory", location_id: "warehouse", stocked_quantity: 2 })
   expect(state.update).toHaveBeenCalledWith({ input: { product_variants: [{ id: "variant", manage_inventory: true, allow_backorder: true }] } })
   const events = state.logger.info.mock.calls.map(([line]) => JSON.parse(line))
-  expect(state.reconcile).toHaveBeenCalledWith({ input: { inventoryItemId: "inventory", diagnosticTraceId: events[0].trace_id } })
+  expect(state.reconcile).toHaveBeenCalledWith({ input: { inventoryItemId: "inventory" } })
   expect(events.filter(event => event.state === "completed").map(event => event.phase)).toEqual([
     "snapshot.inventory_lookup", "snapshot.inventory_write", "snapshot.level_lookup", "snapshot.level_write",
     "snapshot.reconcile", "snapshot.variant_policy",

@@ -126,7 +126,7 @@ test("local inventory delegates to the canonical local-supply reconciler", async
 test("complete ERP bibliographic data publishes the existing canonical book with owned categories", async () => {
   const sample = fixture({ erpnext_item_code: "ERP-1", erpnext_price_cop: 48000,
     erpnext_price_approval: "approved", erpnext_mode: "stock", erpnext_stocked_quantity: 2 })
-  const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id, diagnosticTraceId: "snapshot-test-trace" })
+  const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
   expect(result).toEqual({ isbn, inventoryItemId: "inventory", productId: "product", variantId: "variant", status: "ready" })
   const variantWorkflow = jest.mocked(updateProductVariantsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
   expect(variantWorkflow.run).toHaveBeenCalledWith({ input: { product_variants: [expect.objectContaining({
@@ -140,11 +140,6 @@ test("complete ERP bibliographic data publishes the existing canonical book with
       price_source: "ERPNext: precio aprobado", catalog_sync_status: "ready" }),
   })] } })
   expect(sample.logger.info).toHaveBeenCalledWith(`[inventory-book] ${isbn}: ready.`)
-  const phases = sample.logger.info.mock.calls.map(([line]) => line.startsWith("{") ? JSON.parse(line) : null).filter(Boolean)
-  expect(phases.every(event => event.trace_id === "snapshot-test-trace" && event.inventory_item_id === sample.item.id)).toBe(true)
-  expect(phases.filter(event => event.state === "completed").map(event => event.phase)).toEqual([
-    "reconcile.placeholder", "reconcile.akeneo", "reconcile.directus", "reconcile.execute",
-  ])
 })
 
 test("a native inventory item creates its placeholder and converts the authoritative EUR price", async () => {

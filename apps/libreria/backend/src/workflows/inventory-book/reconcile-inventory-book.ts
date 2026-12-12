@@ -24,8 +24,6 @@ import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "./seco
 import { filosoficaCollectionSlug } from "./philosophy-collections"
 import { shouldWriteCatalogSyncError } from "./isbn"
 import { singleBookstore } from "../../lib/bookstore"
-import { commerceTrace } from "./commerce-trace"
-import { randomUUID } from "node:crypto"
 import {
   determineCatalogStatus,
   fetchAkeneoBook,
@@ -518,8 +516,7 @@ async function executeReconcileInventoryBook(
   }
 
   const identity = inventoryBookIdentity(item)
-  const trace = commerceTrace(logger, { trace_id: input.diagnosticTraceId, inventory_item_id: item.id, isbn })
-  const placeholder = await trace("reconcile.placeholder", () => ensurePlaceholder(container, item, isbn))
+  const placeholder = await ensurePlaceholder(container, item, isbn)
   const presentation = identity.used ? secondhandPresentation(item) : null
   if (identity.used) {
     const inventory: IInventoryService = container.resolve(Modules.INVENTORY)
@@ -533,8 +530,8 @@ async function executeReconcileInventoryBook(
   let directus
   try {
     ;[akeneo, directus] = await Promise.all([
-      trace("reconcile.akeneo", () => fetchAkeneoBook(isbn)),
-      trace("reconcile.directus", () => fetchDirectusBookParties(isbn, fetch, requirePublisherEnrichment)),
+      fetchAkeneoBook(isbn),
+      fetchDirectusBookParties(isbn, fetch, requirePublisherEnrichment),
     ])
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Fuentes no disponibles."
@@ -710,9 +707,7 @@ export async function reconcileInventoryBook(
   input: ReconcileInventoryBookInput
 ): Promise<ReconcileInventoryBookResult> {
   try {
-    const tracedInput = { ...input, diagnosticTraceId: input.diagnosticTraceId ?? randomUUID() }
-    const trace = commerceTrace(container.resolve(ContainerRegistrationKeys.LOGGER), { trace_id: tracedInput.diagnosticTraceId, inventory_item_id: input.inventoryItemId })
-    return await trace("reconcile.execute", () => executeReconcileInventoryBook(container, tracedInput))
+    return await executeReconcileInventoryBook(container, input)
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Fallo inesperado al conciliar el libro."
     const logger = container.resolve(ContainerRegistrationKeys.LOGGER)

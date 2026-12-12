@@ -80,7 +80,6 @@ export type CatalogProjection = {
 
 export type ReconcileInventoryBookInput = {
   inventoryItemId: string
-  diagnosticTraceId?: string
 }
 
 export type ReconcileInventoryBookResult = {

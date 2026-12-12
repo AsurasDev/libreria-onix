@@ -99,7 +99,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const values = { inventory_item_id: item.id, location_id: b.location_id, stocked_quantity: b.stocked_quantity }
   if (level) await trace("snapshot.level_write", () => inventory.updateInventoryLevels(values))
   else await trace("snapshot.level_write", () => inventory.createInventoryLevels(values))
-  const { result } = await trace("snapshot.reconcile", () => reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: item.id, diagnosticTraceId } }))
+  const { result } = await trace("snapshot.reconcile", () => reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: item.id } }))
   if (result.variantId) await trace("snapshot.variant_policy", () => updateProductVariantsWorkflow(req.scope).run({ input: { product_variants: [{
     id: result.variantId, manage_inventory: true,
     allow_backorder: !used && b.mode !== "stock" && b.supplier_available === true && b.approved_price > 0,
