@@ -54,7 +54,10 @@ exports.default = async function () {
       calls++
       return nativeFetch(url, { ...options, headers: { ...options?.headers, authorization: 'Bearer invalid-quality-identity' } })
     }
-    await assert.rejects(target === 'directus' ? fetchDirectusBookParties(isbn, rejectedIdentity) : fetchAkeneoBook(isbn, rejectedIdentity), /HTTP (401|403)/)
+    // A deliberately non-Basic OAuth identity is a native Akeneo 422.
+    // Keep the exact rejection and the one-request assertion; never accept success.
+    const expected = target === 'directus' ? 'Directus libros respondió HTTP 401.' : 'Akeneo OAuth respondió HTTP 422.'
+    await assert.rejects(target === 'directus' ? fetchDirectusBookParties(isbn, rejectedIdentity) : fetchAkeneoBook(isbn, rejectedIdentity), { message: expected })
     assert.equal(calls, 1, 'HTTP rejection must not retry')
     console.log(`PASS native catalog rejection ${target}: one request, no retry or fabricated metadata`)
   }
