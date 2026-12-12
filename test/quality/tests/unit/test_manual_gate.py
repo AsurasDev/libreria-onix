@@ -51,7 +51,8 @@ def test_no_services_requires_no_docker(impact, monkeypatch):
     impact.execute({'services': [], 'scenarios': []})
 
 
-@pytest.mark.parametrize('failure', [None, 'bench', 'test-local-stock-guard.cjs', 'test-local-supply.cjs'])
+@pytest.mark.parametrize('failure', [None, 'bench', 'test-local-stock-guard.cjs', 'test-local-supply.cjs',
+                                     'test-inventory-source-recovery.cjs'])
 def test_inventory_event_gate_prepares_native_guards_before_cases_and_cleans_on_failure(
         impact, tmp_path, monkeypatch, failure):
     events = []
@@ -81,7 +82,8 @@ def test_inventory_event_gate_prepares_native_guards_before_cases_and_cleans_on_
         assert commands[0][-1] == 'bookstore_imports.local_inventory_integration_tests.run'
         assert commands[1][-1] == '/quality/test-local-stock-guard.cjs'
         assert commands[2][-1] == '/quality/test-local-supply.cjs'
-        assert commands[3][0] == 'run'
+        assert commands[3][-1] == '/quality/test-inventory-source-recovery.cjs'
+        assert commands[4][0] == 'run'
     assert events[0] == events[-1] == 'down'
 
 

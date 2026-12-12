@@ -5,6 +5,7 @@ import {
   DirectusBookParties,
 } from "./types"
 import { traceBookSource } from "./commerce-trace"
+import { recoverCatalogRead } from "./source-read-recovery"
 
 type FetchLike = typeof fetch
 type AkeneoValue = { data?: unknown; locale?: string | null; scope?: string | null }
@@ -404,11 +405,11 @@ async function fetchDirectusBookPartiesData(
 }
 
 export function fetchAkeneoBook(isbn: string, fetchImpl: FetchLike = fetch): Promise<AkeneoBook | null> {
-  return traceBookSource("source.akeneo", isbn, () => fetchAkeneoBookData(isbn, fetchImpl))
+  return traceBookSource("source.akeneo", isbn, () => recoverCatalogRead("source.akeneo", isbn, () => fetchAkeneoBookData(isbn, fetchImpl)))
 }
 
 export function fetchDirectusBookParties(isbn: string, fetchImpl: FetchLike = fetch, requireEnrichment = false): Promise<DirectusBookParties | null> {
-  return traceBookSource("source.directus", isbn, () => fetchDirectusBookPartiesData(isbn, fetchImpl, requireEnrichment))
+  return traceBookSource("source.directus", isbn, () => recoverCatalogRead("source.directus", isbn, () => fetchDirectusBookPartiesData(isbn, fetchImpl, requireEnrichment)))
 }
 
 export function determineCatalogStatus(input: {

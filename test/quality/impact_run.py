@@ -22,7 +22,8 @@ def execute(plan, verify_contracts=None):
             qa.compose('exec', '-T', '-u', 'frappe', '-w', '/home/frappe/frappe-bench',
                        'erpnext', 'bench', '--site', 'frontend', 'execute',
                        'bookstore_imports.local_inventory_integration_tests.run')
-            for script in ('test-local-stock-guard.cjs', 'test-local-supply.cjs'):
+            for script in ('test-local-stock-guard.cjs', 'test-local-supply.cjs',
+                           'test-inventory-source-recovery.cjs'):
                 qa.compose('exec', '-T', 'medusa', 'npx', 'medusa', 'exec', '/quality/' + script)
         nodes = plan['scenarios']
         if nodes:

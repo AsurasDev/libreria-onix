@@ -401,6 +401,31 @@ describe("source transports fail closed and map authoritative responses", () => 
     await expect(fetchDirectusBookParties("book", fetchImpl as never)).rejects.toThrow("DIRECTUS_TOKEN")
   })
 
+  it("recovers one interrupted Directus read and still requires enrichment for the same book", async () => {
+    const resource = { id: "book", contributors: [{ display_name: "Author", contributor_id: "a" }],
+      organizations: [{ name: "Publisher", organization_id: "p" }], supporting_resources: [] }
+    const failure = Object.assign(new TypeError("fetch failed"), { cause: { code: "ETIMEDOUT" } })
+    const fetchImpl = jest.fn().mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce(response(200, { data: [resource] }))
+      .mockResolvedValueOnce(response(200, { data: [{ book_id: "other", extraction_status: "completed" }] }))
+    await expect(fetchDirectusBookParties("9788433980830", fetchImpl as never, true)).resolves.toEqual(
+      expect.objectContaining({ bookId: "book", enrichmentStatus: "pending" }))
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(fetchImpl.mock.calls[0]).toEqual(fetchImpl.mock.calls[1])
+    expect(fetchImpl.mock.calls[2][0]).toContain("pending_books")
+  })
+
+  it("recovers a transport failure during read-only Akeneo authentication without changing the book", async () => {
+    const failure = Object.assign(new TypeError("fetch failed"), { cause: { code: "ETIMEDOUT" } })
+    const fetchImpl = jest.fn().mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce(response(200, { access_token: "access" }))
+      .mockResolvedValueOnce(response(200, { identifier: "9788433980830", values: { onix_title: [{ data: "Book" }] } }))
+    await expect(fetchAkeneoBook("9788433980830", fetchImpl as never)).resolves.toEqual(expect.objectContaining({ title: "Book" }))
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(fetchImpl.mock.calls[0]).toEqual(fetchImpl.mock.calls[1])
+    expect(fetchImpl.mock.calls[2][0]).toContain("/products/9788433980830")
+  })
+
   it("handles missing and invalid Directus public origins without accepting lookalike assets", () => {
     delete process.env.DIRECTUS_PUBLIC_URL
     delete process.env.DIRECTUS_URL

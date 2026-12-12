@@ -1,10 +1,33 @@
 # PROGRESS
 
+### #198/#217: gate final25 aprobado —12 de diciembre,00:56 Bogotá
+
+Fuentes99da02d:quick0(422backend/665gate/445Lit,ERP/n8n),qa-pr-check0,25/25en269,55s,sin omisiones,PactLit nativo y5coberturas>90tresdimensiones. Regresióncanales14,225s/JUnitprops200,200,200;55anterior95bnoaprobabagate, ahora102snapshots/1856eventosconunaoperaciónfuente. SeisSHAcompilados .local-quality/single-reconcile/native-code-hashes.json. PrerrequisitosERP3,stock9/9,fuentes5realestodos0. QA17808/captura36040terminaron0 yretiraronstack. No otroQAactivo.
+
+Actualizar solo registros, push/wrapperPRdraftaDevelop; verificar3checksdelSHAexacto y fusiónautorizada(automergepuedeejecutarlarepo como218). Luego health/version,hasescompilados,prefijoERPconservado,continuarobservador33681/lector g5:170hasta460másoriginales. Falta publicaroriginales9791387521493/1165/1455 yvalidarpreciosERPpuros/Store/Chrome. Ninguna reimportación,stockficticio ocompraprod.
+
+
+### #198/#217: corrección focal validada; preparar gate25 —12 de diciembre,00:36 Bogotá
+
+PR218 fusionado automáticamente00:23:01 en dccad6a, cabeza7013d5f/3checksSUCCESS. Rebase app c4c1196+d96dd2f preservó ambos lados de dos conflictos soloPROGRESS. Nueva guarda de local-snapshot: dentro deSKUlock y lockcanónico, liberado antesworkflow para no reacquirirlo anidado. Rechazos genuinos422 conservados sinstockwrite. Unidad nueva fallaantes1/5 ypasadespués6/6. Regresión nativa mantienealtassimultáneas y añadepeticionesduranteventanaSQLreal750ms, conguardasTEST_TARGET/URLmedusa y limpieza deltrigger.
+
+Diagnóstico fijo77226 terminó0, trescasos focalesaprobados conpropsJUnitnative_channel_gap_responses=200,200,200; cadauno compruebaamboshorarios,únicoinventario/variante/saldo2. Stackpropio retirado, no otroQAactivo. Logs .local-quality/single-reconcile/diagnostic-fixed/. No sonaprobación dePR. Planfinal25scenarios/4UI,PactLit,cvebackend/gate/ERP/Lit/n8n,7servicios; códigoaúnguardarsedespuésquick antesgate. Siguiente: quick0,commit,qa-pr-check25exacto,capturanativa porfases/hashcompiled,wrapperPR,3checks/fusión; luegoesperarpublicación460originales. Observador33681/lector g5:170sigueúnico, ningúnimportprodrepetido.
+
+
 ### #198: clasificación del contrato local actual — 12 de diciembre, 00:14 Bogotá
 
 Rama codex/abada-local-channel-policy, base2649086. Clasifica cuatro superficies actuales Literaria (API local-snapshot y tres archivos de pruebas) con22 casos locales existentes +3ERP/Celesa=25. Colección nativa confirmó22IDs/parametros; AST requiere todos los tests públicos y conserva las fronterasFilo futuras para otros productores/conciliadores/guardas. Riesgo sin reducir, sin quitar pruebas. Quick0/664. No código de aplicación; gate formal0 sobreef814ee,664 unitarias y cobertura93,80/90,67/95,83. Recibo válido; wrapperPR y CI pendientes.
 
 Diagnóstico de95b8771 confirmado con cuerpos y SQL:750ms de demora controlada SOLO en restauración de canal QA; dos clientes observaron canales vacíos y recibieron422 mientrasprimeraHTTP200. Transacciones1113/1114 y horas00:11:20,883→21,645, prueba real. Tres repeticiones focales ordinarias antes pasaron, por lo que el fallo es de concurrencia. No backend modificado aún. Appabada-single-reconcile conserva95b y gate5/6fallido, sin PR ni aprobación. No hay stackQA activo después del diagnóstico. Observador33681/lector g5:170 sigue solo lectura, ninguna reimportación. Siguiente: política+gate+CImerge; luego protección por locks de lecturas del canal y regresión controlada, quick/gate25 y publicación hasta originales.
+
+### #198: rechazo OAuth controlado detuvo el primer gate nativo — 11 de diciembre, 23:34 Bogotá
+
+Gate87781 terminó2 y retiró su stack; captura90357 terminó0 sin snapshots porque los seis casos aún no habían arrancado. Cinco coberturas/unitarias y prerequisitos ERP+stock9/9 aprobaron. TCP real: Directus, auth Akeneo y producto Akeneo recuperados con mismo libro y2/3/4 llamadas. Rechazo Directus401/una llamada pasó. El OAuth con esquema falso no Basic responde422 nativo; la prueba esperaba401/403. Se ajustó a mensajes EXACTOS401Directus/422Akeneo y se mantiene una sola llamada, sin aceptar éxito ni modificar app por este resultado. Nueva quick/gate obligatorios. No aprobación parcial.
+
+
+### #198: responsabilidad por evento preparada — 11 de diciembre, 23:22 Bogotá
+
+Base26490867 tras fusionar PR215. Worktree abada-single-reconcile, rama codex/abada-single-reconcile. Cambio usa eventGroupId nativo UUID solo de la petición; finalmente libera todos los eventos y el subscriber evita esa ejecución duplicada. Eventos posteriores/local/reservas siguen normales; no hay marcador persistente. Recuperación única de lecturas/autenticación ante transporte conocido; HTTP/metadatos/cancelación siguen rechazando y no se reintentan escrituras de negocio. Prueba nativa versionada TCP real + Directus/Akeneo y HTTP401/403 obligatoria en el plan de seis escenarios y PactLit. Quick íntegro activo76437; anteriores fallos de dependencias/lint/narrowing corregidos, no aprobados. Sin otro stackQA. Observador productivo33681/lector g5:170 único y originales aún pendientes. Siguiente: quick0, commit, qa-pr-check y captura nativa por fase; PR wrapper solo si recibo válido.
 
 
 ### #198: clasificación validada antes de corregir — 11 de diciembre, 23:14 Bogotá

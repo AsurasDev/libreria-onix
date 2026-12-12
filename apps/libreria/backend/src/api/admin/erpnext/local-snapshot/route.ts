@@ -7,6 +7,7 @@ import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-
 import { acceptsBookstore } from "../../../../lib/bookstore"
 
 class SnapshotConflict extends Error {}
+class UnlinkedLocalChannel extends Error {}
 
 type LinkedChannel = { id: string }
 
@@ -52,20 +53,28 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   }
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data: canonical } = await query.graph({ entity: "product_variant", filters: { sku: identity.isbn },
-    fields: ["inventory_items.inventory.id", "product.sales_channels.id"] })
+    fields: ["inventory_items.inventory.id"] })
   const baseId = canonical[0]?.inventory_items?.[0]?.inventory?.id
   if (!baseId) { res.status(409).json({ message: "Primero concilia el libro canónico desde ERP." }); return }
-  const { data: places } = await query.graph({ entity: "stock_location", fields: ["id", "sales_channels.id"], filters: { id: body.location_id } })
-  const channels = (canonical[0]?.product?.sales_channels ?? []) as LinkedChannel[]
-  if (!channels.length || channels.some((channel) => !((places[0]?.sales_channels ?? []) as LinkedChannel[]).some((linked) => linked.id === channel.id))) {
-    res.status(422).json({ message: "Enlaza la ubicación local a los canales de venta del libro antes de publicar existencias." }); return
-  }
 
   try {
     // Serialize snapshots of the same local SKU (first creation, retries and
     // the variant attachment) so concurrent first snapshots converge on one
     // inventory item, level and variant.
     const result = await locking.execute([`literaria-local-snapshot:${identity.sku}`], async () => {
+      // A canonical reconciliation replaces its sales-channel links in separate
+      // transactions. Read authorization only after it releases the same inventory
+      // lock, and serialize this guard with other local snapshots. Release this
+      // nested lock before invoking the canonical workflow below (which reacquires it).
+      await locking.execute([baseId], async () => {
+        const { data: current } = await query.graph({ entity: "product_variant", filters: { sku: identity.isbn },
+          fields: ["product.sales_channels.id"] })
+        const { data: places } = await query.graph({ entity: "stock_location", fields: ["id", "sales_channels.id"], filters: { id: body.location_id } })
+        const channels = (current[0]?.product?.sales_channels ?? []) as LinkedChannel[]
+        if (!channels.length || channels.some((channel) => !((places[0]?.sales_channels ?? []) as LinkedChannel[]).some((linked) => linked.id === channel.id))) {
+          throw new UnlinkedLocalChannel("Enlaza la ubicación local a los canales de venta del libro antes de publicar existencias.")
+        }
+      }, { timeout: 60 })
       let [item] = await inventory.listInventoryItems({ sku: identity.sku }, { take: 1 })
       if (item && (item.metadata?.supply_type !== "local" || item.metadata?.erpnext_item_code !== body.item_code ||
           item.metadata?.erpnext_warehouse !== body.warehouse)) {
@@ -111,6 +120,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     }, { timeout: 60 })
     res.json({ result })
   } catch (error) {
+    if (error instanceof UnlinkedLocalChannel) { res.status(422).json({ message: error.message }); return }
     if (error instanceof SnapshotConflict) { res.status(409).json({ message: error.message }); return }
     const conflict = guardConflict(error)
     if (conflict) { res.status(409).json({ message: conflict }); return }

@@ -1,5 +1,6 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { InventoryEvents, Modules } from "@medusajs/framework/utils"
+import { isSnapshotEvent } from "../workflows/inventory-book/snapshot-events"
 import { reconcileInventoryBookWorkflow } from "../workflows/inventory-book"
 
 type InventoryEventData = {
@@ -9,9 +10,11 @@ type InventoryEventData = {
 }
 
 export default async function inventoryBookHandler({
-  event: { data, name },
+  event: { data, name, metadata },
   container,
 }: SubscriberArgs<InventoryEventData>) {
+  // Only this request already awaits reconciliation. Other native events still run.
+  if (isSnapshotEvent(metadata)) return
   const recordIds = [...new Set([data?.id, ...(data?.ids ?? [])].filter(Boolean))] as string[]
   const inventoryItemIds = new Set<string>()
 
