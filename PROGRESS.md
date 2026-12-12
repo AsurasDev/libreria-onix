@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: clasificación validada antes de corregir — 11 de diciembre, 23:14 Bogotá
+
+Rama codex/abada-inventory-event-policy, fuentes f48df57. Quick0/659 y qa-pr-check0 con recibo ligado al SHA; cobertura gate93,80/90,67/95,83. El baseline candidato23056a7 terminó0: seis escenarios nativos200,84s y PactLiteraria, preparadores9/9; stack propio retirado. No queda activa58526. Se añadieron solo las reglas exactas del subscriber y del futuro script de recuperación de transporte, más prerrequisitos reales; no código de aplicación. Siguiente: PR wrapper a develop y tres checks exactos antes de fusión, luego implementar y validar responsabilidad única/recovery en otra rama.
+
+Observador33681/lector g5:170 sigue único. Corte23:10:52:cursor579/5841,324/460 completed publicados,136 ausentes,150 retenidos; originales pendientes. No reimportar ni forzar snapshots/leases.
+
+
 ### #198: clasificación completa lista para gate — 11 de diciembre, 23:06 Bogotá
 
 El baseline candidato sobre23056a7 terminó0:seis escenarios reales200,84s, cero fallos/omisiones, PactLit consumidor/proveedor y prepruebas locales9/9. Limpió su stack; sesión58526 terminada. Esta ejecución caracteriza ese preparador con appbase221c6913; no acredita otra revisión. Después se clasificó la ruta exacta del futuro test-inventory-source-recovery.cjs (todavía no agregado), sin cambiar la selección del subscriber ni sus prerrequisitos. Quick actual0/659 unitarias.
