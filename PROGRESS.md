@@ -1,5 +1,11 @@
 # PROGRESS
 
+### #198: #223 fusionado; volver a validar el ACK sobre la base nueva — 12 de diciembre, 16:25 Bogotá
+
+El PR preparatorio223 se fusionó a develop en e1abb517c9faefe30df24485d4ca0b38452840c3, después de quality-gate, unit-coverage-90 y verify-pr SUCCESS sobre6721e6f. Quick668 y gate668/cobertura0; se creó por wrapper con recibo vigente. La clasificación conserva los25 recorridos nativos completos y ambos Pact. No modificó aplicaciones ni inventario.
+
+La rama `codex/abada-source-read-ack` incorpora esa base conservando f7c29cf. El único conflicto era este registro; se conservan ambos lados. Ejecutar de nuevo quick y gate completos sobre el nuevo HEAD limpio antes del PR de aplicación. El gate anterior12961 terminó2 por tres nodeids futuros, no constituye aprobación. La evidencia focal8 y tsc nativo con/sin tipos0 se mantiene como diagnóstico, no sustituye el gate actualizado. El observador público69588 continúa único; no repetir importación ni activar stock ficticio. #198 sigue Ready hasta fusionar el fix y verificar producción; las tres muestras y el conjunto460/precios actuales son el criterio de cierre.
+
 ### #198: ACK de fuentes transitorias en validación
 
 La rama `codex/abada-source-read-ack` parte de `f889e902`. Dos fallos reales de Directus (`ETIMEDOUT`) dejaron fichas completas en `awaiting_sources`, pero la ruta respondió 200 y ERPNext confirmó sus posiciones. La corrección devuelve 503 solo para interrupciones de lectura reconocidas y libera los eventos antes de responder. El job existente recupera primero los `fetch failed` antiguos y permite una sola reconciliación tras 30 segundos para un resultado transitorio conocido; no repite excepciones de escritura desconocida ni aprueba metadatos incompletos. No se repite la importación.
@@ -8,6 +14,12 @@ La rama `codex/abada-source-read-ack` parte de `f889e902`. Dos fallos reales de 
 
 No dar #198 por terminada hasta cotejar todas las completas/precios y las tres muestras originales actuales en Filosófica. Los 150 retenidos editoriales y cinco rechazos CSV se conservan aparte. No hay recuperación productiva manual ni stock ficticio. El seguimiento público y la continuidad operativa detallada siguen en el PROGRESS del checkout principal compartido; no duplicar su observador.
 
+
+### #198: clasificación previa del workflow compartido — 12 de diciembre
+
+El gate del ACK de fuentes falló cerrado: tres nodeids futuros de inventario local de Filosófica no están en develop. El commit de esa funcionalidad8f97379 continúa en otra rama; no se importa para resolver Abada. Este PR preparatorio clasifica únicamente `reconcile-inventory-book.ts` con los25 casos nativos vigentes, los22 de inventario local y sus productores ERP/n8n, conservando cobertura y Pact de ambas tiendas. Las otras fronteras futuras de inventario local conservan su clasificación. No se omite ninguna prueba ni se modifican rutas de producción.
+
+La política focal pasó174 pruebas y `make verify-quick BASE=origin/develop` terminó0. Pendiente: commit, `make qa-pr-check`, PR borrador por wrapper y tres checks exactos antes de fusión. Después actualizar `codex/abada-source-read-ack` desde la base fusionada y repetir su validación completa, antes del PR que cambia el ACK. La recepción29/lote30 no se vuelven a importar. Publicación460 y tres fichas actuales siguen pendientes; #198 no se cierra.
 
 ### #198/#217: gate final25 aprobado —12 de diciembre,00:56 Bogotá
 

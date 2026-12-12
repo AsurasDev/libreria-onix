@@ -380,7 +380,7 @@ def test_database_and_inventory_workflow_changes_keep_full_validation():
         'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
     ):
         plan = policy.plan_paths([path])
-        if path in policy.LITERARIA_LOCAL_SURFACES:
+        if path in policy.LITERARIA_LOCAL_SURFACES | policy.SHARED_CATALOG_NATIVE_SURFACES:
             assert plan['routes'] == ['celesa-intake', 'erp-channel', 'inventory-events', 'literaria-local-native']
             assert len(plan['scenarios']) == 25
         else:
@@ -534,10 +534,10 @@ def test_celesa_intake_workflow_without_its_webhook_test_is_blocked():
 def test_local_inventory_selects_its_declared_native_contract(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
-    if path in policy.LITERARIA_LOCAL_SURFACES:
+    if path in policy.LITERARIA_LOCAL_SURFACES | policy.SHARED_CATALOG_NATIVE_SURFACES:
         assert set(policy.LITERARIA_LOCAL_CASES) <= set(plan['scenarios'])
         assert len(plan['scenarios']) == 25
-        assert set(plan['pacts']) == {'literaria'}
+        assert set(plan['pacts']) == ({'literaria', 'filosofica'} if path in policy.SHARED_CATALOG_NATIVE_SURFACES else {'literaria'})
         assert {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'} == set(plan['services'])
     else:
         assert 'local-inventory' in plan['routes']
@@ -657,7 +657,7 @@ def test_neighboring_migrations_still_require_their_own_classification(path):
     assert policy.plan_paths([path])['mode'] == 'blocked'
 
 
-@pytest.mark.parametrize('path', sorted(policy.LITERARIA_LOCAL_SURFACES))
+@pytest.mark.parametrize('path', sorted(policy.LITERARIA_LOCAL_SURFACES | policy.SHARED_CATALOG_NATIVE_SURFACES))
 def test_current_local_endpoint_and_tests_cover_every_existing_local_case(path):
     import ast
     plan = policy.plan_paths([path])
@@ -680,10 +680,24 @@ def test_current_local_endpoint_and_tests_cover_every_existing_local_case(path):
 
 def test_literaria_local_mapping_preserves_the_two_store_feature_boundaries():
     for path in ('apps/inventario/bookstore_imports/bookstore_imports/local_inventory.py',
-                 'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+                 'apps/libreria/backend/src/workflows/inventory-book/local-availability.ts',
                  'apps/libreria/backend/src/workflows/inventory-book/reconcile-local-supply.ts'):
         plan = policy.plan_paths([path])
         assert 'local-inventory' in plan['routes']
         assert set(policy.CASES['local-inventory']) <= set(plan['scenarios'])
         assert {'literaria', 'filosofica'} <= set(plan['pacts'])
         assert {'storefront', 'filosofica-storefront'} <= set(plan['services'])
+
+
+def test_shared_catalog_workflow_retains_both_stores_and_all_current_native_journeys():
+    path = 'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts'
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert set(plan['pacts']) == {'literaria', 'filosofica'}
+    assert set(plan['coverage']) == {'backend', 'filosofica', 'inventario', 'literaria', 'n8n'}
+    assert {'apps/libreria/frontends/filosofica', 'apps/libreria/frontends/literaria',
+            'apps/libreria/backend', 'apps/inventario', 'apps/integraciones/n8n'} <= set(plan['components'])
+    assert set(plan['services']) == {'akeneo', 'directus', 'erpnext', 'medusa', 'n8n', 'onix-sync', 'storefront'}
+    assert set(plan['scenarios']) == (set(policy.LITERARIA_LOCAL_CASES)
+        | set(policy.CASES['inventory-events']) | {policy.ERP_NATIVE, policy.ERP_VISIBILITY, policy.CELESA_INTAKE})
+    assert len(plan['scenarios']) == 25
