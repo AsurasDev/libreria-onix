@@ -2,7 +2,7 @@
 No HTTP write is replayed as a quantity delta. ERP and remote operations are
 separately idempotent so that a network failure can safely retry the next pass.
 """
-import os,json,time
+import os,json,time,hashlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
@@ -155,6 +155,47 @@ def medusa_sessions(targets):
 
 _next_fx_attempt=0
 
+# Native ERP database state, not an in-memory/Redis cursor lost on a restart.
+# A checkpoint means both import and local snapshots returned successfully.
+CHECKPOINT_KEY='bookstore_commerce_checkpoint_v1'
+
+
+def checkpoint_scope(targets):
+    values={'directus':os.environ['DIRECTUS_URL'],
+            'warehouse':os.environ.get('ERP_WAREHOUSE','Estanteria Demo - LAD'),
+            'targets':sorted((store,target[0]) for store,target in targets.items())}
+    return hashlib.sha256(json.dumps(values,sort_keys=True).encode()).hexdigest()
+
+
+def resume_after(scope):
+    raw=frappe.db.get_global(CHECKPOINT_KEY)
+    if not raw:return None
+    try:
+        saved=json.loads(raw)
+        if (not isinstance(saved,dict) or saved.get('version')!=1 or
+                not isinstance(saved.get('last_item'),str) or not saved['last_item'] or
+                saved.get('last_bookstore') not in ('literaria','filosofica','segundazo-libros') or
+                not isinstance(saved.get('scope'),str)):
+            raise ValueError()
+    except (ValueError,TypeError):
+        raise ValueError('Checkpoint de comercio inválido; no se omitieron artículos.') from None
+    if saved['scope']!=scope:
+        print(json.dumps({'status':'commerce_checkpoint_reset','reason':'target_scope_changed'}),flush=True)
+        return None
+    return saved['last_bookstore'],saved['last_item']
+
+
+def acknowledge_item(scope,code,store='literaria'):
+    frappe.db.set_global(CHECKPOINT_KEY,json.dumps({'version':1,'scope':scope,'last_bookstore':store,'last_item':code}))
+    # Commit only after every remote snapshot for this item was acknowledged.
+    # A later failure must not roll back this progress or its ERP price approval.
+    frappe.db.commit()
+
+
+def item_bookstore(item):
+    value=item.get('custom_bookstore_id')
+    return value if isinstance(value,str) and value else 'literaria'
+
 def cycle(heartbeat=None):
     global _next_fx_attempt
     if heartbeat: heartbeat()
@@ -173,7 +214,10 @@ def cycle(heartbeat=None):
     except Exception as error:
         frappe.db.rollback()
         print(json.dumps({'status':'pending_books_retry','message':str(error)[:160]}),flush=True)
-    sessions=medusa_sessions(medusa_targets())
+    targets=medusa_targets()
+    scope=checkpoint_scope(targets)
+    last_key=resume_after(scope)
+    sessions=medusa_sessions(targets)
     for session in sessions: session['api'].heartbeat=heartbeat
     order_failures=0
     for session in sessions: order_failures+=sync_orders(session['api'])
@@ -184,12 +228,17 @@ def cycle(heartbeat=None):
         session['locations']=session['api'].call('/admin/stock-locations')['stock_locations']
         session['location']=next(x['id'] for x in session['locations'] if x['name']=='warehouse-co')
     by_store={store:session for session in sessions for store in session['stores']}
-    codes=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},pluck='name')
-    for processed,code in enumerate(codes,1):
+    rows=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},fields=['name','custom_bookstore_id'],order_by='name asc')
+    codes=sorted((item_bookstore(row),row['name']) for row in rows)
+    if last_key:
+        print(json.dumps({'status':'commerce_resume','after_bookstore':last_key[0],'after_item':last_key[1],
+                          'confirmed_prefix':sum(key<=last_key for key in codes),'total':len(codes)}),flush=True)
+    for processed,key in enumerate(codes,1):
+        if last_key and key<=last_key:continue
+        ordered_store,code=key
         try:
             item=frappe.get_doc('Item',code)
-            store=item.get('custom_bookstore_id')
-            if not isinstance(store,str) or not store: store='literaria'
+            store=item_bookstore(item)
             if store not in by_store: raise ValueError('Librería desconocida: '+str(store))
             session=by_store[store];medusa=session['api']
             payload=snapshot(item,session['location'])
@@ -200,12 +249,16 @@ def cycle(heartbeat=None):
             if local:
                 local_result=medusa.call('/admin/erpnext/local-snapshot','POST',local)
                 if local_result['result']['status']=='error': raise RuntimeError('Medusa rechazó variante local de '+code)
+            acknowledge_item(scope,code,ordered_store)
         except Exception as error:
             # Log the original failure before an expired lock can mask it on exit.
             print(json.dumps({'status':'commerce_item_error','item_code':code,'processed':processed-1,'total':len(codes),'type':type(error).__name__,'message':str(error)[:240]}),flush=True)
             raise
         if processed%50==0 or processed==len(codes):
             print(json.dumps({'status':'commerce_progress','processed':processed,'total':len(codes),'item_code':code}),flush=True)
+    # A finished pass starts again from the beginning on the next poll, including
+    # newly added/changed items before the cursor. Absent rows never erase stock.
+    frappe.db.set_global(CHECKPOINT_KEY,None)
     frappe.db.commit()
     return order_failures
 
