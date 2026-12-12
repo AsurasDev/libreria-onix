@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198/#217: gate final25 aprobado —12 de diciembre,00:56 Bogotá
+
+Fuentes99da02d:quick0(422backend/665gate/445Lit,ERP/n8n),qa-pr-check0,25/25en269,55s,sin omisiones,PactLit nativo y5coberturas>90tresdimensiones. Regresióncanales14,225s/JUnitprops200,200,200;55anterior95bnoaprobabagate, ahora102snapshots/1856eventosconunaoperaciónfuente. SeisSHAcompilados .local-quality/single-reconcile/native-code-hashes.json. PrerrequisitosERP3,stock9/9,fuentes5realestodos0. QA17808/captura36040terminaron0 yretiraronstack. No otroQAactivo.
+
+Actualizar solo registros, push/wrapperPRdraftaDevelop; verificar3checksdelSHAexacto y fusiónautorizada(automergepuedeejecutarlarepo como218). Luego health/version,hasescompilados,prefijoERPconservado,continuarobservador33681/lector g5:170hasta460másoriginales. Falta publicaroriginales9791387521493/1165/1455 yvalidarpreciosERPpuros/Store/Chrome. Ninguna reimportación,stockficticio ocompraprod.
+
+
 ### #198/#217: corrección focal validada; preparar gate25 —12 de diciembre,00:36 Bogotá
 
 PR218 fusionado automáticamente00:23:01 en dccad6a, cabeza7013d5f/3checksSUCCESS. Rebase app c4c1196+d96dd2f preservó ambos lados de dos conflictos soloPROGRESS. Nueva guarda de local-snapshot: dentro deSKUlock y lockcanónico, liberado antesworkflow para no reacquirirlo anidado. Rechazos genuinos422 conservados sinstockwrite. Unidad nueva fallaantes1/5 ypasadespués6/6. Regresión nativa mantienealtassimultáneas y añadepeticionesduranteventanaSQLreal750ms, conguardasTEST_TARGET/URLmedusa y limpieza deltrigger.
