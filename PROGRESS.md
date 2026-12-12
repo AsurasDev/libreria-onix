@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198/#217: corrección focal validada; preparar gate25 —12 de diciembre,00:36 Bogotá
+
+PR218 fusionado automáticamente00:23:01 en dccad6a, cabeza7013d5f/3checksSUCCESS. Rebase app c4c1196+d96dd2f preservó ambos lados de dos conflictos soloPROGRESS. Nueva guarda de local-snapshot: dentro deSKUlock y lockcanónico, liberado antesworkflow para no reacquirirlo anidado. Rechazos genuinos422 conservados sinstockwrite. Unidad nueva fallaantes1/5 ypasadespués6/6. Regresión nativa mantienealtassimultáneas y añadepeticionesduranteventanaSQLreal750ms, conguardasTEST_TARGET/URLmedusa y limpieza deltrigger.
+
+Diagnóstico fijo77226 terminó0, trescasos focalesaprobados conpropsJUnitnative_channel_gap_responses=200,200,200; cadauno compruebaamboshorarios,únicoinventario/variante/saldo2. Stackpropio retirado, no otroQAactivo. Logs .local-quality/single-reconcile/diagnostic-fixed/. No sonaprobación dePR. Planfinal25scenarios/4UI,PactLit,cvebackend/gate/ERP/Lit/n8n,7servicios; códigoaúnguardarsedespuésquick antesgate. Siguiente: quick0,commit,qa-pr-check25exacto,capturanativa porfases/hashcompiled,wrapperPR,3checks/fusión; luegoesperarpublicación460originales. Observador33681/lector g5:170sigueúnico, ningúnimportprodrepetido.
+
+
 ### #198: clasificación del contrato local actual — 12 de diciembre, 00:14 Bogotá
 
 Rama codex/abada-local-channel-policy, base2649086. Clasifica cuatro superficies actuales Literaria (API local-snapshot y tres archivos de pruebas) con22 casos locales existentes +3ERP/Celesa=25. Colección nativa confirmó22IDs/parametros; AST requiere todos los tests públicos y conserva las fronterasFilo futuras para otros productores/conciliadores/guardas. Riesgo sin reducir, sin quitar pruebas. Quick0/664. No código de aplicación; gate formal0 sobreef814ee,664 unitarias y cobertura93,80/90,67/95,83. Recibo válido; wrapperPR y CI pendientes.

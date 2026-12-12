@@ -11,7 +11,8 @@ the cumulative deliveries it knows (`acknowledged_fulfilled_quantity`).
 Not covered here (see the coordinator report): ERP-side ledger/propagation, Celesa
 availability through ERP ("ambos agotados"), calendar/destination lead times and visual.
 """
-import threading, time
+import os, threading, time
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import pytest
 from conftest import API, eventually
@@ -198,7 +199,51 @@ def test_snapshot_boundary_rejects_incomplete_foreign_or_uncatalogued_input(loca
     assert medusa.json('/admin/inventory-items', params={'sku': 'literaria-local-' + b['isbn']})['inventory_items'] == []
 
 
-def test_concurrent_first_snapshots_create_one_inventory_level_and_variant(local_env, medusa):
+@contextmanager
+def _channel_relinking_window(api, product_id):
+    """Extend only the real QA channel-restore transaction, never fake an API reply."""
+    import psycopg
+    from psycopg import sql
+    assert os.environ.get('TEST_TARGET') == 'docker-local-only'
+    assert api.url == MEDUSA
+    name = 'quality_channel_window_' + product_id[-16:].lower()
+    connection = psycopg.connect('postgresql://quality:quality@medusa-db:5432/quality',
+                                  connect_timeout=5, autocommit=True)
+    function_created = trigger_created = False
+    try:
+        connection.execute(sql.SQL("""CREATE FUNCTION {}() RETURNS trigger AS $$
+            BEGIN
+              IF NEW.product_id = {} AND OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL
+              THEN PERFORM pg_sleep(0.75); END IF;
+              RETURN NULL;
+            END; $$ LANGUAGE plpgsql""").format(sql.Identifier(name), sql.Literal(product_id)))
+        function_created = True
+        connection.execute(sql.SQL('CREATE TRIGGER {} AFTER UPDATE OF deleted_at ON product_sales_channel '
+            'FOR EACH ROW EXECUTE FUNCTION {}()').format(sql.Identifier(name), sql.Identifier(name)))
+        trigger_created = True
+        yield
+    finally:
+        try:
+            if trigger_created:
+                connection.execute(sql.SQL('DROP TRIGGER {} ON product_sales_channel').format(sql.Identifier(name)))
+            if function_created:
+                connection.execute(sql.SQL('DROP FUNCTION {}()').format(sql.Identifier(name)))
+        finally:
+            connection.close()
+
+
+def _snapshot_during_channel_relink(api, env, book):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        observed = api.json('/admin/products/' + book['product_id'],
+                            params={'fields': 'id,*sales_channels'})['product']
+        if not observed['sales_channels']:
+            return snapshot(api, env, book, 2)
+        time.sleep(0.02)
+    raise AssertionError('The native channel-relinking window was not observed')
+
+
+def test_concurrent_first_snapshots_create_one_inventory_level_and_variant(local_env, medusa, request):
     b = local_env['canonical'](23)
     responses = concurrently(*[lambda: snapshot(admin_clone(medusa), local_env, b, 2) for _ in range(3)])
     statuses = [r.status_code if hasattr(r, 'status_code') else repr(r) for r in responses]
@@ -216,6 +261,29 @@ def test_concurrent_first_snapshots_create_one_inventory_level_and_variant(local
     assert medusa.json('/admin/products', params={'handle': b['isbn']})['count'] == 1
     # The local identity cannot be taken over by another ERP item.
     assert snapshot(medusa, local_env, b, 2, item_code='OTRO-' + b['item_code']).status_code == 409
+
+    # Keep the simultaneous case above. Also start two real requests while the
+    # first canonical reconciliation has temporarily removed its channel link.
+    # The location remains correctly linked; no write is replayed or accepted as422.
+    relinking = local_env['canonical'](24)
+    with _channel_relinking_window(medusa, relinking['product_id']):
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            first = pool.submit(snapshot, admin_clone(medusa), local_env, relinking, 2)
+            later = [pool.submit(_snapshot_during_channel_relink, admin_clone(medusa), local_env, relinking)
+                     for _ in range(2)]
+            during = [first.result(timeout=120), *(result.result(timeout=120) for result in later)]
+        assert [response.status_code for response in during] == [200, 200, 200], [response.text[:300] for response in during]
+    request.node.user_properties.append(('native_channel_gap_responses', '200,200,200'))
+    # Both waiting clients could submit only after observing the actual empty link.
+    # The accepted absolute snapshots must still converge to one balance/variant.
+    accept(medusa, local_env, relinking, 2)
+    state = local_state(medusa, local_env, relinking)
+    variants = local_variants(medusa, relinking)
+    assert state['stocked'] == 2 and state['rows'] == 0
+    assert len(variants) == 1
+    assert [link['inventory_item_id'] for link in variants[0]['inventory_items']] == [state['item']['id']]
+    assert variants[0]['manage_inventory'] is True and variants[0]['allow_backorder'] is False
+    assert medusa.json('/admin/products', params={'handle': relinking['isbn']})['count'] == 1
 
 
 def test_last_unit_concurrent_checkouts_sell_once_and_cancellation_releases(local_env, medusa, book):

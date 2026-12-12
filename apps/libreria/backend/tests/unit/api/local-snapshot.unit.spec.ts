@@ -58,14 +58,23 @@ test("warehouse, canonical identity and all sales-channel links must be present 
   expect(unlinked.inventory.createInventoryItems).not.toHaveBeenCalled()
 
   const noChannels = fixture()
-  noChannels.graph.mockResolvedValueOnce({ data: [{ inventory_items: [{ inventory: { id: "canonical" } }] }] })
+  noChannels.graph.mockResolvedValue({ data: [{ inventory_items: [{ inventory: { id: "canonical" } }] }] })
   await POST(noChannels.req, noChannels.res)
   expect(noChannels.response.status).toHaveBeenCalledWith(422)
+
+  const noLocationChannels = fixture()
+  noLocationChannels.graph.mockImplementation(async ({ entity }: { entity: string }) => entity === "product_variant"
+    ? { data: [{ inventory_items: [{ inventory: { id: "canonical" } }], product: { sales_channels: [{ id: "store" }] } }] }
+    : { data: [] })
+  await POST(noLocationChannels.req, noLocationChannels.res)
+  expect(noLocationChannels.response.status).toHaveBeenCalledWith(422)
+  expect(noLocationChannels.inventory.createInventoryItems).not.toHaveBeenCalled()
+  expect(noLocationChannels.inventory.createInventoryLevels).not.toHaveBeenCalled()
 })
 
 test("new local identity is written under the SKU and native inventory locks with absolute stock", async () => {
   const state = fixture(); await POST(state.req, state.res)
-  expect(state.locking.execute.mock.calls.map(call => call[0])).toEqual([[`literaria-local-snapshot:literaria-local-${isbn}`], ["native"]])
+  expect(state.locking.execute.mock.calls.map(call => call[0])).toEqual([[`literaria-local-snapshot:literaria-local-${isbn}`], ["canonical"], ["native"]])
   expect(state.inventory.createInventoryLevels).toHaveBeenCalledWith(expect.objectContaining({ stocked_quantity: 2,
     metadata: expect.objectContaining({ local_acknowledged_fulfilled_quantity: 0, local_snapshot_revision: expect.any(String) }) }))
   expect(state.run.mock.calls.map(call => call[0].input.inventoryItemId)).toEqual(["canonical", "native"])
@@ -115,4 +124,27 @@ test("a dedicated backend other than Literaria refuses local stock before any wr
     expect(state.db.raw).not.toHaveBeenCalled()
     expect(state.inventory.createInventoryItems).not.toHaveBeenCalled()
   } finally { delete process.env.BOOKSTORE_ID }
+})
+
+
+test("channel authorization is read under both snapshot and canonical reconciliation locks before writes", async () => {
+  const state = fixture()
+  const held = new Set<string>()
+  state.locking.execute.mockImplementation(async (keys: string[], operation: () => Promise<unknown>) => {
+    for (const key of keys) held.add(key)
+    try { return await operation() } finally { for (const key of keys) held.delete(key) }
+  })
+  state.graph.mockImplementation(async ({ entity, fields }: { entity: string; fields?: string[] }) => {
+    if (entity === "stock_location" || fields?.includes("product.sales_channels.id")) {
+      expect(held.has(`literaria-local-snapshot:literaria-local-${isbn}`)).toBe(true)
+      expect(held.has("canonical")).toBe(true)
+      expect(state.inventory.createInventoryItems).not.toHaveBeenCalled()
+    }
+    return entity === "product_variant"
+      ? { data: [{ inventory_items: [{ inventory: { id: "canonical" } }], product: { sales_channels: [{ id: "store" }] } }] }
+      : { data: [{ sales_channels: [{ id: "store" }] }] }
+  })
+  await POST(state.req, state.res)
+  expect(state.response.json).toHaveBeenCalledWith({ result: { variantId: "local-variant" } })
+  expect(held.size).toBe(0)
 })
