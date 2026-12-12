@@ -195,12 +195,13 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
 2. `.github/workflows/quality.yml` ejecuta el único `quality-gate`, usando el token automático de GitHub Actions con `contents: read`. No se configura `SUBMODULES_READ_TOKEN` ni se heredan secretos desde repositorios de componentes. Las suites locales no necesitan credenciales productivas.
-3. Exigir `quality-gate`, `unit-coverage-90` y `verify-pr` sobre la revisión propuesta. El primero ejecuta los adaptadores, los contratos y los casos del plan. El segundo verifica 90 % de líneas, ramas y funciones en cada componente seleccionado. El tercero exige que ambos terminen correctamente.
-4. Para una ejecución global manual, usar **Actions → verify-full → Run workflow** o `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. El comando recalcula la cobertura global y ejecuta la suite Docker completa.
+3. El [ruleset de `develop`](https://github.com/AsurasDev/libreria-onix/rules/29336487) exige un PR y los checks `quality-gate`, `unit-coverage-90` y `verify-pr` de GitHub Actions, sin excepciones. El primero ejecuta los adaptadores, los contratos y los casos del plan. El segundo verifica 90 % de líneas, ramas y funciones en cada componente seleccionado. El tercero exige que ambos terminen correctamente y que las referencias visuales tengan aprobación humana cuando corresponda.
+4. Con **Settings → General → Pull Requests → Allow auto-merge** habilitado, GitHub puede esperar los checks y fusionar un PR que haya solicitado auto-merge. La solicitud es por PR. El procedimiento para los PR del pipeline a `develop` está en [AGENTS.md](../../AGENTS.md).
+5. Para una ejecución global manual, usar **Actions → verify-full → Run workflow** o `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. El comando recalcula la cobertura global y ejecuta la suite Docker completa.
 
 Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.
 
-No se cambia la protección de las ramas ni se crea un PR durante la instalación local. Una vez publicados los archivos y activada la regla anterior, una fusión queda condicionada al check remoto; el wrapper/hook ofrece el bloqueo temprano local.
+La instalación local configura el hook. El ruleset de GitHub mantiene la protección remota y el wrapper verifica el recibo antes de crear el PR.
 
 Referencias: [Playwright Python en Docker](https://playwright.dev/python/docs/docker), [plugin pytest y trazas](https://playwright.dev/python/docs/test-runners), [checks obligatorios de GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
 
