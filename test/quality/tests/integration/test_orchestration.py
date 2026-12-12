@@ -68,6 +68,7 @@ def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(di
 
 def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for, handoff):
     isbn = synthetic_isbn(uuid4().int % 10**9)
+    title = f'Materia tras reinicio {isbn}'
     flow = '/flows/6016979c-1c81-4e0c-a647-84120eb16d7c'
     product_path = f'/api/rest/v1/products/{isbn}'
     sentinel_path = f"/api/rest/v1/products/{sentinel['isbn13']}"
@@ -81,10 +82,37 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
             'identity_key': f'quality-thema-restart:{isbn}', 'record_reference': isbn,
             'isbn13': isbn, 'catalog_status': 'draft',
         })['data']
-        clone_bibliography(directus, sentinel['id'], book['id'], isbn, 'Materia tras reinicio ' + isbn)
+        clone_bibliography(directus, sentinel['id'], book['id'], isbn, title)
         onix_sync.json('/sync/products', method='POST', json={'isbns': [isbn]})
     finally:
         directus.json(flow, method='PATCH', json={'status': 'active'})
+
+    # Directus reloads its listeners asynchronously after PATCH /flows.
+    # Prove delivery on this disposable ISBN before sending the one-shot subject.
+    probe_title = title + ' · flujo disponible'
+
+    def read_probe():
+        product = akeneo.json(product_path)
+        if product['values']['onix_title'][0]['data'] != probe_title:
+            directus.json('/items/books/' + book['id'], method='PATCH',
+                          json={'isbn13': isbn, 'title': probe_title})
+        return product
+
+    def probe_arrived(product):
+        assert product['values']['onix_title'][0]['data'] == probe_title
+
+    wait_for(read_probe, probe_arrived, timeout=25)
+    directus.json('/items/books/' + book['id'], method='PATCH', json={'isbn13': isbn, 'title': title})
+
+    def restored(product):
+        assert product['values']['onix_title'][0]['data'] == title
+
+    def general_queue_idle(health):
+        queue = health['queue']
+        assert queue['running'] is False and queue['pending'] == 0
+
+    wait_for(lambda: akeneo.json(product_path), restored)
+    wait_for(lambda: onix_sync.json('/health'), general_queue_idle)
 
     def akeneo_subjects(product):
         return sorted(product['values']['onix_thema'][0]['data'])
