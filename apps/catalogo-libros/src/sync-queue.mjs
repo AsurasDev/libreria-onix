@@ -18,6 +18,7 @@ export function createCoalescingSyncQueue(sync) {
   let running = false;
   let pending = null;
   let worker = null;
+  const priority = [];
 
   const state = () => ({
     running,
@@ -52,7 +53,19 @@ export function createCoalescingSyncQueue(sync) {
   };
 
   const run = async () => {
-    while (pending) {
+    while (priority.length || pending) {
+      const targeted = priority.shift();
+      if (targeted) {
+        running = true;
+        try {
+          targeted.resolve(await sync(targeted.options));
+        } catch (error) {
+          targeted.reject(error);
+        } finally {
+          running = false;
+        }
+        continue;
+      }
       const batch = pending;
       pending = null;
       running = true;
@@ -82,5 +95,11 @@ export function createCoalescingSyncQueue(sync) {
     if (!worker) worker = Promise.resolve().then(run);
   });
 
-  return { enqueue, state };
+  // A confirmed durable job cannot be absorbed by an unrelated full scan.
+  const runPriority = options => new Promise((resolve, reject) => {
+    priority.push({ options, resolve, reject });
+    if (!worker) worker = Promise.resolve().then(run);
+  });
+
+  return { enqueue, runPriority, state };
 }

@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { poolFromEnvironment, resolveSubjectIsbns } from './src/directus-read.mjs';
 import { createCoalescingSyncQueue } from './src/sync-queue.mjs';
+import { createThemaSyncQueue } from './src/thema-sync-queue.mjs';
 import { handleThemaRequest } from './src/thema-routes.mjs';
 import { startThemaProvision } from './src/thema-provision.mjs';
 
@@ -55,10 +57,23 @@ export function createSyncServer({
   sync = syncProducts,
   secret = SECRET,
   directus = directusFromEnvironment,
-  themaProvision = { status: () => 'disabled' }
+  themaProvision = { status: () => 'disabled' },
+  themaPool = null
 } = {}) {
   const syncQueue = createCoalescingSyncQueue(sync);
   const authorized = (request) => !secret || request.headers.authorization === `Bearer ${secret}`;
+  const themaQueue = themaPool && createThemaSyncQueue({
+    pool: themaPool,
+    batchSize: 1,
+    async sync({ isbns, signal }) {
+      const report = await syncQueue.runPriority({ since: null, isbns, signal });
+      if (report.products.failed || report.associations.failed) {
+        throw new Error('Akeneo no confirmó toda la sincronización Thema.');
+      }
+      console.log(JSON.stringify({ event: 'thema-sync-completed', isbns, products: report.products.ok }));
+      return {};
+    }
+  });
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host}`);
@@ -68,7 +83,8 @@ export function createSyncServer({
         ok: true,
         service: 'onix-akeneo-sync',
         queue: syncQueue.state(),
-        thema_provision: themaProvision.status()
+        thema_provision: themaProvision.status(),
+        thema_sync: themaQueue ? await themaQueue.state() : { ready: false }
       });
     }
 
@@ -111,13 +127,38 @@ export function createSyncServer({
     if (!authorized(request)) {
       return json(response, 401, { error: 'Falta o no coincide el bearer de SYNC_SECRET.' });
     }
-    const body = await readBody(request);
+    const body = (await readBody(request)) ?? {};
+    const startedAt = new Date().toISOString();
+
+    // Deployment can enable the new intake after the additive migration. An
+    // explicit Thema event never falls back to an in-memory acknowledgement.
+    if (asyncSync && Object.hasOwn(body, 'book_subject_ids')) {
+      if (!secret) return json(response, 401, { error: 'Se requiere autenticación.' });
+      if (!Array.isArray(body.book_subject_ids)) {
+        return json(response, 400, { error: 'book_subject_ids debe ser una lista.' });
+      }
+      if (!themaQueue) return json(response, 503, { error: 'Cola Thema no disponible.' });
+
+      try {
+        const isbns = await resolveSubjectIsbns(themaPool, body.book_subject_ids);
+        await themaQueue.enqueue({ isbns });
+        return json(response, 202, {
+          accepted: true,
+          startedAt,
+          options: { since: null, isbns },
+          queue: await themaQueue.state()
+        });
+      } catch (error) {
+        console.error('No se pudo guardar el evento Thema:', error.code ?? 'storage_error');
+        return json(response, 503, { error: 'Cola Thema no disponible.' });
+      }
+    }
+
     const options = {
       since: body.since ?? url.searchParams.get('since') ?? null,
       isbns: body.isbns ?? (url.searchParams.get('isbn')?.split(',') ?? null)
     };
 
-    const startedAt = new Date().toISOString();
     if (asyncSync) {
       syncQueue.enqueue(options).then(({ report, queue }) => {
         const failed = report.products.failed + report.associations.failed;
@@ -155,6 +196,10 @@ export function createSyncServer({
       json(response, 500, { startedAt, options, error: error.message });
     }
   });
+  if (themaQueue) {
+    server.once('listening', () => themaQueue.start());
+    server.once('close', () => void themaQueue.stop());
+  }
   return server;
 }
 
@@ -164,7 +209,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     enabled: process.env.THEMA_PROVISION_ON_START === 'true',
     connect: directusFromEnvironment
   });
-  const server = createSyncServer({ themaProvision });
+  const themaPool = process.env.DIRECTUS_DATABASE_URL || process.env.DATABASE_URL
+    ? poolFromEnvironment({ connectionTimeoutMillis: 1500, queryTimeoutMillis: 2000 })
+    : null;
+  const server = createSyncServer({ themaProvision, themaPool });
+  if (themaPool) server.once('close', () => void themaPool.end());
   server.listen(PORT, () => {
     console.log(`Sincronizador ONIX → Akeneo escuchando en :${PORT}`);
     if (!SECRET) console.warn('AVISO: SYNC_SECRET no está definido, el endpoint queda abierto.');

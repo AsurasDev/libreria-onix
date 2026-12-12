@@ -55,6 +55,28 @@ test('normaliza el nombre de evento que Directus entrega al webhook', async () =
   assert.equal(result.json.isbns, null);
 });
 
+test('envía los identificadores de materias al activar la cola durable', async () => {
+  const workflow = await load('01-onix-a-akeneo.json');
+  const validate = workflow.nodes.find(node => node.name === 'Validar evento Directus');
+  const request = workflow.nodes.find(node => node.name === 'Sincronizar a Akeneo');
+  const execute = new Function('$json', '$env', validate.parameters.jsCode);
+  const env = { DIRECTUS_WEBHOOK_SECRET: 'test-secret', ONIX_DURABLE_THEMA: 'true' };
+  const headers = { 'x-onix-webhook-secret': 'test-secret' };
+  const event = { event: 'book_subjects.items.create', collection: 'book_subjects', key: 'a', keys: ['a', 'b'] };
+  const run = (body, settings = env) => execute({ headers, body }, settings)[0].json;
+  const jsonBody = new Function('$json', `return (${request.parameters.jsonBody.slice(3, -2)});`);
+  assert.deepEqual(JSON.parse(jsonBody(run(event))), { since: null, book_subject_ids: ['a', 'b'] });
+  assert.deepEqual(JSON.parse(jsonBody(run({ ...event, key: null, keys: null }))),
+    { since: null, book_subject_ids: [] });
+  assert.deepEqual(JSON.parse(jsonBody(run({
+    ...event, event: 'items.update', payload: { book_id: 'new-parent' }
+  }))), { since: null, book_subject_ids: [] });
+  assert.deepEqual(JSON.parse(jsonBody(run(event, { ...env, ONIX_DURABLE_THEMA: 'false' }))), { since: null });
+  assert.deepEqual(JSON.parse(jsonBody(run({
+    collection: 'books', event: 'items.update', payload: { isbn13: '9788410171015' }
+  }))), { since: null, isbns: ['9788410171015'] });
+});
+
 test('flow02 está retirado y no puede enviar datos a Medusa', async () => {
   const workflow = await load('02-akeneo-a-medusa.json');
   assert.equal(workflow.active, false);

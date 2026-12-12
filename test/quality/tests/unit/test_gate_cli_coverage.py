@@ -176,7 +176,7 @@ def test_selected_checks_executes_component_integration_and_pact_plans(monkeypat
     assert selected.read_plan('base','head')['components'] == ['apps/monitoring']
 
 
-def test_extras_private_import_catalog_erp_and_orchestration(tmp_path):
+def test_extras_private_import_catalog_erp_and_orchestration(tmp_path, monkeypatch):
     from quality import extras
     calls=[]
     def compose(*args, **kwargs):
@@ -189,8 +189,10 @@ def test_extras_private_import_catalog_erp_and_orchestration(tmp_path):
     extras.import_private_n8n(compose,'import:workflow','/runtime/a.json')
     with pytest.raises(ValueError):extras.import_private_n8n(compose,'delete','/runtime/a.json')
     state=tmp_path;env={};extras.prepare_catalog(compose,env,state);assert env['QA_AK_CLIENT_ID']=='cid';assert (state/'runtime.json').exists()
-    extras.prepare_catalog(compose,env,state);extras.prepare_erp(compose,env,state);extras.prepare_orchestration(compose)
+    monkeypatch.setattr(extras,'verify_thema_restart',lambda compose,state,medusa:calls.append((('verify-thema',state,medusa),{})))
+    extras.prepare_catalog(compose,env,state);extras.prepare_erp(compose,env,state);extras.prepare_orchestration(compose,state=state)
     assert any('publish:workflow' in args for args,_ in calls)
+    assert calls[-1][0] == ('verify-thema',state,True)
 
 
 def test_celesa_preparation_seeds_only_missing_masters_and_keeps_credentials_private(tmp_path, capsys):

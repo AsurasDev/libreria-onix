@@ -12,7 +12,7 @@ const since = argument('since');
 const isbns = argument('isbn')?.split(',').map((value) => value.trim()).filter(Boolean) ?? null;
 const log = (message) => process.stdout.write(`${message}\n`);
 
-export async function syncProducts({ since = null, isbns = null, reportMissingIsbns = false } = {}) {
+export async function syncProducts({ since = null, isbns = null, reportMissingIsbns = false, signal } = {}) {
   const pool = poolFromEnvironment();
   const client = akeneoClientFromEnvironment();
   const report = {
@@ -22,7 +22,9 @@ export async function syncProducts({ since = null, isbns = null, reportMissingIs
   };
 
   try {
+    signal?.throwIfAborted();
     const books = await readBooks(pool, { since, isbns });
+    signal?.throwIfAborted();
     report.books = books.length;
     if (reportMissingIsbns && isbns?.length) {
       const found = new Set(books.map(({ isbn13 }) => isbn13));
@@ -52,7 +54,8 @@ export async function syncProducts({ since = null, isbns = null, reportMissingIs
         labels: { [LOCALE]: label }
       }));
       const summary = await client.upsertMany(`attributes/${attribute}/options`, payload, {
-        label: attribute
+        label: attribute,
+        signal
       });
       report.options += summary.ok;
       if (summary.failed) {
@@ -67,14 +70,14 @@ export async function syncProducts({ since = null, isbns = null, reportMissingIs
       const { associations: _associations, ...rest } = product;
       return rest;
     });
-    const summary = await client.upsertMany('products', withoutAssociations, { label: 'productos' });
+    const summary = await client.upsertMany('products', withoutAssociations, { label: 'productos', signal });
     report.products = summary;
 
     const linked = mapped
       .filter(({ product }) => product.associations)
       .map(({ product }) => ({ identifier: product.identifier, associations: product.associations }));
     if (linked.length) {
-      const associationSummary = await client.upsertMany('products', linked, { label: 'asociaciones' });
+      const associationSummary = await client.upsertMany('products', linked, { label: 'asociaciones', signal });
       report.associations = associationSummary;
       if (associationSummary.failed) {
         log(`  ⚠ asociaciones fallidas: ${JSON.stringify(associationSummary.errors.slice(0, 3))}`);

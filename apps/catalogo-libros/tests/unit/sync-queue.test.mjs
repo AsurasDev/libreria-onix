@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCoalescingSyncQueue } from '../../src/sync-queue.mjs';
 
+test('el trabajo persistido se ejecuta por ISBN antes del siguiente barrido', async () => {
+  const calls = [];
+  let release;
+  const active = new Promise(resolve => { release = resolve; });
+  const queue = createCoalescingSyncQueue(async options => {
+    calls.push(options.isbns);
+    if (calls.length === 1) await active;
+    return {};
+  });
+  const first = queue.enqueue({ isbns: ['9788410171015'] });
+  await new Promise(resolve => setImmediate(resolve));
+  const full = queue.enqueue({});
+  const thema = queue.runPriority({ since: null, isbns: ['9788410171039'] });
+  release();
+  await Promise.all([first, full, thema]);
+  assert.deepEqual(calls, [['9788410171015'], ['9788410171039'], null]);
+});
+
 test('fusiona ISBN simultáneos en una sola ejecución', async () => {
   const calls = [];
   const queue = createCoalescingSyncQueue(async (options) => {

@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readBooks } from '../../src/directus-read.mjs';
+import { readBooks, resolveSubjectIsbns } from '../../src/directus-read.mjs';
+
+test('resuelve los UUID de materias y conserva el barrido si falta algún libro', async () => {
+  const first = 'c2769321-1879-4947-9878-1ce637fb4bce';
+  const second = '5e0988bb-fd02-4c09-8258-ad8b5da5f712';
+  const isbn13 = '9788410171015';
+  let rows = [{ isbn13 }, { isbn13 }];
+  const pool = { async query(sql, params) {
+    assert.match(sql, /FROM book_subjects s JOIN books b ON b.id = s.book_id/);
+    assert.deepEqual(params, [[first, second]]);
+    return { rows };
+  } };
+  assert.deepEqual(await resolveSubjectIsbns(pool, [first, second.toUpperCase(), second]), [isbn13]);
+  rows = [{ isbn13 }];
+  assert.equal(await resolveSubjectIsbns(pool, [first, second]), null);
+  rows = [{ isbn13 }, { isbn13: null }];
+  assert.equal(await resolveSubjectIsbns(pool, [first, second]), null);
+  assert.equal(await resolveSubjectIsbns(null, ['invalid']), null);
+  assert.equal(await resolveSubjectIsbns(null, []), null);
+});
 
 test('el delta conservador relee libros aunque el padre no haya cambiado', async () => {
   let captured;
