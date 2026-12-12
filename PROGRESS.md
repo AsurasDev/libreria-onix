@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: gate final del diagnóstico aprobado — 11 de diciembre, 22:00 Bogotá
+
+Cabecera6f70b3c0389cbd5a46d34bbdb44d3964b396d1fc. Quick y qa-pr-check0;383 pruebas backend, coberturas Medusa98,17/91,56/96,26% y ERP96,55/90,38/98,41% (líneas/ramas/funciones). Plan final íntegro:ERP+Medusa, dos casos nativos aprobados4,212s/9,676s, cero omisiones. QA38190 terminó0 y retiró su stack; el lector81093 terminó0. Ocho fases completas en cada uno de cuatro snapshots,80 eventos con correlación real y formatos seguros. Evidencia .local-quality/snapshot-diagnostics/native-phase-proof.json, logs y JUnit.
+
+Se actualizan solo documentos de registro después del gate; las fuentes ejecutables y el plan no cambian, conforme a la excepción de recibo. Siguiente: crear PR por make pr --draft --fill, comprobar checks sobre su cabecera exacta y fusionar a develop con la autorización del pipeline. Luego leer fases productivas antes de corregir comportamiento y continuar hasta los tres originales. El diagnóstico no cierra #198 ni publica por sí solo los pendientes.
+
+
 ### #198: diagnóstico acotado a endpoint y fuentes — 11 de diciembre, 21:54 Bogotá
 
 El gate de 3881cfa terminó 130 por interrupción controlada del único grupo QA 80257, cwd verificado. Su finally retiró su propio stack; Docker no se reinició. La política de la base seleccionaba tres pruebas de inventario local que aún no existen en develop. No se omiten ni se cambia la política. Se conservan sin modificaciones desde la base reconcile-inventory-book.ts, types.ts y su test, y se instrumentan snapshot/route.ts y sources.ts con helper en la frontera ya clasificada inventory-book. AsyncLocalStorage mantiene correlación; no cambia el input del workflow. La espera antes de consultar fuentes todavía puede ser lock o placeholder.
