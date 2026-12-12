@@ -150,6 +150,13 @@ LITERARIA_LOCAL_SURFACES = {
     'test/quality/tests/integration/test_local_supply.py',
     'test/quality/tests/integration/test_local_journey.py',
 }
+# This shared workflow already reconciles supplier books for both stores, while
+# the two-store local-stock feature and its three tests are not merged yet.
+# Exercise every current local-stock case and both existing consumer contracts;
+# keep the pending two-store feature paths on their stricter future boundary.
+SHARED_CATALOG_NATIVE_SURFACES = {
+    'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+}
 LITERARIA_LOCAL_CASES = (
     'test/quality/tests/integration/test_local_inventory.py::test_local_csv_rejects_users_without_inventory_role_without_side_effects',
     'test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[file]',
@@ -299,8 +306,11 @@ def plan_paths(paths, read=None):
     for path in sorted(set(paths)):
         if review_document(path):
             continue
-        if path in LITERARIA_LOCAL_SURFACES:
+        if path in LITERARIA_LOCAL_SURFACES | SHARED_CATALOG_NATIVE_SURFACES:
             apps.update(('erp', 'medusa', 'literaria'))
+            if path in SHARED_CATALOG_NATIVE_SURFACES:
+                apps.add('filosofica')
+                pacts.update(('literaria', 'filosofica'))
             if path.startswith('test/'):
                 apps.add('gate')
             routes.update(('erp-channel', 'celesa-intake', 'inventory-events', 'literaria-local-native'))

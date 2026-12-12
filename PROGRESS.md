@@ -1,5 +1,11 @@
 # PROGRESS
 
+### #198: clasificación previa del workflow compartido — 12 de diciembre
+
+El gate del ACK de fuentes falló cerrado: tres nodeids futuros de inventario local de Filosófica no están en develop. El commit de esa funcionalidad8f97379 continúa en otra rama; no se importa para resolver Abada. Este PR preparatorio clasifica únicamente `reconcile-inventory-book.ts` con los25 casos nativos vigentes, los22 de inventario local y sus productores ERP/n8n, conservando cobertura y Pact de ambas tiendas. Las otras fronteras futuras de inventario local conservan su clasificación. No se omite ninguna prueba ni se modifican rutas de producción.
+
+La política focal pasó174 pruebas y `make verify-quick BASE=origin/develop` terminó0. Pendiente: commit, `make qa-pr-check`, PR borrador por wrapper y tres checks exactos antes de fusión. Después actualizar `codex/abada-source-read-ack` desde la base fusionada y repetir su validación completa, antes del PR que cambia el ACK. La recepción29/lote30 no se vuelven a importar. Publicación460 y tres fichas actuales siguen pendientes; #198 no se cierra.
+
 ### #198/#217: gate final25 aprobado —12 de diciembre,00:56 Bogotá
 
 Fuentes99da02d:quick0(422backend/665gate/445Lit,ERP/n8n),qa-pr-check0,25/25en269,55s,sin omisiones,PactLit nativo y5coberturas>90tresdimensiones. Regresióncanales14,225s/JUnitprops200,200,200;55anterior95bnoaprobabagate, ahora102snapshots/1856eventosconunaoperaciónfuente. SeisSHAcompilados .local-quality/single-reconcile/native-code-hashes.json. PrerrequisitosERP3,stock9/9,fuentes5realestodos0. QA17808/captura36040terminaron0 yretiraronstack. No otroQAactivo.
