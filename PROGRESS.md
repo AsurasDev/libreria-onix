@@ -1,5 +1,14 @@
 # PROGRESS
 
+### #198: diagnóstico por fases preparado — 11 de diciembre, 21:39 Bogotá
+
+Rama codex/abada-snapshot-diagnostics, base60c5919. Snapshot y reconciliación emiten fases correlacionadas seguras, eventos pending a10s y tipo/código de error sin mensajes/credenciales. No cambia reintentos, locks, publicación, precios ni stock. Quick final terminó0:381 unitarias Medusa, más lint/tipos y checks seleccionados ERP/Filo/Lit. Se reutilizan dependencias QA con lockfile idéntico y autoinstalación pnpm en warn para no purgar otra instalación por el path.
+
+Producción continúa en el lote29/30 sin reimportación: checkpoint384,208 de460 completos publicados a21:34:47, tres originales aún ausentes. El observador terminó5 por estancamiento. Se preparó diagnóstico porque también se observaron tres ready→fetch failed→draft, fuentes posteriormente completas y demoras API/ocupación Node; todavía no hay causa CPU única. Comentario de #198: https://github.com/AsurasDev/libreria-onix/issues/198#issuecomment-7642491713, abierta Ready y leído de vuelta.
+
+Siguiente: guardar commit y ejecutar qa-pr-check con el plan íntegro (ERP/Medusa/Filo/Lit, dos Pact, seis escenarios reales). Solo entonces wrapper PR borrador, checks exactos y fusión autorizada a develop. Leer fases del runtime nuevo y corregir la causa verificada; mantener las tres muestras originales como aceptación y nunca repetir CSV ni forzar recuperación productiva. Informe docs/validaciones/issue-198-diagnostico-fases-2026-12-11.md.
+
+
 ### Evaluador de calidad de Akeneo en Railway — 11 de diciembre
 
 El usuario eligió un servicio programado de Railway para recuperar la puntuación. Se definió `Akeneo Data Quality` con la imagen del PIM y las conexiones del Akeneo existente, cada hora al minuto 10. El plan de solo lectura sobre producción propuso crear un servicio, con cero cambios y cero eliminaciones.

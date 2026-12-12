@@ -1,6 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import type { IInventoryService } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { randomUUID } from "node:crypto"
+import { commerceTrace } from "../../../../workflows/inventory-book/commerce-trace"
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "../../../../workflows/inventory-book/secondhand"
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows"
 import { reconcileInventoryBookWorkflow, requireIsbn13 } from "../../../../workflows/inventory-book"
@@ -74,7 +76,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     }
   } catch (error) { res.status(422).json({ message: error instanceof Error ? error.message : "Ejemplar inválido" }); return }
   const inventory: IInventoryService = req.scope.resolve(Modules.INVENTORY)
-  let [item] = await inventory.listInventoryItems({ sku }, { take: 1 })
+  const diagnosticTraceId = randomUUID()
+  const trace = commerceTrace(req.scope.resolve(ContainerRegistrationKeys.LOGGER), { trace_id: diagnosticTraceId, isbn })
+  let [item] = await trace("snapshot.inventory_lookup", () => inventory.listInventoryItems({ sku }, { take: 1 }))
   if (item?.metadata?.erpnext_item_code && item.metadata.erpnext_item_code !== b.item_code) {
     res.status(409).json({ message: "El SKU pertenece a otro artículo ERPNext." }); return
   }
@@ -89,16 +93,16 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     erpnext_supplier_available: b.supplier_available === true,
     erpnext_updated_at: new Date().toISOString(),
   }
-  if (!item) item = await inventory.createInventoryItems({ sku, metadata })
-  else await inventory.updateInventoryItems({ id: item.id, metadata })
-  const [level] = await inventory.listInventoryLevels({ inventory_item_id: item.id, location_id: b.location_id }, { take: 1 })
+  if (!item) item = await trace("snapshot.inventory_write", () => inventory.createInventoryItems({ sku, metadata }))
+  else await trace("snapshot.inventory_write", () => inventory.updateInventoryItems({ id: item.id, metadata }))
+  const [level] = await trace("snapshot.level_lookup", () => inventory.listInventoryLevels({ inventory_item_id: item.id, location_id: b.location_id }, { take: 1 }))
   const values = { inventory_item_id: item.id, location_id: b.location_id, stocked_quantity: b.stocked_quantity }
-  if (level) await inventory.updateInventoryLevels(values)
-  else await inventory.createInventoryLevels(values)
-  const { result } = await reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: item.id } })
-  if (result.variantId) await updateProductVariantsWorkflow(req.scope).run({ input: { product_variants: [{
+  if (level) await trace("snapshot.level_write", () => inventory.updateInventoryLevels(values))
+  else await trace("snapshot.level_write", () => inventory.createInventoryLevels(values))
+  const { result } = await trace("snapshot.reconcile", () => reconcileInventoryBookWorkflow(req.scope).run({ input: { inventoryItemId: item.id, diagnosticTraceId } }))
+  if (result.variantId) await trace("snapshot.variant_policy", () => updateProductVariantsWorkflow(req.scope).run({ input: { product_variants: [{
     id: result.variantId, manage_inventory: true,
     allow_backorder: !used && b.mode !== "stock" && b.supplier_available === true && b.approved_price > 0,
-  }] } })
+  }] } }))
   res.json({ result })
 }
