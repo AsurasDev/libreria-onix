@@ -10,6 +10,65 @@ El PR previo de clasificación [#199](https://github.com/AsurasDev/libreria-onix
 
 Siguiente paso: abrir el PR de la implementación, verificar los tres checks del mismo SHA y completar la fusión con la autorización de producción exigida para el despliegue web. La inicialización y activación del cron en producción corresponden a la persona operadora. El procedimiento está en `apps/pim/README.md`.
 
+### #198: prueba cruzada final aprobada — 11 de diciembre, 18:38 Bogotá
+
+Código `74fb2a3`, quick 0 (93 scripts/373 backend). Prueba nativa entre tres procesos con A Filosófica y B/C Literaria aprobada, incluyendo checkpoint con librería, respuesta perdida después de aceptación, stock 2/reserva 1/precio 10.000 COP e IDs sin cambios y sobre-reserva 400. El rechazo previo era un canal Filo ausente en QA: se capturó, se configuró un canal real mediante overlay aislado y se repitió sin cambiar backend ni aserciones. El fixture y daemon se restauraron. Evidencia `.local-quality/cursor-proof.json`, `cursor-qa-channel.json` y `cursor-group-proof-driver-3.log` del worktree.
+
+Se inicia un solo gate exacto tras guardar este registro; no duplicar ni bajar QA. Gate anterior 130 se conserva como interrumpido, no aprobado. PR y despliegue del checkpoint aún pendientes. #205 cerrada con orígenes 200; Abada sigue sin darse por publicada.
+
+
+### Ajuste de orden detectado antes del PR #198 — 11 de diciembre, 18:29 Bogotá
+
+Vista previa de solo lectura: ordenar por nombre de Item colocaba los 610 Abada en 3.776–5.841, detrás de códigos numéricos de Literaria. Se cambia la clave estable a librería canónica/nombre y se guarda la librería con el último Item. Se interrumpió únicamente el grupo de procesos QA 31634, con cwd verificado en este worktree; su finally retiró su propio stack. Gate anterior 130, no aprobado. Las 93 unitarias de scripts pasan. Se repiten quick, prueba focalizada y gate antes de abrir PR; todavía sin despliegue de checkpoint. #205 permanece corregida y cerrada.
+
+
+### #198: prueba nativa del checkpoint aprobada — 11 de diciembre, 18:20 Bogotá
+
+En `commerce-durable-progress`, `e056c6f`: quick final 0, 92 unitarias scripts/373 backend. QA full propio arrancó en 755,1 s. Prueba entre tres procesos ERPNext sobre servicios reales: A confirmado; B aceptado por Medusa con respuesta perdida deliberadamente, checkpoint A; proceso nuevo envía B y no A, checkpoint B; tercero solo C, termina y limpia checkpoint. Conserva IDs, stock 2, reserva 1 y precio 10.000 COP; sobre-reserva rechazada 400. Bin y precios ERP iguales. El fixture y el daemon QA se restauraron; no se borraron leases. Evidencia `.local-quality/cursor-proof.json` y logs en ese worktree. No certifica todas las operaciones todavía en curso ni un apagado forzado completo.
+
+Se guarda evidencia en el documento de validación y se inicia un solo gate sobre el commit final. No duplicar QA ni bajar `literaria-quality`. #198 sigue Ready, pendiente gate/PR/CI/despliegue y publicación Abada. #205 ya cerrada tras comprobación productiva de #208; origen público funciona. Sin reimportación ni recuperación manual productiva.
+
+
+### Recuperación durable de #198 preparada — 11 de diciembre, 18:12 Bogotá
+
+Worktree `commerce-durable-progress`, rama `codex/commerce-durable-progress`, base `b692112` (#208 ya desplegado; #205 cerrada con tabla/marcador presentes y orígenes públicos 200). El puente guarda el último artículo confirmado en DefaultValue nativo y recorre nombres de Item en orden estable. Solo avanza tras ambos snapshots y commit; errores no confirman el artículo incierto. Se mantienen lease/escritor único, 40 s y política HTTP existente. Pasada completa limpia solo el checkpoint; cambios anteriores a su posición esperan la siguiente pasada completa. Documento `docs/validaciones/commerce-cursor-198-2026-12-11.md` registra el límite; no se presenta como cola urgente ni mejora de rendimiento.
+
+Primer quick aprobó (91 unitarias scripts y 373 backend), después se añadió prueba de fallo de commit y se repite antes del gate. QA full propio se está preparando para prueba focalizada de persistencia entre procesos y respuesta perdida después de aceptación, con reserva/stock/precio nativos; no duplicar ese stack. Publicación de Abada todavía pendiente; conservar recepción 29/lote 30 y las 150 incidencias de metadatos aparte. Falta prueba focalizada, commit final, quick/gate, PR/CI y despliegue. Sin recuperación manual ni stock falso productivo.
+
+
+### Recuperación del esquema de Wishlist — 11 de diciembre, 17:26 Bogotá
+
+La política [#206](https://github.com/AsurasDev/libreria-onix/pull/206) se fusionó en `8b773e143b3ac05fedeb92d97b794ae8bedf2e30` tras tres checks exactos aprobados. El diagnóstico [#204](https://github.com/AsurasDev/libreria-onix/pull/204) se fusionó en `ae9f731ab6fb5b9b54b072dd3fd88912865953e8`; falta observar su versión y resultados productivos.
+
+Corrección separada de [#205](https://github.com/AsurasDev/libreria-onix/issues/205): migración aditiva `Migration20261211010000`, sin editar la histórica y con rollback que conserva tabla y datos. En QA aislado, instalación nueva creó la tabla; se reprodujo el estado de producción (marcador antiguo aplicado, tabla ausente) y `book-origins` respondió 500. El migrador nativo recuperó la tabla y la respuesta pasó a 200. La repetición conservó huellas de once tablas de listas, catálogo, precios, inventario, reservas y canales, y una entrada guardada siguió accesible. No se ejecutó DDL productivo. Evidencia local del worktree `abada-wishlist-schema-fix`: `.local-quality/schema-upgrade-proof.json` y log.
+
+Cinco unitarias de migraciones y cinco contratos Wishlist reales aprobaron; contratos 3,89 s, cero omisiones. El quick anterior mostró 373 unitarias backend aprobadas; se repite tras incorporar develop y antes del gate obligatorio. La suite local usa el adaptador QEMU documentado: no certifica concurrencia de migradores. Siguiente: quick y gate exactos, PR por wrapper, CI/fusión autorizada, y comprobación de esquema/errores/publicación en producción. #198 conserva Ready; no se atribuye toda la saturación a la tabla ausente ni se declara Abada publicada.
+
+
+### CI de diagnóstico #204: dependencia de unitarias ausente — 11 de diciembre, 16:30 Bogotá
+
+El gate local sobre 1a5e97d terminó 0: coberturas/Pact y tres casos reales en 165,45 s, sin omisiones. Wrapper creó PR #204. CI 48878469275 falló en cuatro unitarias existentes de recepción ERP por ModuleNotFoundError: requests; el adaptador ERP declara que solo necesita stdlib y su deps es true. No fallaron las aserciones del diagnóstico. Se añade requests 2.32.5, versión ya fijada en QA, a las dependencias de medición para que el runner limpio ejecute las mismas pruebas. La instalación aislada con Python 3.12 y solo los requirements declarados aprobó 89 unitarias ERP y 86 de scripts. verify-quick terminó 0, incluyendo 647 unitarias del gate. Se añadió la instalación de esos requirements al segundo job de CI, que corre en otro runner y no recibe paquetes en el artefacto. La segunda ejecución de verify-quick también terminó 0, con 647 unitarias del gate y 371 del backend. Falta repetir qa-pr-check sobre la nueva cabecera; no se omite ninguna suite.
+
+Diagnóstico operativo separado: Directus login 0,944 s; Medusa login 20,803 s, GET de un pedido 36,07 s y ubicaciones 12,765 s. Los tiempos HTTP registrados por Medusa coinciden con la espera del cliente; otras dos lecturas de pedidos terminaron sin respuesta. PostgreSQL tenía diez conexiones idle y ninguna consulta bloqueada en la muestra 16:24:48. Node consumió 3,89 s de CPU en 4,008 s de reloj (16:26:35), RSS ~3,7 GB. Hay saturación de un núcleo en esa muestra, todavía sin atribución a una función concreta. La hipótesis de lock persistente no se confirmó. Sin cambios de backend, datos, límites ni reimportación.
+
+
+### Issue #198: margen de disco y nuevo corte — 11 de diciembre, 16:04 Bogotá
+
+Se liberaron aproximadamente 3,78 GB de cachés BuildKit QA por ID y 6,31 GB netos adicionales de cachés host de tres copias históricas inactivas. Se comprobaron procesos, directorios de trabajo abiertos y enlaces antes de retirar dependencias ignoradas, V8 raw y caché npm. Se conservaron fuentes, cambios pendientes, informes, LCOV, recibos, dependencias de worktrees activos, contenedores, imágenes y volúmenes. Quedan 15,63 GB libres; la recomendación de 25 GB para la cadena ampliada sigue siendo superior a ese margen. Evidencia en el repositorio principal `.local-quality/abada-20261211/host-qa-cache-cleanup.json` y `cache-*-prune.stdout`.
+
+Corte real 16:02:53: recepción 29 Aplicado, único lote 30 Importado desde 13:28:43; 610 ofertas y cinco rechazos conservados. Stock, otras ofertas y bibliografía mantienen sus huellas. Medusa: 97 productos en el canal Filosófica, cero Abada y las tres muestras ausentes. No se repitió la importación. Cinco lecturas de locks Medusa dieron ausente; no confirman la hipótesis de contención. Diagnóstico 7839035 listo para gate completo, todavía sin desplegar.
+
+
+### Issue #198: caché de QA liberada y diagnóstico preparado — 11 de diciembre
+
+El usuario autorizó liberar cachés de QA sin afectar otras sesiones y continuar hasta identificar los timeouts/publicación Abada. Se consultaron chats y procesos: Thema y Akeneo ejecutan QA; no se inició otro stack. Se eliminaron por ID dos registros recuperables de un build previo de este chat (5av53ae9zf6vi2zr3hgu7q04n:1,133GB; jt7cmtevgkvy8gm5cf5sqye73:238,8MB), con guarda de último uso45min. Total informado por BuildKit1,3718GB. Contenedores, imágenes, volúmenes y datos de otras sesiones conservados; Docker no se reinició. La disponibilidad fluctúa por los otros QA; última lectura15,7GB/14,63GiB.
+
+Issue198 abierta/Ready confirmada, sin duplicados. Rama aislada codex/commerce-timeout-diagnostics en el worktree abada-commerce-auth, desde develop. Diagnóstico de TimeoutError distingue response_headers/response_body y añade método/ruta sin consulta, payload, credenciales ni excepción original. Mantiene40s y un solo envío para escrituras de resultado desconocido. 86unitarias de scripts y verify-quick BASE=origin/develop aprobaron. Gate, PR y despliegue todavía pendientes; no presentar este código local como activo.
+
+Producción: función real de fuentes ejecutada únicamente en lectura desde backend: OAuth Akeneo1,82s, producto2,12s; Directus libro0,97s y pendiente0,50s. Datos encontrados, sin error de catálogo en los tres Items observados. No se ha demostrado todavía la causa. El código dispara reconciliación directa y eventos de Item/Level con el mismo bloqueo; se contrasta esa hipótesis antes de tocar backend. Tabla workflow_execution sin registros de ese workflow en la última hora; no se usa como prueba de ausencia de ejecuciones.
+
+Siguiente: completar correlación pasiva de bloqueo/petición; cuando quede libre el QA compartido, commit, gate real, wrapper PR y CI exacto del diagnóstico. Identificar la fase/ruta con evidencia antes de corrección funcional; preservar lote Abada29/30 y cinco rechazos. Autorización onix-sync y verificación ya aplicada, no pedirla otra vez. Evidencia en .local-quality/abada-20261211 y logs timeout-unit/timeout-quick del worktree.
+
 
 ### Abada: carga aplicada; corrección de sesión en validación — 11 de diciembre
 

@@ -103,6 +103,14 @@ def test_interest_only_for_imported_books_with_public_counts(customer, store, fi
         assert patched['notify'] is True and patched['notified_at'] is None
         entry = next(item for item in customer.json(BASE, params={'type':'interest'})['items'] if item['product_id']==imported)
         assert entry['origin'] == 'import' and entry['interest'] is True and entry['count'] == before+2
+        # The public page consumes this same persisted import-stage schema.
+        reported = store.request('/store/book-origins', params={'product_id':[imported, local]})
+        assert reported.json()['origins'][imported]['origin'] == 'import'
+        assert reported.json()['origins'][imported]['interest'] is True
+        assert reported.json()['origins'][local]['origin'] == 'local'
+        assert reported.json()['origins'][local]['interest'] is False
+        assert reported.headers['Cache-Control'] == 'public, max-age=30'
+        assert 'x-publishable-api-key' in reported.headers['Vary'].lower()
         public = store.request(f'/store/products/{imported}/interest-count')
         assert public.json()['count'] == before+2
         assert public.headers['Cache-Control'] == 'public, max-age=30'

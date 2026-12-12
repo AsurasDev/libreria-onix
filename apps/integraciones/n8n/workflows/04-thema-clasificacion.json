@@ -381,7 +381,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.ONIX_SYNC_URL }}/thema/books/{{ encodeURIComponent($('Pedir contexto').item.json.book_id) }}/classification",
+        "url": "={{ $env.ONIX_SYNC_URL }}/thema/books/{{ encodeURIComponent($json.book_id) }}/classification",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -393,7 +393,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ source_hash: $('Pedir contexto').item.json.source_hash, classification: $json.classification }) }}",
+        "jsonBody": "={{ $json.request_body }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -417,7 +417,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "if ($json.error) {\n  const detail = typeof $json.error === 'string' ? $json.error : $json.error.message;\n  return { json: { error: typeof detail === 'string' && detail ? detail.slice(0, 300) : 'Falló el agente Thema.' } };\n}\n\nlet classification = $json.output;\nif (typeof classification === 'string') {\n  try {\n    classification = JSON.parse(classification);\n  } catch {\n    return { json: { error: 'El agente Thema devolvió JSON inválido.' } };\n  }\n}\nif (!classification || typeof classification !== 'object' || Array.isArray(classification)) {\n  return { json: { error: 'El agente Thema no devolvió un objeto de clasificación.' } };\n}\nreturn { json: { classification } };"
+        "jsCode": "if ($json.error) {\n  const detail = typeof $json.error === 'string' ? $json.error : $json.error.message;\n  return { json: { error: typeof detail === 'string' && detail ? detail.slice(0, 300) : 'Falló el agente Thema.' } };\n}\n\nlet classification = $json.output;\nif (typeof classification === 'string') {\n  try {\n    classification = JSON.parse(classification);\n  } catch {\n    return { json: { error: 'El agente Thema devolvió JSON inválido.' } };\n  }\n}\nif (!classification || typeof classification !== 'object' || Array.isArray(classification)) {\n  return { json: { error: 'El agente Thema no devolvió un objeto de clasificación.' } };\n}\n\n// El bucle solo tiene un libro en curso. Prepara todos los datos del guardado en el mismo item.\nconst { book_id, source_hash } = $('Pedir contexto').first(0, -1).json;\nif (!book_id || !source_hash) {\n  return { json: { error: 'El contexto Thema no contiene el libro y la huella de su sinopsis.' } };\n}\nreturn { json: { book_id, request_body: { source_hash, classification } } };"
       },
       "id": "c4000000-0000-4000-8000-000000000020",
       "name": "Preparar clasificación",
@@ -438,7 +438,7 @@
           "conditions": [
             {
               "id": "cond-classification",
-              "leftValue": "={{ Boolean($json.classification) }}",
+              "leftValue": "={{ Boolean($json.request_body) }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -462,7 +462,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Devuelve un resultado al bucle, incluso si el libro se omite o falla.\nconst book = $('Procesar un libro').item.json;\nconst context = $('Pedir contexto').item.json;\nconst body = $json.body ?? $json;\nconst skipped = $json.needs_classification === false && !$json.error;\nconst status = $json.statusCode ?? 0;\nconst ok = skipped || status === 200;\nconst detail = typeof body.error === 'string' ? body.error : body.error?.message;\nconst errors = [];\nif (!ok) {\n  if (Array.isArray(body.errors) && body.errors.length) errors.push(...body.errors);\n  else errors.push(detail || 'No se pudo procesar el libro.');\n}\n\nreturn { json: {\n  book_id: book.book_id,\n  isbn13: context.isbn13 ?? book.isbn13 ?? null,\n  ok,\n  status,\n  ...(skipped ? { skipped: true, reason: $json.skip_reason } : {}),\n  created: body.created?.map((row) => row.subject_code) ?? [],\n  errors\n} };"
+        "jsCode": "// En el bucle secuencial, la última ejecución de cada nodo corresponde al libro en curso.\nconst book = $('Procesar un libro').first(1, -1).json;\nconst context = $('Pedir contexto').first(0, -1).json;\nconst body = $json.body ?? $json;\nconst skipped = $json.needs_classification === false && !$json.error;\nconst status = $json.statusCode ?? 0;\nconst ok = skipped || status === 200;\nconst detail = typeof body.error === 'string' ? body.error : body.error?.message;\nconst errors = [];\nif (!ok) {\n  if (Array.isArray(body.errors) && body.errors.length) errors.push(...body.errors);\n  else errors.push(detail || 'No se pudo procesar el libro.');\n}\n\nreturn { json: {\n  book_id: book.book_id,\n  isbn13: context.isbn13 ?? book.isbn13 ?? null,\n  ok,\n  status,\n  ...(skipped ? { skipped: true, reason: $json.skip_reason } : {}),\n  created: body.created?.map((row) => row.subject_code) ?? [],\n  errors\n} };"
       },
       "id": "c4000000-0000-4000-8000-000000000023",
       "name": "Registrar resultado del libro",
