@@ -23,6 +23,7 @@ import {
 import { inventoryBookIdentity, secondhandPresentation, SEGUNDAZO } from "./secondhand"
 import { filosoficaCollectionSlug } from "./philosophy-collections"
 import { shouldWriteCatalogSyncError } from "./isbn"
+import { interruptedCatalogRead } from "./source-read-recovery"
 import { singleBookstore } from "../../lib/bookstore"
 import {
   determineCatalogStatus,
@@ -544,6 +545,7 @@ async function executeReconcileInventoryBook(
       variantId: placeholder.variantId,
       status: "awaiting_sources",
       reason,
+      retryableSourceRead: interruptedCatalogRead(error),
     }
   }
 

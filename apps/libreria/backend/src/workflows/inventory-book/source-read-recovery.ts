@@ -5,12 +5,12 @@ const CONNECTION_ERRORS = new Set([
   "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET",
 ])
 
-function interruptedConnection(error: unknown, depth = 0): boolean {
+export function interruptedCatalogRead(error: unknown, depth = 0): boolean {
   if (!error || typeof error !== "object" || depth > 3) return false
   const details = error as { code?: unknown; cause?: unknown; errors?: unknown }
   if (typeof details.code === "string" && CONNECTION_ERRORS.has(details.code)) return true
-  if (interruptedConnection(details.cause, depth + 1)) return true
-  return Array.isArray(details.errors) && details.errors.some(value => interruptedConnection(value, depth + 1))
+  if (interruptedCatalogRead(details.cause, depth + 1)) return true
+  return Array.isArray(details.errors) && details.errors.some(value => interruptedCatalogRead(value, depth + 1))
 }
 
 /** Only catalog reads and their authentication: never snapshots or business writes.
@@ -20,7 +20,7 @@ export async function recoverCatalogRead<T>(phase: CatalogSourcePhase, isbn: str
   try {
     return await operation()
   } catch (error) {
-    if (!interruptedConnection(error)) throw error
+    if (!interruptedCatalogRead(error)) throw error
   }
   await new Promise(resolve => setTimeout(resolve, 100))
   // A second failure propagates unchanged; there is no unbounded retry loop.

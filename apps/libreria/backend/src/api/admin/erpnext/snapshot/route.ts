@@ -111,5 +111,13 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     }] } }))
     return result
   })
+  // Source content can legitimately remain incomplete (200), but a transport
+  // interruption is not an acknowledged publication attempt. The bridge keeps
+  // its durable cursor here and repeats the same absolute, idempotent snapshot
+  // on its next native poll. Its grouped events have already been released.
+  if (result.retryableSourceRead) {
+    res.status(503).json({ code: "catalog_sources_temporarily_unavailable", result })
+    return
+  }
   res.json({ result })
 }

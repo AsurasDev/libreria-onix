@@ -57,6 +57,32 @@ export default async function reconcilePendingBooks(container: MedusaContainer) 
     if (page.length < take) break
   }
 
+  // Older snapshots acknowledged native fetch interruptions as awaiting_sources.
+  // Re-read those legacy failures before the existing refresh, with the same
+  // workflow/source validation. Preserve every item's eligibility and ordering
+  // within each group; do not promote incomplete content or manufacture data.
+  const interruptedSource = (item: typeof items[number]) => {
+    const metadata = productsByInventoryItemId.get(item.id)?.metadata
+    return metadata?.catalog_sync_status === "awaiting_sources" && metadata.catalog_sync_error === "fetch failed"
+  }
+  items.sort((a, b) => Number(interruptedSource(b)) - Number(interruptedSource(a)))
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const pass = { event: "catalog_reconciliation_pass", inventory_items: items.length,
+    interrupted_source_reads: items.filter(interruptedSource).length }
+  logger.info(JSON.stringify({ ...pass, state: "started" }))
+  const reconcile = async (inventoryItemId: string) => {
+    const { result } = await reconcileInventoryBookWorkflow(container).run({ input: { inventoryItemId } })
+    if (result?.retryableSourceRead) {
+      // This attempt returned a known source failure and released its lock. A
+      // single delayed reconciliation is idempotent; an unknown write outcome
+      // or thrown workflow error is never replayed here. Do not leave a newly
+      // interrupted ready book waiting behind the rest of the full refresh.
+      logger.info(JSON.stringify({ event: "catalog_reconciliation_source_retry", inventory_item_id: inventoryItemId,
+        isbn: result.isbn, delay_ms: 30_000 }))
+      await new Promise(resolve => setTimeout(resolve, 30_000))
+      await reconcileInventoryBookWorkflow(container).run({ input: { inventoryItemId } })
+    }
+  }
   for (const item of items) {
     let identity
     try { identity = inventoryBookIdentity(item) } catch { continue }
@@ -65,7 +91,7 @@ export default async function reconcilePendingBooks(container: MedusaContainer) 
     if (!acceptsBookstore(identity.used ? SEGUNDAZO : identity.bookstoreId ?? "literaria")) continue
     const isbn = identity.isbn
     if (identity.used || identity.bookstoreId === "filosofica") {
-      await reconcileInventoryBookWorkflow(container).run({ input: { inventoryItemId: item.id } })
+      await reconcile(item.id)
       continue
     }
     const product = productsByInventoryItemId.get(item.id) ?? productsByIsbn.get(isbn)
@@ -81,10 +107,9 @@ export default async function reconcilePendingBooks(container: MedusaContainer) 
     ) {
       continue
     }
-    await reconcileInventoryBookWorkflow(container).run({
-      input: { inventoryItemId: item.id },
-    })
+    await reconcile(item.id)
   }
+  logger.info(JSON.stringify({ ...pass, state: "completed" }))
 }
 
 export const config = {

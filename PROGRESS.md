@@ -1,5 +1,14 @@
 # PROGRESS
 
+### #198: ACK de fuentes transitorias en validación
+
+La rama `codex/abada-source-read-ack` parte de `f889e902`. Dos fallos reales de Directus (`ETIMEDOUT`) dejaron fichas completas en `awaiting_sources`, pero la ruta respondió 200 y ERPNext confirmó sus posiciones. La corrección devuelve 503 solo para interrupciones de lectura reconocidas y libera los eventos antes de responder. El job existente recupera primero los `fetch failed` antiguos y permite una sola reconciliación tras 30 segundos para un resultado transitorio conocido; no repite excepciones de escritura desconocida ni aprueba metadatos incompletos. No se repite la importación.
+
+`make verify-quick BASE=origin/develop` terminó 0: backend 428 pruebas/54 suites y gate 666, con los adaptadores seleccionados. El focal nativo de fuentes/API terminó 0, incluyó una respuesta HTTP 503 real ante dos negativas TCP y conservación/recuperación idempotente, y retiró su stack. Detalles en `docs/validaciones/issue-198-source-read-ack-2026-12-12.md`. Medusa generó tres declaraciones nativas en QA; tsc terminó 0 con ellas y sin tipos generados. Falta commit y gate completo antes de abrir PR. Después deben pasar los tres checks sobre el SHA exacto y verificarse la recuperación automática en producción.
+
+No dar #198 por terminada hasta cotejar todas las completas/precios y las tres muestras originales actuales en Filosófica. Los 150 retenidos editoriales y cinco rechazos CSV se conservan aparte. No hay recuperación productiva manual ni stock ficticio. El seguimiento público y la continuidad operativa detallada siguen en el PROGRESS del checkout principal compartido; no duplicar su observador.
+
+
 ### #198/#217: gate final25 aprobado —12 de diciembre,00:56 Bogotá
 
 Fuentes99da02d:quick0(422backend/665gate/445Lit,ERP/n8n),qa-pr-check0,25/25en269,55s,sin omisiones,PactLit nativo y5coberturas>90tresdimensiones. Regresióncanales14,225s/JUnitprops200,200,200;55anterior95bnoaprobabagate, ahora102snapshots/1856eventosconunaoperaciónfuente. SeisSHAcompilados .local-quality/single-reconcile/native-code-hashes.json. PrerrequisitosERP3,stock9/9,fuentes5realestodos0. QA17808/captura36040terminaron0 yretiraronstack. No otroQAactivo.
