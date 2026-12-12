@@ -1,5 +1,14 @@
 # PROGRESS
 
+### #198: clasificación previa del subscriber de inventario — 11 de diciembre, 22:51 Bogotá
+
+Las trazas de #213 confirman dos consultas a cada fuente por snapshot, tanto en cuatro casos reales de QA (80 eventos/4 traces) como en producción (8105/7767/10040/14072ms de snapshot.reconcile para9788417301569/1576/1583/1590). El evento de inventario y la petición HTTP reconcilian el mismo artículo. No se presenta esto como causa única de todos los40s; transporte de Directus/Akeneo también registró ETIMEDOUT. No hay reimportación.
+
+Antes de corregir, se clasifica src/subscribers/reconcile-inventory-book.ts, que la base bloqueaba como desconocido. Nueva frontera inventory-events conserva los recorridos ERP/Celesa, PactLiteraria y tres casos locales existentes: altas concurrentes, última unidad/reserva/cancelación y pedido mixto con plazos. Incluye sus prerrequisitos nativos de guardas; un fallo detiene el gate. Pruebas de clasificación verifican que los seis casos existen en el árbol y un subscriber vecino desconocido sigue bloqueado. No se cambia la regla local-inventory ni se omiten sus casos.
+
+Quick final0:657 unitarias del gate. Primer quick falló por una inserción que desplazó tres aserciones de su prueba original; se restauraron en la función original y se repitió íntegro. Siguiente: guardar commit, validar el plan candidato sobre servicios reales/Pact y ejecutar qa-pr-check; PR de clasificación separado y fusión antes de tocar el subscriber. Todavía no hay cambios de aplicación en esta rama.
+
+
 ### #198: gate final del diagnóstico aprobado — 11 de diciembre, 22:00 Bogotá
 
 Cabecera6f70b3c0389cbd5a46d34bbdb44d3964b396d1fc. Quick y qa-pr-check0;383 pruebas backend, coberturas Medusa98,17/91,56/96,26% y ERP96,55/90,38/98,41% (líneas/ramas/funciones). Plan final íntegro:ERP+Medusa, dos casos nativos aprobados4,212s/9,676s, cero omisiones. QA38190 terminó0 y retiró su stack; el lector81093 terminó0. Ocho fases completas en cada uno de cuatro snapshots,80 eventos con correlación real y formatos seguros. Evidencia .local-quality/snapshot-diagnostics/native-phase-proof.json, logs y JUnit.
