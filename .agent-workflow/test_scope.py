@@ -141,8 +141,43 @@ LOCAL_INVENTORY_PATHS = {
         'src/modules/literaria/lib/account-lists.ts', 'src/modules/literaria/templates/pdp/AddToCart.tsx')
 }
 
+# These four current surfaces implement the Literaria contract. Other local
+# inventory paths retain the pending two-store contract. Unit tests inventory all
+# public tests in these files, so adding a store journey requires registration.
+LITERARIA_LOCAL_SURFACES = {
+    'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
+    'test/quality/tests/integration/test_local_inventory.py',
+    'test/quality/tests/integration/test_local_supply.py',
+    'test/quality/tests/integration/test_local_journey.py',
+}
+LITERARIA_LOCAL_CASES = (
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_rejects_users_without_inventory_role_without_side_effects',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[file]',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[warehouse]',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_changed_after_review_requires_new_review_and_applies_nothing[stock]',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_concurrent_and_repeated_apply_create_one_reconciliation',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_reconciliation_failure_on_second_row_applies_nothing',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_absent_books_keep_stock_and_price_and_zero_is_explicit',
+    'test/quality/tests/integration/test_local_inventory.py::test_local_csv_cop_prices_are_exact_and_malformed_amounts_block_the_whole_file',
+    'test/quality/tests/integration/test_local_supply.py::test_snapshot_boundary_rejects_incomplete_foreign_or_uncatalogued_input',
+    'test/quality/tests/integration/test_local_supply.py::test_concurrent_first_snapshots_create_one_inventory_level_and_variant',
+    'test/quality/tests/integration/test_local_supply.py::test_last_unit_concurrent_checkouts_sell_once_and_cancellation_releases',
+    'test/quality/tests/integration/test_local_supply.py::test_snapshot_reduction_racing_last_unit_reservation_never_overcommits',
+    'test/quality/tests/integration/test_local_supply.py::test_stale_snapshot_after_partial_fulfillments_never_restocks_delivered_units',
+    'test/quality/tests/integration/test_local_supply.py::test_exhaustion_keeps_cart_choice_and_restock_restores_same_variant',
+    'test/quality/tests/integration/test_local_supply.py::test_mixed_purchase_keeps_two_lines_prices_and_separate_reservations',
+    'test/quality/tests/integration/test_local_supply.py::test_first_local_offer_publishes_without_supplier_price_and_exhaustion_withdraws',
+    'test/quality/tests/integration/test_local_supply.py::test_local_stock_never_bypasses_incomplete_editorial_sources',
+    'test/quality/tests/integration/test_local_journey.py::test_mixed_local_celesa_order_reserves_only_local_with_destination_business_dates',
+    'test/quality/tests/integration/test_local_journey.py::test_supply_selector_is_accessible_and_price_follows_variant_without_zero_quantity[chromium-desktop]',
+    'test/quality/tests/integration/test_local_journey.py::test_supply_selector_is_accessible_and_price_follows_variant_without_zero_quantity[chromium-mobile]',
+    'test/quality/tests/integration/test_local_journey.py::test_bag_keeps_local_and_supplier_lines_with_own_price_and_destination_lead_time[chromium-desktop]',
+    'test/quality/tests/integration/test_local_journey.py::test_bag_keeps_local_and_supplier_lines_with_own_price_and_destination_lead_time[chromium-mobile]',
+)
+
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
 SERVICES = {
+    'literaria-local-native': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront'),
     'inventory-events': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
     'wishlist-schema': ('directus', 'medusa'),
     'local-inventory': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront', 'filosofica-storefront'),
@@ -164,6 +199,7 @@ VISUAL_REFERENCES = {
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 CASES = {
+    'literaria-local-native': LITERARIA_LOCAL_CASES,
     'inventory-events': (
         INTEGRATION + 'test_local_supply.py::test_concurrent_first_snapshots_create_one_inventory_level_and_variant',
         INTEGRATION + 'test_local_supply.py::test_last_unit_concurrent_checkouts_sell_once_and_cancellation_releases',
@@ -262,6 +298,12 @@ def plan_paths(paths, read=None):
     apps, routes, pacts, unknown, unexercised = set(), set(), set(), [], []
     for path in sorted(set(paths)):
         if review_document(path):
+            continue
+        if path in LITERARIA_LOCAL_SURFACES:
+            apps.update(('erp', 'medusa', 'literaria'))
+            if path.startswith('test/'):
+                apps.add('gate')
+            routes.update(('erp-channel', 'celesa-intake', 'inventory-events', 'literaria-local-native'))
             continue
         if path in LOCAL_INVENTORY_PATHS:
             routes.add('local-inventory')

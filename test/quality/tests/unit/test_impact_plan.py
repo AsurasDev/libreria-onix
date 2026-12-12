@@ -379,7 +379,12 @@ def test_database_and_inventory_workflow_changes_keep_full_validation():
         'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
         'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
     ):
-        assert policy.plan_paths([path])['routes'] == ['erp-channel', 'local-inventory']
+        plan = policy.plan_paths([path])
+        if path in policy.LITERARIA_LOCAL_SURFACES:
+            assert plan['routes'] == ['celesa-intake', 'erp-channel', 'inventory-events', 'literaria-local-native']
+            assert len(plan['scenarios']) == 25
+        else:
+            assert plan['routes'] == ['erp-channel', 'local-inventory']
 
 
 def test_receipt_is_invalidated_when_the_trusted_plan_changes():
@@ -526,17 +531,23 @@ def test_celesa_intake_workflow_without_its_webhook_test_is_blocked():
 
 
 @pytest.mark.parametrize('path', sorted(policy.LOCAL_INVENTORY_PATHS))
-def test_local_inventory_selects_both_storefronts_real_erp_and_delivery_journeys(path):
+def test_local_inventory_selects_its_declared_native_contract(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
-    assert 'local-inventory' in plan['routes']
-    assert {'apps/inventario', 'apps/libreria/backend', FILOSOFICA,
-            'apps/libreria/frontends/literaria'} <= set(plan['components'])
-    assert {'literaria', 'filosofica'} <= set(plan['pacts'])
-    assert {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext',
-            'storefront', 'filosofica-storefront'} <= set(plan['services'])
-    assert set(policy.CASES['local-inventory']) <= set(plan['scenarios'])
-    assert policy.LOCAL_JOURNEY in plan['scenarios']
+    if path in policy.LITERARIA_LOCAL_SURFACES:
+        assert set(policy.LITERARIA_LOCAL_CASES) <= set(plan['scenarios'])
+        assert len(plan['scenarios']) == 25
+        assert set(plan['pacts']) == {'literaria'}
+        assert {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'} == set(plan['services'])
+    else:
+        assert 'local-inventory' in plan['routes']
+        assert {'apps/inventario', 'apps/libreria/backend', FILOSOFICA,
+                'apps/libreria/frontends/literaria'} <= set(plan['components'])
+        assert {'literaria', 'filosofica'} <= set(plan['pacts'])
+        assert {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext',
+                'storefront', 'filosofica-storefront'} <= set(plan['services'])
+        assert set(policy.CASES['local-inventory']) <= set(plan['scenarios'])
+        assert policy.LOCAL_JOURNEY in plan['scenarios']
 
 
 def test_local_inventory_classification_does_not_admit_an_unknown_erp_file():
@@ -644,3 +655,35 @@ def test_wishlist_schema_contract_changes_retain_the_same_native_checks():
 ])
 def test_neighboring_migrations_still_require_their_own_classification(path):
     assert policy.plan_paths([path])['mode'] == 'blocked'
+
+
+@pytest.mark.parametrize('path', sorted(policy.LITERARIA_LOCAL_SURFACES))
+def test_current_local_endpoint_and_tests_cover_every_existing_local_case(path):
+    import ast
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert len(policy.LITERARIA_LOCAL_CASES) == 22
+    assert len(plan['scenarios']) == 25
+    actual = set()
+    for file in ('test_local_inventory.py', 'test_local_supply.py', 'test_local_journey.py'):
+        rel = 'test/quality/tests/integration/' + file
+        functions = {node.name for node in ast.parse((ROOT/rel).read_text()).body
+                     if isinstance(node, ast.FunctionDef) and node.name.startswith('test_')}
+        actual.update(rel + '::' + name for name in functions)
+    declared = {node.split('[')[0] for node in policy.LITERARIA_LOCAL_CASES}
+    assert actual == declared, 'New local journeys must be registered before approval'
+    assert set(policy.LITERARIA_LOCAL_CASES) <= set(plan['scenarios'])
+    assert set(policy.CASES['inventory-events']) <= set(plan['scenarios'])
+    assert policy.ERP_NATIVE in plan['scenarios'] and policy.ERP_VISIBILITY in plan['scenarios']
+    assert policy.CELESA_INTAKE in plan['scenarios']
+
+
+def test_literaria_local_mapping_preserves_the_two_store_feature_boundaries():
+    for path in ('apps/inventario/bookstore_imports/bookstore_imports/local_inventory.py',
+                 'apps/libreria/backend/src/workflows/inventory-book/reconcile-inventory-book.ts',
+                 'apps/libreria/backend/src/workflows/inventory-book/reconcile-local-supply.ts'):
+        plan = policy.plan_paths([path])
+        assert 'local-inventory' in plan['routes']
+        assert set(policy.CASES['local-inventory']) <= set(plan['scenarios'])
+        assert {'literaria', 'filosofica'} <= set(plan['pacts'])
+        assert {'storefront', 'filosofica-storefront'} <= set(plan['services'])

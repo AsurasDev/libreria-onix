@@ -1,5 +1,12 @@
 # PROGRESS
 
+### #198: clasificación del contrato local actual — 12 de diciembre, 00:14 Bogotá
+
+Rama codex/abada-local-channel-policy, base2649086. Clasifica cuatro superficies actuales Literaria (API local-snapshot y tres archivos de pruebas) con22 casos locales existentes +3ERP/Celesa=25. Colección nativa confirmó22IDs/parametros; AST requiere todos los tests públicos y conserva las fronterasFilo futuras para otros productores/conciliadores/guardas. Riesgo sin reducir, sin quitar pruebas. Quick0/664. No código de aplicación; gate formal0 sobreef814ee,664 unitarias y cobertura93,80/90,67/95,83. Recibo válido; wrapperPR y CI pendientes.
+
+Diagnóstico de95b8771 confirmado con cuerpos y SQL:750ms de demora controlada SOLO en restauración de canal QA; dos clientes observaron canales vacíos y recibieron422 mientrasprimeraHTTP200. Transacciones1113/1114 y horas00:11:20,883→21,645, prueba real. Tres repeticiones focales ordinarias antes pasaron, por lo que el fallo es de concurrencia. No backend modificado aún. Appabada-single-reconcile conserva95b y gate5/6fallido, sin PR ni aprobación. No hay stackQA activo después del diagnóstico. Observador33681/lector g5:170 sigue solo lectura, ninguna reimportación. Siguiente: política+gate+CImerge; luego protección por locks de lecturas del canal y regresión controlada, quick/gate25 y publicación hasta originales.
+
+
 ### #198: clasificación validada antes de corregir — 11 de diciembre, 23:14 Bogotá
 
 Rama codex/abada-inventory-event-policy, fuentes f48df57. Quick0/659 y qa-pr-check0 con recibo ligado al SHA; cobertura gate93,80/90,67/95,83. El baseline candidato23056a7 terminó0: seis escenarios nativos200,84s y PactLiteraria, preparadores9/9; stack propio retirado. No queda activa58526. Se añadieron solo las reglas exactas del subscriber y del futuro script de recuperación de transporte, más prerrequisitos reales; no código de aplicación. Siguiente: PR wrapper a develop y tres checks exactos antes de fusión, luego implementar y validar responsabilidad única/recovery en otra rama.
