@@ -1,10 +1,12 @@
 # PROGRESS
 
-### #198: diagnóstico por fases preparado — 11 de diciembre, 21:39 Bogotá
+### #198: diagnóstico por fases preparado — 11 de diciembre, 21:38 Bogotá
 
 Rama codex/abada-snapshot-diagnostics, base60c5919. Snapshot y reconciliación emiten fases correlacionadas seguras, eventos pending a10s y tipo/código de error sin mensajes/credenciales. No cambia reintentos, locks, publicación, precios ni stock. Quick final terminó0:381 unitarias Medusa, más lint/tipos y checks seleccionados ERP/Filo/Lit. Se reutilizan dependencias QA con lockfile idéntico y autoinstalación pnpm en warn para no purgar otra instalación por el path.
 
 Producción continúa en el lote29/30 sin reimportación: checkpoint384,208 de460 completos publicados a21:34:47, tres originales aún ausentes. El observador terminó5 por estancamiento. Se preparó diagnóstico porque también se observaron tres ready→fetch failed→draft, fuentes posteriormente completas y demoras API/ocupación Node; todavía no hay causa CPU única. Comentario de #198: https://github.com/AsurasDev/libreria-onix/issues/198#issuecomment-7642491713, abierta Ready y leído de vuelta.
+
+El primer qa-pr-check terminó2 antes de Docker: faltaba c8 en el worktree nuevo. Backend e inventario superaron90%; Filo/Lit no se ejecutaron y no se aprueban. Se instaló test/unit-coverage con npm ci y su lock versionado; se repite el gate completo.
 
 Siguiente: guardar commit y ejecutar qa-pr-check con el plan íntegro (ERP/Medusa/Filo/Lit, dos Pact, seis escenarios reales). Solo entonces wrapper PR borrador, checks exactos y fusión autorizada a develop. Leer fases del runtime nuevo y corregir la causa verificada; mantener las tres muestras originales como aceptación y nunca repetir CSV ni forzar recuperación productiva. Informe docs/validaciones/issue-198-diagnostico-fases-2026-12-11.md.
 
