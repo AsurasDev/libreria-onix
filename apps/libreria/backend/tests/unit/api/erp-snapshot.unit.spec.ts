@@ -139,3 +139,24 @@ test("failed snapshot releases its native events without acknowledging the ERP c
   expect(state.events.releaseGroupedEvents).toHaveBeenCalledTimes(1)
   expect(state.response.json).not.toHaveBeenCalled()
 })
+
+test("an exhausted source transport read returns 503 after releasing native events", async () => {
+  const state = fixture()
+  const result = { status: "awaiting_sources", retryableSourceRead: true, reason: "fetch failed", variantId: "variant" }
+  state.reconcile.mockResolvedValueOnce({ result })
+  await POST(state.req, state.res)
+  expect(state.response.status).toHaveBeenCalledWith(503)
+  expect(state.response.json).toHaveBeenCalledWith({ code: "catalog_sources_temporarily_unavailable", result })
+  expect(state.events.releaseGroupedEvents).toHaveBeenCalledTimes(1)
+  expect(state.events.releaseGroupedEvents.mock.invocationCallOrder[0]).toBeLessThan(state.response.json.mock.invocationCallOrder[0])
+})
+
+test.each([undefined, false])("incomplete or rejected source content remains a 200 pending result (%p)", async retryableSourceRead => {
+  const state = fixture()
+  const result = { status: "awaiting_sources", reason: "Missing source content", retryableSourceRead }
+  state.reconcile.mockResolvedValueOnce({ result })
+  await POST(state.req, state.res)
+  expect(state.response.status).not.toHaveBeenCalledWith(503)
+  expect(state.response.json).toHaveBeenCalledWith({ result })
+  expect(state.events.releaseGroupedEvents).toHaveBeenCalledTimes(1)
+})

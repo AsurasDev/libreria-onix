@@ -249,12 +249,24 @@ test("source transport failures withdraw the placeholder while preserving a retr
   jest.mocked(fetchAkeneoBook).mockRejectedValue(new Error("Akeneo unavailable"))
   const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
   expect(result).toEqual(expect.objectContaining({ status: "awaiting_sources", reason: "Akeneo unavailable" }))
+  expect(result.retryableSourceRead).toBe(false)
   const productWorkflow = jest.mocked(updateProductsWorkflow).mock.results.at(-1)?.value as ReturnType<typeof workflow>
   expect(productWorkflow.run).toHaveBeenCalledWith({ input: { products: [expect.objectContaining({
     id: "product", status: ProductStatus.DRAFT,
     metadata: expect.objectContaining({ catalog_sync_status: "awaiting_sources", catalog_sync_error: "Akeneo unavailable" }),
   })] } })
   expect(sample.logger.warn).toHaveBeenCalled()
+})
+
+test("an exhausted recognized source interruption marks the pending result as transport retryable", async () => {
+  const sample = fixture({ erpnext_item_code: "ERP-1" })
+  const failure = Object.assign(new TypeError("fetch failed"), { cause: { code: "ETIMEDOUT" } })
+  jest.mocked(fetchDirectusBookParties).mockRejectedValueOnce(failure)
+  const result = await reconcileInventoryBook(sample.container, { inventoryItemId: sample.item.id })
+  expect(result).toEqual(expect.objectContaining({ status: "awaiting_sources", retryableSourceRead: true }))
+  expect(syncDirectusAuthor).not.toHaveBeenCalled()
+  expect(syncDirectusPublisher).not.toHaveBeenCalled()
+  expect(sample.inventory.updateInventoryItems).not.toHaveBeenCalled()
 })
 
 test("missing approved price and ERP availability remain distinct retry states", async () => {

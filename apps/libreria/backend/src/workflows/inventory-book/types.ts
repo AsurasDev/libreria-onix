@@ -89,4 +89,7 @@ export type ReconcileInventoryBookResult = {
   variantId?: string
   status: CatalogSyncStatus
   reason?: string
+  /** A recognized transport interruption after the bounded source-read retry.
+   * The ERP snapshot must not acknowledge this item as durably processed. */
+  retryableSourceRead?: boolean
 }
