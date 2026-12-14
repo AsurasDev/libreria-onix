@@ -7,7 +7,7 @@ Las cuatro métricas DORA se registran como campos del GitHub Project «Librerí
 | Concepto | Definición en este repositorio |
 |---|---|
 | Despliegue | PR fusionado en `main`. Railway despliega `main`, así que cada merge equivale a un despliegue. Un despliegue que Railway rechace por el healthcheck cuenta igual. |
-| Incidente | Issue con la etiqueta `incident`. `smoke.yml` la pone sola cuando el smoke falla en producción; añádela a mano a cualquier otra issue de un problema en producción. |
+| Incidente | Issue con la etiqueta `incident`. Añádela al registrar un fallo de producción, incluidos los detectados por el smoke manual de `main` y `develop`. |
 
 ## Campos del tablero
 

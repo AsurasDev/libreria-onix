@@ -1,5 +1,13 @@
 # PROGRESS
 
+### Validaciones automáticas de PR — 14 de diciembre
+
+Worktree `codex/pr-validation-triggers` desde `origin/develop`. El parche local de `smoke.yml` deja el smoke manual para despliegues de `main` y `develop` y para `libreria-medusa / production`, cuyo evento de Railway trae un SHA como ref. Otros entornos habilitados conservan su smoke automático. Se actualizó el runbook y se verificó que el parche de workflow y documentación aplica también contra `origin/main`.
+
+`actionlint` y diez casos de la condición del workflow aprobados. `make verify-quick BASE=origin/develop` terminó con código 0 y 721 pruebas aprobadas con Python 3.12 y las dependencias fijadas del gate. El primer intento terminó con `VERIFY_FAIL` por la falta de `psycopg` en el Python del sistema.
+
+La persona responsable confirmó retirar los tres checks obligatorios. El ruleset 29336487 de `develop` conserva la exigencia de PR. El cambio de workflow prepara la fusión de PR internos listos con SHA exacto y excluye `main` y `develop` del CI de calidad automático. Los servicios GitHub de Railway en producción muestran `develop` en su despliegue más reciente. Falta definir el destino de `main` y comprobar el rollout.
+
 ### Única skill Celesa: consolidación solicitada — 14 de diciembre
 
 Se reabrió [#227](https://github.com/AsurasDev/libreria-onix/issues/227) para el ajuste posterior del usuario: dejar solo la genérica. Rama aislada `codex/celesa-generic-only` sobre `fffb50a`. Se retiró del SKILL la instrucción de conservar la específica. Instalación global única `~/.codex/skills/incorporar-editorial-celesa` enlazada a la fuente versionada de este checkout; `celesa-filosofica` retirada del catálogo con respaldo privado en `.local-quality/editorial-skill/retired-celesa-filosofica-20261214` de la raíz principal.
