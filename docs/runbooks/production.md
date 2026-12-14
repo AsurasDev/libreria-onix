@@ -32,11 +32,11 @@ Railway llama al healthcheck solo durante el despliegue: si la versión nueva no
 
 ## Flujo de publicación
 
-1. Cada SHA del PR ejecuta automáticamente `quality-gate`, `unit-coverage-90`, `verify-pr` y `verify-full`. Los cuatro checks y la rama actualizada son obligatorios en el ruleset de `main`; no se exige aprobación humana ni etiqueta. Antes de crear el PR, `make qa-pr-check` y `make pr` (ver `AGENTS.md`).
-2. La persona fusiona. Railway despliega `main`; con **Wait for CI** activado espera a GitHub Actions del commit fusionado y no despliega si fallan.
+1. Valida localmente la cabecera con `make qa-pr-check` y abre el PR en borrador con `make pr`. Marca el PR como listo después de comprobar el SHA validado y las aprobaciones aplicables. [Instrucciones del repositorio](../../AGENTS.md).
+2. GitHub fusiona los PR internos listos hacia `main` o `develop` sobre la cabecera exacta, sin requerir checks remotos. Railway construye por servicio según la rama vinculada en la configuración de cada entorno. Consulta el despliegue del servicio y su SHA para confirmar qué versión llegó al entorno.
 3. El healthcheck de Railway debe pasar antes de cambiar el tráfico; si falla, sigue activo el despliegue anterior.
-4. Tras el despliegue, Railway envía un `deployment_status` del entorno. El workflow consulta los estados de Railway del mismo SHA y comprueba `/health` y `/version` para los servicios web que reportaron éxito. El resumen distingue smoke aprobado, fallido u omitido.
-5. Para habilitar el flujo automático, configura la variable de repositorio `SMOKE_ENVIRONMENTS` con el nombre exacto `libreria-medusa / production`. El evento del entorno trae una URL al panel de Railway y los dominios públicos de backend, Literaria, Filosófica y Segundazo se definen en `.agent-workflow/smoke_release.py`. El smoke manual acepta una URL y un SHA.
+4. Tras un despliegue de `main` o `develop`, ejecuta el smoke manual con la URL y el SHA desplegado cuando necesites comprobar `/health` y `/version`. Railway publica los eventos de `libreria-medusa / production` con el SHA como referencia, así que ese entorno también usa el smoke manual.
+5. En otros entornos y ramas, el smoke automático sigue disponible para los entornos incluidos en la variable de repositorio `SMOKE_ENVIRONMENTS`. El resumen indica el resultado por servicio web.
 6. La persona observa errores, latencia y el monitor sintético (`store_synthetic_success`) durante la ventana acordada.
 
 Comprobación manual de una tienda:
@@ -91,6 +91,6 @@ Nunca combines un paso destructivo con el cambio de código que lo necesita. Rev
 
 1. **Mitigar**: desactivar el flag o volver al despliegue anterior en Railway (Deployments → despliegue anterior → Rollback). Los datos no se revierten.
 2. **Confirmar**: `make verify-smoke BASE_URL=<url> EXPECTED_COMMIT=<sha revertido>`.
-3. **Registrar**: abrir o actualizar la issue de incidente (`smoke.yml` la abre si falla en un entorno con `production` en el nombre).
+3. **Registrar**: abrir o actualizar la issue de incidente si falla el smoke manual. El smoke automático abre la issue en los entornos de producción donde está habilitado.
 4. **Causa**: corregir por el flujo normal (`plan-work` → `implement` → `verify` → `deliver`).
 5. **Prevenir**: añadir una prueba que falle sin la corrección.
