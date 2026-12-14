@@ -1,4 +1,9 @@
+import hashlib
+import hmac
+import json
 import os
+import re
+import time
 from uuid import uuid4
 
 import psycopg
@@ -7,6 +12,27 @@ from conftest import API, STATE
 from quality.catalog import clone_bibliography, synthetic_isbn
 
 pytestmark=[pytest.mark.integration,pytest.mark.orchestration,pytest.mark.services('directus','akeneo','onix-sync','n8n')]
+MEDUSA_DB = 'host=medusa-db dbname=quality user=quality password=quality'
+AKENEO_INBOX_LOCK = "hashtext('medusa'), hashtext('akeneo-product-update-inbox')"
+
+
+def akeneo_signed_delivery(medusa, secret, body, expected):
+    timestamp = str(int(time.time()))
+    signature = hmac.new(secret.encode(), timestamp.encode() + b'.' + body, hashlib.sha256).hexdigest()
+    return API(medusa.url).request('/admin/akeneo/webhook', method='POST', expected=expected, data=body, headers={
+        'Content-Type': 'application/json',
+        'X-Akeneo-Request-Timestamp': timestamp,
+        'X-Akeneo-Request-Signature': signature,
+    })
+
+
+def akeneo_receipts(isbn):
+    with psycopg.connect(MEDUSA_DB, connect_timeout=10) as db:
+        return db.execute(
+            'SELECT event_id::text, status, attempts FROM public.akeneo_product_update_inbox '
+            'WHERE isbn = %s ORDER BY created_at, event_id',
+            (isbn,),
+        ).fetchall()
 
 
 def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(directus,akeneo,source_books,wait_for,request):
@@ -14,7 +40,8 @@ def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(di
     if handoff:
         medusa = request.getfixturevalue('medusa') if os.environ['QUALITY_THEMA_RESTART_MEDUSA'] == '1' else None
         verify_thema_restart(directus, akeneo, request.getfixturevalue('onix_sync'), medusa,
-                             source_books[0], wait_for, STATE/handoff)
+                             source_books[0], wait_for, STATE/handoff,
+                             os.environ.get('QUALITY_AKENEO_NATIVE_WEBHOOK_SECRET'))
         return
 
     b=source_books[0]
@@ -66,7 +93,7 @@ def test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync(di
         wait_for(lambda:akeneo.json('/api/rest/v1/products/'+b['isbn13']),restored)
 
 
-def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for, handoff):
+def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for, handoff, native_secret=None):
     isbn = synthetic_isbn(uuid4().int % 10**9)
     title = f'Materia tras reinicio {isbn}'
     flow = '/flows/6016979c-1c81-4e0c-a647-84120eb16d7c'
@@ -119,7 +146,7 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
 
     def medusa_product(handle):
         matches = medusa.json('/admin/products', params={
-            'handle': handle, 'fields': 'id,status,updated_at,metadata',
+            'handle': handle, 'fields': 'id,title,status,updated_at,metadata,variants.id,variants.sku',
         })['products']
         assert len(matches) == 1
         return matches[0]
@@ -129,6 +156,11 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
         assert product['metadata']['directus_book_id'] == book['id']
         assert sorted(product['metadata']['subjects']) == subjects
 
+    def unchanged_product_fields(product):
+        return {**{key: product[key] for key in ('id', 'title', 'status', 'variants')},
+                'metadata': {key: value for key, value in product['metadata'].items()
+                             if key not in {'subjects', 'genre', 'collection_slug'}}}
+
     target_before = akeneo.json(product_path)
     sentinel_before = akeneo.json(sentinel_path)
     initial_codes = akeneo_subjects(target_before)
@@ -137,6 +169,7 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
     expected_codes = sorted([*initial_codes, code])
     inventory = None
     projected = None
+    inbox_lock = None
     try:
         if medusa:
             sentinel_medusa = medusa_product(sentinel['isbn13'])
@@ -147,6 +180,13 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
                 'location_levels': [{'location_id': location['id'], 'stocked_quantity': 3}],
             })['inventory_item']
             projected = wait_for(lambda: medusa_product(isbn), lambda row: medusa_ready(row, initial_codes))
+
+        if native_secret:
+            assert medusa is not None
+            # Exact shape used by Akeneo's Test URL, separate from the native
+            # product event emitted by the Akeneo process later in this case.
+            akeneo_signed_delivery(medusa, native_secret + '-invalid', b'', 401)
+            akeneo_signed_delivery(medusa, native_secret, b'', 200)
 
         def queue_ready(health):
             assert health['thema_sync']['ready'] is True
@@ -185,6 +225,20 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
             assert restart_result.read_text() == 'ok', 'El proceso de onix-sync no se reinició'
             assert pending() == before_restart, 'El reinicio cambió el trabajo guardado en PostgreSQL'
             assert akeneo.json(product_path) == target_before
+            if native_secret:
+                def earlier_deliveries_processed(rows):
+                    assert all(status not in {'pending', 'running'} for _, status, _ in rows)
+
+                # The host has drained the sender while onix-sync is blocked.
+                # Finish its setup receipts before arming the Medusa lock.
+                earlier = wait_for(lambda: akeneo_receipts(isbn), earlier_deliveries_processed)
+                earlier_receipts = {row[0] for row in earlier}
+                inbox_lock = psycopg.connect(MEDUSA_DB, autocommit=True, connect_timeout=10)
+                inbox_lock.execute(f'SELECT pg_advisory_lock({AKENEO_INBOX_LOCK})')
+                before_projection = medusa_product(isbn)
+                medusa_ready(before_projection, initial_codes)
+                stock_path = '/admin/inventory-items/' + inventory['id'] + '/location-levels'
+                before_stock = medusa.json(stock_path)['inventory_levels']
 
         def akeneo_recovered(product):
             assert product['identifier'] == isbn
@@ -198,14 +252,91 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
         assert akeneo.json(sentinel_path) == sentinel_before
 
         if medusa:
-            medusa.json('/admin/inventory-items/' + inventory['id'], method='POST', json={'title': isbn + ' reconciliado'})
+            if native_secret:
+                def native_pending(rows):
+                    assert any(event_id not in earlier_receipts and (status, attempts) == ('pending', 0)
+                               for event_id, status, attempts in rows)
+
+                received = wait_for(lambda: akeneo_receipts(isbn), native_pending)
+                pending_receipt = next(row for row in received if row[0] not in earlier_receipts and row[1:] == ('pending', 0))
+                event_id = pending_receipt[0]
+                (handoff/'medusa-request.new').write_text(event_id)
+                (handoff/'medusa-request.new').rename(handoff/'medusa-request')
+                restart_result = wait_for(lambda: handoff/'medusa-restarted', restarted, timeout=150)
+                assert restart_result.read_text() == 'ok', 'El proceso de Medusa no se reinició'
+                assert [row for row in akeneo_receipts(isbn) if row[0] == event_id] == [pending_receipt]
+                assert medusa_product(isbn) == before_projection
+                inbox_lock.execute(f'SELECT pg_advisory_unlock({AKENEO_INBOX_LOCK})')
+
+                def native_applied(rows):
+                    assert any(row[0] == event_id and row[1] == 'applied' for row in rows)
+
+                receipts = wait_for(lambda: akeneo_receipts(isbn), native_applied)
+            else:
+                medusa.json('/admin/inventory-items/' + inventory['id'], method='POST', json={'title': isbn + ' reconciliado'})
             current = wait_for(lambda: medusa_product(isbn), lambda row: medusa_ready(row, expected_codes))
             assert current['id'] == projected['id']
             assert medusa_product(sentinel['isbn13']) == sentinel_medusa
+            if native_secret:
+                assert current['updated_at'] != before_projection['updated_at']
+                assert unchanged_product_fields(current) == unchanged_product_fields(before_projection)
+                assert medusa.json(stock_path)['inventory_levels'] == before_stock
+                native_receipt = next(row for row in receipts if row[0] == event_id)
+                duplicate = json.dumps({'events': [{
+                    'action': 'product.updated', 'event_id': event_id, 'data': {'resource': {'identifier': isbn}},
+                }]}).encode()
+                duplicate_response = akeneo_signed_delivery(medusa, native_secret, duplicate, 202)
+                assert duplicate_response.json() == {'accepted': 0, 'duplicates': 1}
+                assert [row for row in akeneo_receipts(isbn) if row[0] == event_id] == [native_receipt]
+
+                storefront = API('http://storefront:8000')
+
+                def displays_subjects(page, subjects):
+                    section = re.search(r'<dt>Temas</dt>\s*<dd class="specs__subjects">(.*?)</dd>', page.text, re.S)
+                    assert section, 'La ficha real de Literaria no muestra Temas'
+                    assert sorted(re.findall(r'<span>([^<>]+)</span>', section.group(1))) == subjects
+
+                product_page = '/co/producto/' + isbn
+                wait_for(lambda: storefront.request(product_page), lambda page: displays_subjects(page, expected_codes))
+
+                # Let the first mutation settle in both queues. The second
+                # change runs without a held lock, restart or Medusa admin write.
+                (handoff/'native-followup').touch()
+                settled = wait_for(lambda: handoff/'native-followup-ready', restarted)
+                assert settled.read_text() == 'ok', 'El emisor de Akeneo no terminó las entregas anteriores'
+                previous = wait_for(lambda: akeneo_receipts(isbn), earlier_deliveries_processed)
+                previous_ids = {row[0] for row in previous}
+                second_code = 'PDZ'  # A seeded Akeneo option unused by the clone.
+                assert second_code not in expected_codes
+                final_codes = sorted([*initial_codes, second_code])
+                edited = directus.json('/items/book_subjects/' + subject['id'], method='PATCH',
+                                      json={'subject_code': second_code})['data']
+                assert edited['id'] == subject['id'] and edited['subject_code'] == second_code
+
+                def akeneo_followup(product):
+                    assert product['identifier'] == isbn and akeneo_subjects(product) == final_codes
+
+                def native_followup(rows):
+                    assert any(row[0] not in previous_ids and row[1] == 'applied' for row in rows)
+
+                wait_for(lambda: akeneo.json(product_path), akeneo_followup)
+                wait_for(lambda: onix_sync.json('/health'), queue_drained)
+                followup_rows = wait_for(lambda: akeneo_receipts(isbn), native_followup)
+                final_product = wait_for(lambda: medusa_product(isbn), lambda row: medusa_ready(row, final_codes))
+                assert final_product['updated_at'] != current['updated_at']
+                assert unchanged_product_fields(final_product) == unchanged_product_fields(before_projection)
+                assert medusa.json(stock_path)['inventory_levels'] == before_stock
+                assert medusa_product(sentinel['isbn13']) == sentinel_medusa
+                assert akeneo.json(sentinel_path) == sentinel_before
+                wait_for(lambda: storefront.request(product_page), lambda page: displays_subjects(page, final_codes))
+                followup_event = next(row[0] for row in followup_rows if row[0] not in previous_ids and row[1] == 'applied')
+                print(f'Medusa aplicó el segundo evento {followup_event} del ISBN {isbn} y Literaria mostró {final_codes}.')
         destinations = 'Akeneo y Medusa' if medusa else 'Akeneo'
         print(f'El ISBN {isbn} conservó su fila tras reiniciar y recibió {expected_codes} en {destinations}. '
               f'El ISBN de control {sentinel["isbn13"]} conservó sus datos.')
     finally:
+        if inbox_lock is not None:
+            inbox_lock.close()
         if projected:
             medusa.request('/admin/products/' + projected['id'], method='DELETE')
         if inventory:

@@ -5,7 +5,8 @@ permisos: tools lee el archivo y un node efímero (usuario node) recibe los byte
 por stdin (FD 0, sin reabrir /dev/stdin), los deja en un 0600 de un directorio
 0700 propio y ejecuta n8n con ese archivo, sin imprimirlo ni pasarlo por argv.
 """
-import subprocess, sys, time
+import json, subprocess, sys, time
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
@@ -78,7 +79,7 @@ def test_private_json_is_read_by_tools_and_handed_to_n8n_over_stdin(command,path
 
 def test_orchestration_imports_both_private_files_only_through_stdin_in_order(capsys, tmp_path, monkeypatch):
     compose=FakeCompose()
-    monkeypatch.setattr(extras, 'verify_thema_restart', lambda *args: None)
+    monkeypatch.setattr(extras, 'verify_thema_restart', lambda *args, **kwargs: None)
     extras.prepare_orchestration(compose, state=tmp_path)
     calls=[args for args,_ in compose.calls]
     flat=[' '.join(args) for args in calls]
@@ -100,9 +101,13 @@ def test_orchestration_imports_both_private_files_only_through_stdin_in_order(ca
     _assert_never_exposed(compose.calls,capsys.readouterr())
 
 
-def test_restart_handoff_stops_only_onix_after_http_acceptance(tmp_path):
+@pytest.mark.parametrize('native', [False, True])
+def test_restart_handoff_stops_services_after_each_durable_acceptance(tmp_path, monkeypatch, native):
     subject = '7a55fc41-cf48-4aea-98c1-7e71fa880c68'
+    event = '224ba035-06cd-487b-a763-883e96d0d6b8'
     calls = []
+    monkeypatch.setattr(extras, 'native_akeneo_webhook', lambda compose: nullcontext())
+    monkeypatch.setattr(extras, 'wait_akeneo_webhook_idle', lambda compose: None)
 
     def compose(*args, **kwargs):
         calls.append(args)
@@ -115,17 +120,167 @@ def test_restart_handoff_stops_only_onix_after_http_acceptance(tmp_path):
             while not (handoff/'restarted').exists() and time.monotonic() < deadline:
                 time.sleep(.01)
             assert (handoff/'restarted').read_text() == 'ok'
+            if native:
+                (handoff/'medusa-request').write_text(event)
+                deadline = time.monotonic() + 3
+                while not (handoff/'medusa-restarted').exists() and time.monotonic() < deadline:
+                    time.sleep(.01)
+                assert (handoff/'medusa-restarted').read_text() == 'ok'
+                (handoff/'native-followup').touch()
+                deadline = time.monotonic() + 3
+                while not (handoff/'native-followup-ready').exists() and time.monotonic() < deadline:
+                    time.sleep(.01)
+                assert (handoff/'native-followup-ready').read_text() == 'ok'
         if args[0] == 'exec':
             assert args[-1] == subject
             return SimpleNamespace(stdout='202\n')
 
-    extras.verify_thema_restart(compose, tmp_path, include_medusa=True)
-    assert len(calls) == 4
+    extras.verify_thema_restart(compose, tmp_path, include_medusa=True, native_akeneo=native)
+    assert len(calls) == (6 if native else 4)
     assert [args[0] for args in calls[:3]] == ['run', 'exec', 'kill']
     assert calls[2] == ('kill', '-s', 'SIGKILL', 'onix-sync')
     assert calls[3] == ('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
                         '--no-recreate', '--wait-timeout', '60', 'onix-sync')
+    if native:
+        assert calls[4] == ('kill', '-s', 'SIGKILL', 'medusa')
+        assert calls[5] == ('up', '-d', '--wait', '--no-deps', '--no-recreate', '--wait-timeout', '90', 'medusa')
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('exists', [False, True])
+def test_native_akeneo_fixture_enables_a_distinct_connection_while_consumer_runs(exists, monkeypatch):
+    calls = []
+    pending = iter(('2', '0'))
+    monkeypatch.setattr(extras.time, 'sleep', lambda seconds: None)
+
+    def compose(*args, **kwargs):
+        calls.append((args, kwargs))
+        sql = args[-1]
+        if 'messenger:consume webhook' in sql:
+            return SimpleNamespace(stdout='42\n')
+        if sql.startswith('SELECT COUNT(*)'):
+            if 'messenger_messages' in sql:
+                return SimpleNamespace(stdout=next(pending))
+            return SimpleNamespace(stdout='1' if exists or 'user_id <>' in sql else '0')
+        return SimpleNamespace(stdout='1')
+
+    with extras.native_akeneo_webhook(compose):
+        assert calls[-1][0][-1].startswith('SELECT webhook_enabled')
+        assert any('UPDATE ' in args[-1] and 'webhook_enabled = 1' in args[-1] for args, _ in calls)
+    creates = [kwargs for args, kwargs in calls if 'akeneo:connectivity-connection:create' in args]
+    assert creates == ([] if exists else [{'stdout': subprocess.DEVNULL}])
+    assert calls[-2][0][-1].startswith('UPDATE akeneo_connectivity_connection SET webhook_enabled = 0')
+    assert calls[-1][0][-3:] == ('kill', '-TERM', '42')
+
+
+@pytest.mark.parametrize('failure,worker,message', [
+    ('same-user', '42', None),
+    ('invalid-pid', 'not-a-pid', 'iniciar el consumidor'),
+    ('invalid-pid', '1', 'iniciar el consumidor'),
+    ('backlog', '42', 'no drenó los eventos'),
+    ('not-enabled', '42', None),
+    ('scenario', '42', 'fallo durante el escenario'),
+    ('disable', '42', 'fallo al desactivar'),
+])
+def test_native_akeneo_fixture_cleans_up_only_its_consumer_after_failure(failure, worker, message, monkeypatch):
+    calls = []
+    now = iter((0, 41))
+    monkeypatch.setattr(extras, 'time', SimpleNamespace(monotonic=lambda: next(now), sleep=lambda _: None))
+
+    def compose(*args, **kwargs):
+        calls.append(args)
+        sql = args[-1]
+        if 'messenger:consume webhook' in sql:
+            return SimpleNamespace(stdout=worker)
+        if sql.startswith('SELECT'):
+            if 'user_id <>' in sql:
+                return SimpleNamespace(stdout='0' if failure == 'same-user' else '1')
+            if 'messenger_messages' in sql:
+                return SimpleNamespace(stdout='2' if failure == 'backlog' else '0')
+            if sql.startswith('SELECT webhook_enabled'):
+                return SimpleNamespace(stdout='0' if failure == 'not-enabled' else '1')
+            return SimpleNamespace(stdout='1')
+        if failure == 'disable' and 'webhook_enabled = 0' in sql:
+            if sum('webhook_enabled = 0' in call[-1] for call in calls) == 2:
+                raise RuntimeError('fallo al desactivar')
+        return SimpleNamespace(stdout='')
+
+    error = RuntimeError if message else AssertionError
+    with pytest.raises(error, match=message):
+        with extras.native_akeneo_webhook(compose):
+            if failure == 'scenario':
+                raise RuntimeError('fallo durante el escenario')
+            if failure != 'disable':
+                pytest.fail('El arnés inició el escenario tras fallar la preparación')
+
+    if failure == 'same-user':
+        assert len(calls) == 2 and 'user_id <>' in calls[-1][-1]
+    elif failure == 'invalid-pid':
+        assert calls[-2][-1].startswith('UPDATE akeneo_connectivity_connection SET webhook_enabled = 0')
+        assert not any('kill' in args for args in calls)
+    else:
+        assert calls[-2][-1].startswith('UPDATE akeneo_connectivity_connection SET webhook_enabled = 0')
+        assert calls[-1][-3:] == ('kill', '-TERM', '42')
+        if failure == 'backlog':
+            assert not any('webhook_enabled = 1' in args[-1] for args in calls)
+
+
+@pytest.mark.parametrize('stage,ended,now,message,restarted', [
+    ('subject', True, [0], 'antes de solicitar el reinicio de onix-sync', []),
+    ('subject', False, [0, 201], 'Directus no encoló', []),
+    ('n8n', False, [0, 0, 0, 26], 'no registró HTTP 202', []),
+    ('medusa', True, [0, 0, 0, 0], 'antes de solicitar el reinicio de Medusa', ['onix-sync']),
+    ('medusa', False, [0, 0, 0, 0, 121], 'Akeneo no entregó', ['onix-sync']),
+    ('followup', True, [0, 0, 0, 0, 0], 'sin verificar la segunda materia', ['onix-sync', 'medusa']),
+    ('followup', False, [0, 0, 0, 0, 0, 171], 'no solicitó la segunda entrega', ['onix-sync', 'medusa']),
+])
+def test_native_restart_handoff_reports_failure_and_never_restarts_without_acceptance(
+        tmp_path, monkeypatch, stage, ended, now, message, restarted):
+    subject = '7a55fc41-cf48-4aea-98c1-7e71fa880c68'
+    event = '224ba035-06cd-487b-a763-883e96d0d6b8'
+    if stage != 'subject':
+        (tmp_path/'subject').write_text(subject)
+    if stage == 'followup':
+        (tmp_path/'medusa-request').write_text(event)
+    clock = iter(now)
+    monkeypatch.setattr(extras, 'time', SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None))
+    monkeypatch.setattr(extras, 'TemporaryDirectory', lambda **kwargs: nullcontext(str(tmp_path)))
+    monkeypatch.setattr(extras, 'native_akeneo_webhook', lambda compose: nullcontext())
+    monkeypatch.setattr(extras, 'wait_akeneo_webhook_idle', lambda compose: None)
+    task = SimpleNamespace(done=lambda: ended, result=lambda: None)
+    engine = SimpleNamespace(submit=lambda *args, **kwargs: task)
+    monkeypatch.setattr(extras, 'ThreadPoolExecutor', lambda **kwargs: nullcontext(engine))
+    killed = []
+
+    def compose(*args, **kwargs):
+        if args[0] == 'kill':
+            killed.append(args[-1])
+        if args[:2] == ('exec', '-T'):
+            assert args[-1] == subject
+            return SimpleNamespace(stdout='503' if stage == 'n8n' else '202')
+        return None
+
+    with pytest.raises(RuntimeError, match=message):
+        extras.verify_thema_restart(compose, tmp_path, include_medusa=True, native_akeneo=True)
+    assert killed == restarted
+    assert (tmp_path/'restarted').read_text() == ('ok' if 'onix-sync' in restarted else 'falló')
+    assert (tmp_path/'medusa-restarted').read_text() == ('ok' if 'medusa' in restarted else 'falló')
+    assert (tmp_path/'native-followup-ready').read_text() == 'falló'
+
+
+def test_native_overlay_sets_only_the_qa_medusa_secret_and_is_idempotent(tmp_path, monkeypatch):
+    from quality import run as qa
+
+    monkeypatch.setitem(sys.modules, 'extras', extras)
+    monkeypatch.setattr(qa, 'STATE', tmp_path)
+    monkeypatch.setattr(qa, 'COMPOSE', ['docker', 'compose', '-f', 'base.yaml'])
+    qa.configure_akeneo_native_qa()
+    qa.configure_akeneo_native_qa()
+    overlay = tmp_path/'akeneo-native-compose.json'
+    assert qa.COMPOSE == ['docker', 'compose', '-f', 'base.yaml', '-f', str(overlay)]
+    assert json.loads(overlay.read_text()) == {'services': {'medusa': {'environment': {
+        'AKENEO_NATIVE_WEBHOOK_SECRET': extras.NATIVE_AKENEO_WEBHOOK_QA_SECRET,
+    }}}}
 
 
 @pytest.mark.parametrize('failing,expected_last',[

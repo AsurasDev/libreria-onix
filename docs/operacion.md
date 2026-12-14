@@ -59,8 +59,9 @@ el flujo 02 queda retirado. Después se ejecuta
 
 ### 6 · Medusa
 
-El conector ya está en `main`. Solo hay que apuntarle `AKENEO_BASE_URL` y compartir
-`AKENEO_WEBHOOK_SECRET` con n8n.
+Configura `AKENEO_BASE_URL` para que Medusa pueda leer Akeneo. El contrato de firma
+del emisor personalizado sigue usando `AKENEO_WEBHOOK_SECRET`. La suscripción nativa
+de Akeneo se habilita por separado con `AKENEO_NATIVE_WEBHOOK_SECRET`.
 
 ## Verificación end-to-end
 
@@ -128,6 +129,31 @@ respuesta.
    ISBN aceptados antes de activar la cola, la persona operadora usa
    `npm run sync:akeneo:products -- --isbn=<lista explícita>` con las materias ya
    guardadas en Directus.
+
+### Activar la suscripción de Akeneo a Medusa
+
+La activación y el aprovisionamiento en producción corresponden a la persona operadora.
+
+1. Con el backend nuevo sano, ejecuta
+   `npx medusa exec ./src/scripts/provision-akeneo-product-update-inbox.js` desde
+   `/server` en el servicio Medusa.
+   El comando crea la bandeja PostgreSQL de forma aditiva y se puede repetir.
+2. En Akeneo Connect, crea una conexión dedicada de tipo **Destino** con un usuario
+   separado que tenga permiso de lectura de productos. Usa la clave de firma que
+   genera esa conexión como valor de `AKENEO_NATIVE_WEBHOOK_SECRET` en Medusa.
+   Espera a que el backend vuelva a estar sano.
+3. En **Event subscription** de esa conexión, configura la **Request URL**
+   [del receptor de Medusa](https://backend-production-c60ba.up.railway.app/admin/akeneo/webhook)
+   y deja desactivado **Use UUID** para que el evento incluya el identificador ISBN.
+   El botón **Test** envía una solicitud vacía firmada. Verifica que Medusa
+   responda HTTP 200 antes de habilitar la suscripción.
+4. Con un ISBN ya publicado, comprueba por separado el cambio de `onix_thema` en
+   Akeneo, el resultado aplicado por ISBN en los registros de Medusa, los mismos
+   códigos en `metadata.subjects` y el bloque **Temas** de la ficha. Verifica
+   ese recorrido antes de que la conciliación periódica actualice el libro.
+   HTTP 202 confirma que Medusa guardó el evento en su bandeja. La aplicación
+   se confirma con el registro del ISBN y la relectura del producto. La
+   conciliación periódica sigue cubriendo los avisos que Akeneo no entrega.
 
 ### Retomar los lotes de Filosófica de #121 y #122
 

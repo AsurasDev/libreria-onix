@@ -35,7 +35,7 @@ def test_docker_compares_the_actual_junit_nodes_and_always_cleans(
     monkeypatch.setattr(impact.qa, 'compose', compose)
     monkeypatch.setattr(impact.qa, 'run', lambda cmd: events.append(cmd[-1]))
     monkeypatch.setattr(impact.qa, 'build_images', lambda path: events.append(path))
-    monkeypatch.setattr(impact.qa, 'start_services', lambda name, services, thema: events.append(services))
+    monkeypatch.setattr(impact.qa, 'start_services', lambda name, services, **kwargs: events.append(services))
     if error:
         with pytest.raises(RuntimeError, match=error):
             impact.execute(plan, lambda: pytest.fail('Unexpected provider run'))

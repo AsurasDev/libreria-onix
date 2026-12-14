@@ -15,7 +15,8 @@ def execute(plan, verify_contracts=None):
     try:
         image_path = 'directus-akeneo' if 'medusa' not in services else 'directus-medusa'
         qa.build_images(image_path)
-        qa.start_services('impact', services, thema='thema-event' in plan['routes'])
+        qa.start_services('impact', services, thema='thema-event' in plan['routes'],
+                          native_akeneo='akeneo-medusa-event' in plan['routes'])
         if 'inventory-events' in plan['routes']:
             # The local-stock scenarios require the same native prerequisites as
             # the explicit ERP/full suite. A failed prerequisite stops the gate.

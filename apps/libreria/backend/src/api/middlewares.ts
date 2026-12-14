@@ -83,6 +83,11 @@ async function requireWishlistAccount(req: AuthenticatedMedusaRequest, _res: Med
 
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: "/admin/akeneo/webhook",
+      method: ["POST"],
+      bodyParser: { preserveRawBody: true },
+    },
     { matcher: "/store/wishlist*", middlewares: [authenticate("customer", ["session", "bearer"]), requireWishlistAccount] },
     { matcher: "/store/customers/me/active-cart", method: "GET" as const, middlewares: [authenticate("customer", ["session", "bearer"])] },
     { matcher: "/store/mercadopago/sessions/:id", method: "GET" as const, middlewares: [authenticate("customer", ["session", "bearer"])] },
