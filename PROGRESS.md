@@ -1,5 +1,12 @@
 # PROGRESS
 
+### Única skill Celesa: consolidación solicitada — 14 de diciembre
+
+Se reabrió [#227](https://github.com/AsurasDev/libreria-onix/issues/227) para el ajuste posterior del usuario: dejar solo la genérica. Rama aislada `codex/celesa-generic-only` sobre `fffb50a`. Se retiró del SKILL la instrucción de conservar la específica. Instalación global única `~/.codex/skills/incorporar-editorial-celesa` enlazada a la fuente versionada de este checkout; `celesa-filosofica` retirada del catálogo con respaldo privado en `.local-quality/editorial-skill/retired-celesa-filosofica-20261214` de la raíz principal.
+
+La única automatización que apuntaba a la antigua fue actualizada mediante la herramienta oficial: `revisar-bugs-de-carga-de-filos-fica` conserva PAUSED, periodicidad, alcance y thread; usa la genérica y CSV manual. Lectura posterior confirma que no queda la referencia antigua. No se ejecutó ni se reactivó la automatización, ninguna carga o servicio. Trece enlaces de la skill instalada resuelven correctamente. Siguiente paso exacto: validar estructura/quick, commit, gate documental y PR protegido; confirmar fusión y devolver #227 a Done con evidencia.
+
+
 ### Skill general Celesa en implementación — 14 de diciembre de 2026
 
 Seguimiento verificado: [#227](https://github.com/AsurasDev/libreria-onix/issues/227), abierta / In Progress en Librerías Leviathan. Checkout aislado `codex/incorporar-editorial-celesa`, base `a548a3f`; no se modifican los cambios ajenos de la raíz ni el gate de la sesión de webhook Akeneo.

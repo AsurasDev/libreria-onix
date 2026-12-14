@@ -55,4 +55,4 @@ Guarda un informe en `docs/validaciones/` y evidencia privada bajo `.local-quali
 
 Publica en la issue y entrega a la persona usuaria qué quedó **implementado, desplegado, verificado, pendiente y bloqueado**, con conteos, PR, pruebas, muestras y URLs públicas. Distingue importación, metadatos completos y publicación real. Si una etapa no se ejecutó, dilo. Una incorporación parcial o inconclusa mantiene su issue abierta; cierra solo al cumplir el alcance acordado y comprueba el estado posterior.
 
-Conserva la skill específica existente de Filosófica. Esta entrada general no hereda sus límites a Trotta/Abada, destinos fijos ni instrucciones antiguas de descarga o repetición de cargas. No crea seguimientos programados ni desactiva otros por sí sola.
+Esta es la única skill de Celesa: úsala también para las incorporaciones de Filosófica y para retomar sus casos existentes. Resuelve editorial y destinos desde la solicitud y ERPNext, sin límites a Trotta/Abada ni destinos fijos. No crea seguimientos programados ni desactiva otros por sí sola.
