@@ -195,7 +195,7 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 1. Abre el PR en borrador usando la rama destino como base tanto del gate como del PR.
 2. Verifica que la cabecera del PR coincide con el SHA validado localmente. Para cambios de referencias visuales, comprueba además la aprobación humana sobre ese mismo SHA.
-3. Marca el PR como listo cuando se pueda entregar. La automatización fusiona los PR de ramas del mismo repositorio hacia `main` o `develop`, con coincidencia de SHA y bajo las protecciones de GitHub. Ninguna de esas ramas exige checks remotos para fusionar. Los PR de forks siguen el proceso de revisión manual.
+3. Marca el PR como listo cuando se pueda entregar. La automatización local fusiona los PR de ramas del mismo repositorio hacia `main` o `develop`, con coincidencia de SHA y bajo las protecciones de GitHub. Ninguna de esas ramas exige checks remotos para fusionar. Los PR de forks siguen el proceso de revisión manual.
 4. Verifica en GitHub el estado y el commit de fusión. Si necesitas publicar cambios en un PR todavía abierto, devuélvelo a borrador y verifica el nuevo SHA antes de marcarlo listo.
 
 Para una ejecución global, usa `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. Recalcula la cobertura global y ejecuta la suite Docker completa.

@@ -33,7 +33,7 @@ Railway llama al healthcheck solo durante el despliegue: si la versión nueva no
 ## Flujo de publicación
 
 1. Valida localmente la cabecera con `make qa-pr-check` y abre el PR en borrador con `make pr`. Marca el PR como listo después de comprobar el SHA validado y las aprobaciones aplicables. [Instrucciones del repositorio](../../AGENTS.md).
-2. GitHub fusiona los PR internos listos hacia `main` o `develop` sobre la cabecera exacta, sin requerir checks remotos. Railway construye por servicio según la rama vinculada en la configuración de cada entorno. Consulta el despliegue del servicio y su SHA para confirmar qué versión llegó al entorno.
+2. La automatización local usa la cuenta de GitHub enlazada a Railway para fusionar los PR internos listos hacia `main` o `develop` sobre la cabecera exacta, sin requerir checks remotos. Railway construye por servicio según la rama vinculada en la configuración de cada entorno. Consulta el despliegue del servicio y su SHA para confirmar qué versión llegó al entorno.
 3. El healthcheck de Railway debe pasar antes de cambiar el tráfico; si falla, sigue activo el despliegue anterior.
 4. Tras un despliegue de `main` o `develop`, ejecuta el smoke manual con la URL y el SHA desplegado cuando necesites comprobar `/health` y `/version`. Railway publica los eventos de `libreria-medusa / production` con el SHA como referencia, así que ese entorno también usa el smoke manual.
 5. En otros entornos y ramas, el smoke automático sigue disponible para los entornos incluidos en la variable de repositorio `SMOKE_ENVIRONMENTS`. El resumen indica el resultado por servicio web.
