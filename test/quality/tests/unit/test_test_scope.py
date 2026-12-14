@@ -144,6 +144,15 @@ def test_visual_manifest_runs_every_visual_page():
     assert plan["scenarios"] == sorted(policy.CASES["visual"])
 
 
+@pytest.mark.parametrize("path", sorted(policy.VISUAL_GATE_SOURCES))
+def test_visual_gate_sources_run_every_visual_page(path):
+    plan = policy.plan_paths([path])
+    assert plan["mode"] == "integration"
+    assert plan["components"] == ["test/quality"]
+    assert plan["routes"] == ["visual"]
+    assert plan["scenarios"] == sorted(policy.CASES["visual"])
+
+
 def test_baseline_store_follows_the_reference_folder():
     assert policy.baseline_store(LITERARIA_REFERENCE) == "literaria"
     assert policy.baseline_store(FILOSOFICA_REFERENCE) == "filosofica"

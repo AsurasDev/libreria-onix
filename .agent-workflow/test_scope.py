@@ -220,6 +220,7 @@ VISUAL_REFERENCES = {
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
 VISUAL_MANIFEST = 'test/quality/visual-requirements.json'
+VISUAL_GATE_SOURCES = {'test/quality/visual.py', 'test/quality/visual_coverage.py'}
 
 
 def baseline_store(path):
@@ -364,6 +365,11 @@ def plan_paths(paths, read=None):
                 pacts.add('n8n')
             continue
         if path.startswith(VISUAL_BASELINES) and path.endswith('.png'):
+            apps.add('gate')
+            routes.add('visual')
+            continue
+        if path in VISUAL_GATE_SOURCES:
+            # The pixel comparison and the coverage checker serve only the visual suite.
             apps.add('gate')
             routes.add('visual')
             continue
