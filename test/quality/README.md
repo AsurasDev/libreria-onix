@@ -184,7 +184,7 @@ La política `.agent-workflow/test_scope.py` distingue los cambios exclusivament
 | Especificaciones escritas | Markdown, RST y AsciiDoc bajo `apps/**/specs/` |
 | Instrucciones de agentes | Markdown bajo `.claude/agents/`, `.claude/skills/`, `.agents/agents/` y `.agents/skills/` |
 
-Un PR documental conserva todos los checks obligatorios, pero los pasos de instalación, build y pruebas de aplicación no se ejecutan porque no aplican. El resumen de CI explica la selección. No se exige aprobación humana ni cambia el nombre de ningún check obligatorio.
+En un PR documental, el gate local verifica el alcance y los archivos. Las pruebas de aplicación se ejecutan según el plan de impacto.
 
 Una extensión de texto por sí sola no concede la excepción. Datos de ejecución, dependencias (`requirements.txt`, `modules.txt`), scripts, configuración, recursos publicados, fixtures, plantillas y formatos desconocidos requieren pruebas. Las rutas con `src`, `public`, `static`, `fixtures`, `__fixtures__` o `templates` tampoco entran en la excepción. Un cambio mixto, un renombrado de código a documento, un enlace simbólico o permisos ejecutables requiere pruebas.
 
@@ -200,20 +200,20 @@ make qa-pr-check
 make pr PR_ARGS="--draft --fill"
 ```
 
-El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. Como un push no dice a qué rama irá su PR, el hook valida contra `git config qa.base` si está definido y, si no, contra la rama de integración de la que sale la rama: de `origin/develop` y `origin/main`, la que tenga menos commits por delante (si empatan, `develop`). El plan sigue saliendo de la política de confianza de esa base, e `make pr` usa siempre su `BASE` explícito. `AGENTS.md` exige este flujo al pedir un PR al agente. Git no tiene un evento nativo `pre-pr`: un usuario puede crear un PR desde la web o saltarse hooks locales, por lo que el control remoto es necesario para impedir una fusión sin pruebas.
+El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. Como un push no dice a qué rama irá su PR, el hook valida contra `git config qa.base` si está definido y, si no, contra la rama de integración de la que sale la rama: de `origin/develop` y `origin/main`, la que tenga menos commits por delante (si empatan, `develop`). El plan sigue saliendo de la política de confianza de esa base, e `make pr` usa siempre su `BASE` explícito. `AGENTS.md` exige este flujo al pedir un PR al agente.
 
 El recibo de impacto registra el plan de la base, la revisión, la huella de las fuentes y el resumen de cobertura. Caduca en 24 horas.
 
-La excepción documental del recibo cubre `AGENTS.md` de la raíz, `PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md`. Todo recibo guarda también su HEAD y una huella de las fuentes sin esos documentos. Sigue vigente hasta su caducidad si ese HEAD es antecesor del actual, la huella coincide y el plan solo difiere en esas rutas. Cualquier otro cambio, una historia reescrita o un archivo nuevo fuera de la lista obligan a validar otra vez en local. GitHub Actions valida cada SHA con el plan de impacto del PR. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
+La excepción documental del recibo cubre `AGENTS.md` de la raíz, `PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md`. Todo recibo guarda también su HEAD y una huella de las fuentes sin esos documentos. Sigue vigente hasta su caducidad si ese HEAD es antecesor del actual, la huella coincide y el plan solo difiere en esas rutas. Cualquier otro cambio, una historia reescrita o un archivo nuevo fuera de la lista obligan a validar otra vez en local. Los casos seleccionados de Docker deben coincidir con el informe JUnit. Consulta los recorridos en [la política de impacto](../../docs/testing-impact-pact.md).
 
 El hook no reemplaza otros hooks existentes: el instalador se detiene si encuentra un `core.hooksPath` diferente para poder integrarlos. La creación del PR exige un árbol de trabajo limpio en el monorepo.
 
-### Activar en GitHub
+### Fusión e integración en GitHub
 
 1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
-2. `.github/workflows/quality.yml` ejecuta el único `quality-gate`, usando el token automático de GitHub Actions con `contents: read`. No se configura `SUBMODULES_READ_TOKEN` ni se heredan secretos desde repositorios de componentes. Las suites locales no necesitan credenciales productivas.
-3. El [ruleset de `develop`](https://github.com/AsurasDev/libreria-onix/rules/29336487) exige un PR y los checks `quality-gate`, `unit-coverage-90` y `verify-pr` de GitHub Actions, sin excepciones. El primero ejecuta los adaptadores, los contratos y los casos del plan. El segundo verifica 90 % de líneas, ramas y funciones en cada componente seleccionado. El tercero exige que ambos terminen correctamente y que las referencias visuales tengan aprobación humana cuando corresponda.
-4. Con **Settings → General → Pull Requests → Allow auto-merge** habilitado, GitHub puede esperar los checks y fusionar un PR que haya solicitado auto-merge. La solicitud es por PR. El procedimiento para los PR del pipeline a `develop` está en [AGENTS.md](../../AGENTS.md).
+2. `.github/workflows/quality.yml` conserva la validación automática para PR a ramas distintas de `main` y `develop`. Las suites locales no necesitan credenciales productivas.
+3. Los rulesets de `main` y `develop` exigen un PR. El workflow de publicación fusiona los PR internos listos con el SHA exacto de la cabecera.
+4. Ejecuta el gate local antes de abrir el PR y conserva el borrador hasta que el cambio esté listo, incluidas las aprobaciones de referencias visuales que correspondan. Consulta [AGENTS.md](../../AGENTS.md).
 5. Para una ejecución global manual, usar **Actions → verify-full → Run workflow** o `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. El comando recalcula la cobertura global y ejecuta la suite Docker completa.
 
 Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.

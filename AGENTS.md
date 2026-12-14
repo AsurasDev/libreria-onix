@@ -2,7 +2,7 @@
 
 Antes de crear un pull request del monorepo:
 
-1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; para cambios ejecutables, el gate selecciona las comprobaciones por impacto con la política de la rama base. El plan enumera los componentes, contratos y casos afectados. Las rutas desconocidas bloquean la validación. Los cambios exclusivamente documentales conservan los checks automáticos.
+1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits. Para cambios ejecutables, el gate local selecciona componentes, contratos y casos con la política de la rama base. Las rutas desconocidas bloquean la validación.
 2. Crea el PR mediante `make pr PR_ARGS="--draft --fill"` desde la raíz. El wrapper comprueba la vigencia del recibo antes de crear el PR.
 3. Un resultado de otra revisión, un mock de un servicio propio, una referencia visual recién generada en CI o una prueba omitida no cuentan como aprobación. Las referencias visuales se actualizan únicamente con `make qa-baselines`, se inspeccionan y se guardan en el commit.
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
@@ -10,7 +10,7 @@ Antes de crear un pull request del monorepo:
 
 Si agregas una ruta que la política de impacto de la rama base aún no clasifica, abre primero un PR separado con la regla de clasificación y sus pruebas. La regla debe seleccionar los componentes, contratos y recorridos afectados. Una vez fusionado ese PR en la rama base, actualiza la rama del cambio y ejecuta de nuevo `make verify-quick` y `make qa-pr-check` antes de abrir el PR que agrega la ruta.
 
-El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90` y `verify-pr` como checks obligatorios; se explica en la documentación.
+El hook Git `pre-push` se instala con `make qa-hooks`. Los rulesets de `main` y `develop` exigen un PR. La validación de los PR del monorepo para estas dos ramas se realiza localmente antes de publicarlos.
 
 ## Continuidad entre sesiones
 - Al iniciar: lee PROGRESS.md antes de hacer cualquier cosa.
@@ -68,8 +68,8 @@ Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VER
 - El acceso directo a producción (Railway incluido), los despliegues directos y las migraciones contra entornos compartidos quedan a cargo de personas. Los targets `make prod-*` y `apps/monitoring/deploy-service.py` exigen `CONFIRM_PRODUCTION=yes` y una terminal interactiva. `.claude/settings.json` los deniega junto con las herramientas MCP de Railway que escriben.
 - No debilites, omitas ni borres pruebas, linters o checks de CI para que la verificación pase.
 - Las rutas críticas conservan su clasificación de riesgo. Las fronteras sin regla bloquean el gate de impacto.
-- **Fusión automática de PR a `develop`.** Para los PR de integración que prepara el pipeline, conserva el gate local y la creación en borrador. Confirma que el ruleset de `develop` exige `quality-gate`, `unit-coverage-90` y `verify-pr` de GitHub Actions y que la cabecera coincide con el SHA validado localmente. Si el PR ya está listo para integrarse y los checks no han fallado, quita el borrador, comprueba de nuevo la cabecera y solicita el auto-merge con `gh pr merge <número> --auto --merge --match-head-commit <SHA>`. GitHub espera los requisitos de la rama. Sigue el PR hasta confirmar la fusión y el resultado `success` de los tres checks en el SHA fusionado. Si cambia la cabecera, comprueba los checks del nuevo SHA. Si algún check falla o GitHub bloquea la fusión, corrige lo que corresponda y reintenta tras una nueva validación.
-- La autorización permanente cubre los PR de integración del pipeline a `develop`, incluidos los que activen un despliegue automático a producción. Las demás fusiones que activen producción requieren autorización explícita. Para otras ramas autorizadas, espera los tres checks sobre el SHA exacto antes de quitar el borrador y fusiona con `gh pr merge --match-head-commit <SHA>`. La etiqueta `agent-ready` queda reservada a personas.
+- **Fusión automática de PR a `main` y `develop`.** Los PR con origen en este repositorio se fusionan al quedar listos en GitHub. Conserva el gate local y la creación en borrador. Antes de quitar el borrador, confirma el recibo vigente, el SHA de cabecera y cualquier aprobación humana exigida para referencias visuales. Sigue el PR hasta confirmar que la fusión contiene ese SHA. Si GitHub bloquea la fusión, corrige la causa y vuelve a validar localmente. Las contribuciones desde forks se gestionan mediante revisión. La etiqueta `agent-ready` queda reservada a personas.
+- El despliegue automático depende de la rama enlazada a cada servicio de Railway. La comprobación posterior se ejecuta manualmente cuando se necesita.
 - Las referencias visuales de una tienda se actualizan sin aprobación en el mismo PR que cambia el código de su frontend; el cambio debe corresponder al diseño oficial (Filosófica: el artefacto fijado en `docs/design/filosofica/README.md`). Los demás cambios de referencias necesitan aprobación de la persona propietaria (`test/quality/README.md`). Los agentes no publican el comentario `/referencias-aprobadas` ni aplican la etiqueta `referencias-aprobadas`.
 - **Abada en Filosófica.** Un agente puede proponer por PR un script de despliegue versionado para aprovisionar en Directus la asociación `ABADA` → `abada_v1` en `publisher_extractors`. El script debe crear la asociación activa si falta, aceptar una asociación activa equivalente y reportar asociaciones duplicadas o incompatibles para revisión. Limita sus escrituras a esa asociación y valida en QA el primer despliegue y su repetición. La ejecución directa en producción y la recuperación de lotes o ISBN corresponden a la persona operadora autorizada.
 - **Estado de revisión de issues.** Mueve una issue abierta a `In Review` en Librerías Leviathan solo después de verificar que el PR con la corrección está fusionado y queda pendiente validar producción. Registra el SHA fusionado y los criterios de validación. Si el revisor confirma que el fallo persiste, registra la evidencia y devuelve la issue abierta a `Todo`. Una comprobación inconclusa conserva `In Review`.
@@ -84,7 +84,7 @@ Una sola regla por momento; los `AGENTS.md` de cada componente remiten aquí.
 |---|---|
 | Terminar cualquier tarea | `make verify-quick` |
 | Abrir un PR | Guardar en commits, `make qa-pr-check` y `make pr PR_ARGS="--draft --fill"` |
-| Fusionar el PR | Ejecutar la fusión automáticamente al aprobar los tres checks para el SHA actual y cumplirse las protecciones y la autorización aplicables |
+| Fusionar el PR interno a `main` o `develop` | Quitar el borrador tras validar localmente y comprobar la fusión del SHA |
 
 1. Ejecuta `make verify-quick` y lee el resultado. La política de la rama base evita ejecutar pruebas de aplicación para cambios exclusivamente documentales; informa que no aplican sin presentarlas como ejecutadas.
 2. Informa de lo que cambió, lo que se ejecutó y el resultado exacto: aprobado, `VERIFY_FAIL` o `VERIFY_ENV`.
