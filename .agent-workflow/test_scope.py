@@ -272,6 +272,7 @@ WORKFLOW_ROUTES = {
     'workflows/03-segundazo-inventory.json': 'used-event',
     'workflows/04-thema-clasificacion.json': 'thema-event',
     'workflows/05-celesa-intake.json': 'celesa-intake',
+    'workflows/06-akeneo-medusa-events.json': 'akeneo-medusa-event',
 }
 
 
@@ -357,7 +358,7 @@ def plan_paths(paths, read=None):
             continue
         if path == 'test/quality/extras.py':
             apps.add('gate')
-            routes.update(('erp-channel', 'onix-event', 'used-event', 'thema-event'))
+            routes.update(('erp-channel', 'onix-event', 'used-event', 'thema-event', 'akeneo-medusa-event'))
             continue
         if path == 'test/quality/scripts/fake-anthropic.mjs':
             # Stands in for Claude in the gate's n8n; only flow 04 talks to it.
@@ -489,12 +490,14 @@ def plan_paths(paths, read=None):
             # Writes subjects through onix-sync; flow 01 then carries them to Akeneo.
             apps.add('catalog')
             routes.update(('thema-event', 'onix-event'))
+        elif owner == 'n8n' and rel == 'workflows/06-akeneo-medusa-events.json':
+            routes.add('akeneo-medusa-event')
         elif owner == 'n8n' and rel in {'safe-start.mjs', 'Dockerfile'}:
             # Decide which versioned workflows are imported and active on every boot.
             apps.update(('catalog', 'medusa'))
             pacts.add('n8n')
             apps.add('erp')
-            routes.update(('onix-event', 'used-event', 'celesa-intake'))
+            routes.update(('onix-event', 'used-event', 'celesa-intake', 'akeneo-medusa-event'))
         elif owner == 'catalog' and rel == 'schema/migrations/register-abada-extractor.sql':
             # The mapping enables Abada in the worker and feeds Directus → Akeneo.
             apps.add('enrichment')
