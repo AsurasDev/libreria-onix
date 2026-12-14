@@ -1,7 +1,10 @@
-# Post-deploy checks for the Railway web services. Manual runs check one URL.
-name: smoke
+# Merge internal PRs and keep smoke available for manual releases.
+name: Publicación
 
 on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   deployment_status:
   workflow_dispatch:
     inputs:
@@ -14,26 +17,73 @@ on:
         required: true
         type: string
 
-permissions:
-  actions: write
-  contents: read
-  statuses: read
-  issues: write
+permissions: {}
 
 concurrency:
   group: smoke-${{ github.event.deployment.id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
+  merge:
+    name: Fusionar PR interno
+    if: >-
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: merge-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Fusionar la cabecera del evento
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          pr_api="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          gh api "$pr_api" > "$RUNNER_TEMP/pr.json"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$HEAD_SHA" --arg base "$BASE_REF" \
+            '.state == "open" and (.draft | not) and .head.repo.full_name == $repo and
+             .head.sha == $sha and .base.ref == $base and
+             ($base == "main" or $base == "develop")' "$RUNNER_TEMP/pr.json" >/dev/null; then
+            exit 0
+          fi
+          gh api --method PUT "$pr_api/merge" --raw-field "sha=$HEAD_SHA" \
+            --raw-field merge_method=merge > "$RUNNER_TEMP/merged-pr.json"
+          jq -e '.merged == true' "$RUNNER_TEMP/merged-pr.json"
+          echo "base=$BASE_REF" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN merges do not trigger the DORA workflow's push event.
+      - name: Registrar la entrega en DORA
+        if: steps.merge.outputs.base == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dora.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   smoke:
     name: smoke
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.creator.login == 'railway-app[bot]' &&
+       !contains(fromJSON('["main","develop"]'), github.ref_name) &&
+       github.event.deployment.environment != 'libreria-medusa / production' &&
        contains(fromJSON('["success","failure","error"]'), github.event.deployment_status.state) &&
        contains(format(',{0},', vars.SMOKE_ENVIRONMENTS), format(',{0},', github.event.deployment.environment)))
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+      statuses: read
+      issues: write
     env:
       BASE_URL: ${{ inputs.base_url }}
       EXPECTED_COMMIT: ${{ inputs.expected_commit || github.event.deployment.sha }}

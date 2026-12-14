@@ -2,13 +2,13 @@
 
 Antes de crear un pull request del monorepo:
 
-1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; para cambios ejecutables, el gate selecciona las comprobaciones por impacto con la política de la rama base. El plan enumera los componentes, contratos y casos afectados. Las rutas desconocidas bloquean la validación. Los cambios exclusivamente documentales conservan los checks automáticos.
+1. Sigue `test/quality/README.md`. Ejecuta `make qa-pr-check` después de guardar los cambios en commits; para cambios ejecutables, el gate selecciona las comprobaciones por impacto con la política de la rama base. El plan enumera los componentes, contratos y casos afectados. Las rutas desconocidas bloquean la validación. Los cambios exclusivamente documentales conservan la validación local.
 2. Crea el PR mediante `make pr PR_ARGS="--draft --fill"` desde la raíz. El wrapper comprueba la vigencia del recibo antes de crear el PR.
 3. Un resultado de otra revisión, un mock de un servicio propio, una referencia visual recién generada en CI o una prueba omitida no cuentan como aprobación. Las referencias visuales se actualizan únicamente con `make qa-baselines`, se inspeccionan y se guardan en el commit.
 4. No uses credenciales ni servicios de producción en esta suite. No omitas validaciones por falta de Docker. Informa del bloqueo concreto.
 5. No crees un PR si las fuentes cambiaron desde la validación. El recibo de `.local-quality/pr-receipt.json` es local, expira y se vincula a HEAD y al contenido del monorepo. Solo sigue vigente tras commits posteriores que cambien únicamente documentos de registro: `PROGRESS.md`, `docs/validaciones/*.md` y `docs/plantillas/akeneo-railway-template/ESTADO.md` (`RECORD_DOCUMENTS` en `test/quality/pr_gate.py`).
 
-El hook Git `pre-push` se instala con `make qa-hooks`. Git no tiene hook nativo `pre-pr`. La protección contra fusiones desde GitHub requiere marcar `quality-gate`, `unit-coverage-90` y `verify-pr` como checks obligatorios; se explica en la documentación.
+Instala el hook Git `pre-push` con `make qa-hooks`. Valida con `BASE=origin/<rama-destino>` y pasa también `--base <rama-destino>` en `PR_ARGS` al crear el PR.
 
 ## Continuidad entre sesiones
 - Al iniciar: lee PROGRESS.md antes de hacer cualquier cosa.
@@ -26,7 +26,7 @@ Monorepo de tres librerías en línea de Colombia (Literaria, Filosófica y Segu
 
 ## Arquitectura
 
-Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos, integraciones, despliegue y rutas críticas. Las decisiones de arquitectura viven en [docs/adr/](docs/adr/README.md); el mapa de servicios Railway está en `docs/railway-componentes.json`. Despliegue, smoke posterior (`/health`, `/version`) e incidentes: [docs/runbooks/production.md](docs/runbooks/production.md). Métricas DORA en el GitHub Project (despliegue = merge a `main`, incidente = issue `incident`): [docs/metricas-dora.md](docs/metricas-dora.md).
+Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos, integraciones, despliegue y rutas críticas. Las decisiones de arquitectura viven en [docs/adr/](docs/adr/README.md); el mapa de servicios Railway está en `docs/railway-componentes.json`. Despliegue, smoke posterior (`/health`, `/version`) e incidentes: [docs/runbooks/production.md](docs/runbooks/production.md). Métricas DORA en el GitHub Project (entrega = PR fusionado a `main`, incidente = issue `incident`): [docs/metricas-dora.md](docs/metricas-dora.md).
 
 | Componente | Ruta | Pruebas que conecta su adaptador |
 |---|---|---|
@@ -63,8 +63,9 @@ Solo el código de salida 0 es éxito. `VERIFY_FAIL: <target>` es un fallo; `VER
 - No despliegues, no ejecutes migraciones contra entornos compartidos y no toques producción (Railway incluido). Los targets `make prod-*` y `apps/monitoring/deploy-service.py` son solo para personas: exigen `CONFIRM_PRODUCTION=yes` y una terminal interactiva, y `.claude/settings.json` los deniega junto con las herramientas MCP de Railway que escriben.
 - No debilites, omitas ni borres pruebas, linters o checks de CI para que la verificación pase.
 - Las rutas críticas conservan su clasificación de riesgo. Las fronteras sin regla bloquean el gate de impacto.
-- Los agentes nunca fusionan ni despliegan y nunca añaden la etiqueta `agent-ready`.
-- La aprobación de referencias visuales corresponde a la persona propietaria. Los agentes no publican el comentario `/referencias-aprobadas` ni aplican la etiqueta `referencias-aprobadas`.
+- **Fusión automática.** La automatización de GitHub fusiona los PR listos de ramas del mismo repositorio hacia `main` o `develop`. Comprueba la cabecera exacta y las protecciones de GitHub. Los checks remotos quedan fuera de los requisitos de fusión y los PR de forks quedan fuera de esta automatización.
+- Antes de marcar un PR como listo, comprueba que su cabecera coincide con el SHA validado localmente y que la entrega está autorizada. Si necesitas publicar cambios en un PR todavía abierto, devuélvelo a borrador y valida el nuevo SHA antes de marcarlo listo. Comprueba el resultado de la fusión en GitHub. La etiqueta `agent-ready` queda reservada a personas.
+- Mantén en borrador los PR que cambian referencias visuales hasta que la persona propietaria revise el diff, aplique `referencias-aprobadas` y publique `/referencias-aprobadas <SHA completo del PR>`. Una cabecera nueva exige una aprobación nueva.
 - Los cambios de base de datos siguen expand and contract; un rollback no revierte datos.
 - El inventario local no usa stock ficticio ni compras reales en producción.
 
@@ -76,7 +77,7 @@ Una sola regla por momento; los `AGENTS.md` de cada componente remiten aquí.
 |---|---|
 | Terminar cualquier tarea | `make verify-quick` |
 | Abrir un PR | Guardar en commits, `make qa-pr-check` y `make pr PR_ARGS="--draft --fill"` |
-| Habilitar la fusión | Automáticamente cuando `quality-gate`, `unit-coverage-90` y `verify-pr` pasan sobre el mismo SHA |
+| Habilitar la fusión | Marcar listo el PR interno tras confirmar el SHA validado localmente y las aprobaciones aplicables |
 
 1. Ejecuta `make verify-quick` y lee el resultado. La política de la rama base evita ejecutar pruebas de aplicación para cambios exclusivamente documentales; informa que no aplican sin presentarlas como ejecutadas.
 2. Informa de lo que cambió, lo que se ejecutó y el resultado exacto: aprobado, `VERIFY_FAIL` o `VERIFY_ENV`.
