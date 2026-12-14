@@ -118,6 +118,90 @@ def test_baseline_approval_requires_a_separate_replacement_of_an_existing_refere
         assert plan["mode"] == "blocked"
 
 
+LITERARIA_REFERENCE = "test/quality/baselines/home-390x844.png"
+FILOSOFICA_REFERENCE = "test/quality/baselines/filosofica/home-390x844.png"
+
+
+def reference_candidate(repo, base_files, candidate_files):
+    """Commit base_files, then candidate_files on top; return the trusted plan."""
+    root, git, _ = repo
+    (root / ".agent-workflow/diff_guard.py").write_bytes((ROOT / ".agent-workflow/diff_guard.py").read_bytes())
+    for files in (base_files, candidate_files):
+        for relative, content in files.items():
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        git("add", ".")
+        git("commit", "-qm", "step")
+        if files is base_files:
+            base = git("rev-parse", "HEAD").decode().strip()
+    return policy.impact_plan(root, base, "HEAD")
+
+
+def test_visual_manifest_runs_every_visual_page():
+    plan = policy.plan_paths([policy.VISUAL_MANIFEST])
+    assert plan["routes"] == ["visual"]
+    assert plan["scenarios"] == sorted(policy.CASES["visual"])
+
+
+def test_baseline_store_follows_the_reference_folder():
+    assert policy.baseline_store(LITERARIA_REFERENCE) == "literaria"
+    assert policy.baseline_store(FILOSOFICA_REFERENCE) == "filosofica"
+    assert policy.baseline_store("test/quality/baselines/segundazo/home-390x844.png") is None
+    assert FILOSOFICA_REFERENCE in policy.VISUAL_REFERENCES
+
+
+@pytest.mark.parametrize("reference,frontend", [
+    (LITERARIA_REFERENCE, "apps/libreria/frontends/literaria/src/styles/literaria.css"),
+    (FILOSOFICA_REFERENCE, "apps/libreria/frontends/filosofica/src/styles/filosofica.css"),
+])
+def test_references_replaced_with_their_own_frontend_need_no_owner_approval(repo, reference, frontend):
+    plan = reference_candidate(repo, {reference: b"original", frontend: b"a{}\n"},
+                               {reference: b"updated", frontend: b"a{color:red}\n"})
+    assert plan["mode"] != "blocked", plan
+    assert "baseline_approval" not in plan
+    assert "visual" in plan["routes"]
+
+
+def test_references_of_another_store_keep_the_separate_approved_pr(repo):
+    plan = reference_candidate(
+        repo, {LITERARIA_REFERENCE: b"original", "apps/libreria/frontends/filosofica/src/a.css": b"a{}\n"},
+        {LITERARIA_REFERENCE: b"updated", "apps/libreria/frontends/filosofica/src/a.css": b"b{}\n"})
+    assert plan["mode"] == "blocked"
+
+
+def test_a_frontend_document_does_not_count_as_a_frontend_change(repo):
+    readme = "apps/libreria/frontends/literaria/README.md"
+    plan = reference_candidate(repo, {LITERARIA_REFERENCE: b"original", readme: b"a\n"},
+                               {LITERARIA_REFERENCE: b"updated", readme: b"b\n"})
+    assert plan["baseline_approval"] is True
+
+
+def test_first_references_of_a_store_need_their_manifest_rows(repo):
+    manifest = {policy.VISUAL_MANIFEST: b"{}\n"}
+    plan = reference_candidate(repo, {LITERARIA_REFERENCE: b"original", **manifest},
+                               {FILOSOFICA_REFERENCE: b"new", policy.VISUAL_MANIFEST: b'{"rows": 1}\n'})
+    assert plan["mode"] != "blocked", plan
+    assert "baseline_approval" not in plan
+    without_manifest = reference_candidate(repo, {"docs/notes.md": b"base\n"},
+                                           {"test/quality/baselines/filosofica/cart-390x844.png": b"new"})
+    assert without_manifest["mode"] == "blocked"
+
+
+def test_new_reference_of_an_already_covered_store_follows_its_frontend(repo):
+    other = "test/quality/baselines/filosofica/cart-390x844.png"
+    plan = reference_candidate(repo, {other: b"original", policy.VISUAL_MANIFEST: b"{}\n"},
+                               {FILOSOFICA_REFERENCE: b"new", policy.VISUAL_MANIFEST: b'{"rows": 1}\n'})
+    assert plan["mode"] == "blocked"
+
+
+def test_uninventoried_store_reference_is_blocked(repo):
+    plan = reference_candidate(repo, {"apps/libreria/frontends/segundazo/src/a.css": b"a{}\n"},
+                               {"test/quality/baselines/segundazo/home-390x844.png": b"new",
+                                "apps/libreria/frontends/segundazo/src/a.css": b"b{}\n"})
+    assert plan["mode"] == "blocked"
+
+
 def test_renamed_code_symlinks_and_executable_documents_require_tests(repo):
     root, git, base = repo
     git("mv", "app.py", "docs.md")
