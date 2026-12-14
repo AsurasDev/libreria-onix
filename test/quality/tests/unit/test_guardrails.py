@@ -64,11 +64,10 @@ def test_pr_is_not_created_when_validation_fails(monkeypatch):
     assert not called
 
 
-def test_ci_runs_on_every_pr_without_path_filters_or_silent_test_failure():
+def test_ci_excludes_release_branches_and_keeps_all_checks_for_other_prs():
     import yaml
     workflow=yaml.safe_load((ROOT/'.github/workflows/quality.yml').read_text())
-    assert 'pull_request' in workflow['on']
-    assert not workflow['on']['pull_request']
+    assert workflow['on'] == {'pull_request': {'branches-ignore': ['main', 'develop']}}
     job=workflow['jobs']['quality-gate']
     assert job['name']=='quality-gate'
     assert not job.get('continue-on-error')

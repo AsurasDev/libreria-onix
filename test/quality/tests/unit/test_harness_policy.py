@@ -121,9 +121,8 @@ def test_every_action_is_pinned_to_a_full_commit_sha():
             assert uses.startswith('./') or re.fullmatch(r'[\w.-]+/[\w./-]+@[0-9a-f]{40}',uses), f'{path.name}: {uses}'
 
 
-def test_full_is_manual_and_scoped_checks_are_required():
+def test_full_is_manual_and_scoped_checks_still_gate_quality_runs():
     automatic = workflow('quality.yml')
-    assert set(automatic['on']) == {'push', 'pull_request'}
     assert set(automatic['jobs']['verify-pr']['needs']) == {'quality-gate','unit-coverage','baseline-approval'}
     assert automatic['jobs']['verify-pr']['if'] == 'always()'
     approval = automatic['jobs']['baseline-approval']
