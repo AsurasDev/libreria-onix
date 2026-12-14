@@ -113,7 +113,7 @@ def test_baseline_approval_requires_a_separate_replacement_of_an_existing_refere
     if change == "replace":
         assert plan["baseline_approval"] is True
         assert plan["routes"] == ["visual"]
-        assert len(plan["scenarios"]) == 10
+        assert len(plan["scenarios"]) == 20
     else:
         assert plan["mode"] == "blocked"
 

@@ -109,12 +109,17 @@ def validate_inventory(manifest):
     declared = {row['baseline'] for row in manifest['requirements']}
     actual = {
         path.relative_to(ROOT).as_posix()
-        for path in (ROOT / 'test/quality/baselines').glob('*.png')}
+        for path in (ROOT / 'test/quality/baselines').rglob('*.png')}
     if declared != actual:
         missing = sorted(declared - actual)
         unknown = sorted(actual - declared)
         raise common.EvidenceError(
             f'Inventario de baselines no coincide; faltan={missing}, no inventariadas={unknown}')
+
+
+def reference_name(baseline):
+    """Path of a reference below test/quality/baselines/, shared by its capture."""
+    return Path(baseline).relative_to('test/quality/baselines').as_posix()
 
 
 def image_size(path):
@@ -170,10 +175,12 @@ def check(manifest_path, evidence_path, expected_source):
                 f'JUnit contiene un estado visual no inventariado: {classname}::{name}')
         cases[key] = not any(case.find(tag) is not None
                              for tag in ('failure', 'error', 'skipped'))
-    expected_names = {Path(row['baseline']).name for row in manifest['requirements']}
+    # Captures mirror the reference path below test/quality/baselines/, so each
+    # store keeps its own folder (Literaria at the root, Filosófica in filosofica/).
+    expected_names = {reference_name(row['baseline']) for row in manifest['requirements']}
     actual_dir = evidence_path.parent / 'visual'
     actual_names = {
-        path.name for path in actual_dir.glob('*.png')
+        path.relative_to(actual_dir).as_posix() for path in actual_dir.rglob('*.png')
         if not path.name.endswith('.diff.png')}
     if actual_names != expected_names:
         raise common.EvidenceError(
@@ -185,11 +192,12 @@ def check(manifest_path, evidence_path, expected_source):
     results, artifacts = {}, []
     for row in manifest['requirements']:
         baseline = ROOT / row['baseline']
-        actual = actual_dir / baseline.name
+        name = reference_name(row['baseline'])
+        actual = actual_dir / name
         expected_size = (row['viewport']['width'], row['viewport']['height'])
         if image_size(baseline) != expected_size or image_size(actual) != expected_size:
             raise common.EvidenceError(f'{row["id"]}: dimensiones visuales no coinciden')
-        artifact = artifact_evidence[baseline.name]
+        artifact = artifact_evidence[name]
         if ((artifact['width'], artifact['height']) != expected_size
                 or artifact['actual_sha256'] != common.sha256(actual)
                 or artifact['baseline_sha256'] != common.sha256(baseline)):

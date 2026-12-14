@@ -429,7 +429,7 @@ def test_hook_installation_migrates_only_known_worktree_paths(monkeypatch):
 def test_visual_baselines_run_every_visual_page_against_the_new_reference(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration' and plan['routes'] == ['visual']
-    assert plan['scenarios'] == sorted(policy.CASES['visual']) and len(plan['scenarios']) == 10
+    assert plan['scenarios'] == sorted(policy.CASES['visual']) and len(plan['scenarios']) == 20
     assert {'storefront', 'medusa'} <= set(plan['services'])
     assert plan['components'] == ['test/quality']
 
