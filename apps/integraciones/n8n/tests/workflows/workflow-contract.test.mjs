@@ -86,6 +86,75 @@ test('flow02 está retirado y no puede enviar datos a Medusa', async () => {
   assert.equal(JSON.stringify(workflow).includes('MEDUSA_BASE_URL'), false);
 });
 
+test('flow06 reenvía el cuerpo binario firmado a la única ruta de Medusa', async () => {
+  const workflow = await load('06-akeneo-medusa-events.json');
+  const [trigger, relay] = workflow.nodes;
+  assert.equal(workflow.id, 'LibreriaAkeneoMedusaEvents');
+  assert.equal(workflow.name, '06 · Eventos de Akeneo a Medusa');
+  assert.equal(workflow.active, false);
+  assert.equal(workflow.settings.saveDataSuccessExecution, 'none');
+  assert.equal(workflow.settings.saveDataErrorExecution, 'none');
+  assert.equal(workflow.settings.saveManualExecutions, false);
+  assert.equal(workflow.settings.saveExecutionProgress, false);
+  assert.equal(trigger.type, 'n8n-nodes-base.webhook');
+  assert.deepEqual(trigger.parameters, {
+    httpMethod: 'POST', path: 'akeneo-medusa-events-v1', responseMode: 'responseNode', options: { rawBody: true }
+  });
+  assert.equal(relay.type, 'n8n-nodes-base.httpRequest');
+  assert.equal(relay.parameters.method, 'POST');
+  assert.equal(relay.parameters.sendBody, true);
+  assert.equal(relay.parameters.contentType, 'binaryData');
+  assert.equal(relay.parameters.inputDataFieldName, 'data');
+  assert.equal(relay.parameters.options.redirect.redirect.followRedirects, false);
+  assert.equal(relay.parameters.options.sendCredentialsOnCrossOriginRedirect, false);
+  assert.deepEqual(relay.parameters.options.response.response, { neverError: true, fullResponse: true });
+  assert.equal(relay.onError, 'continueErrorOutput');
+  assert.deepEqual(workflow.connections[trigger.name].main.flat().map(({ node }) => node), [relay.name]);
+  assert.doesNotMatch(JSON.stringify(workflow), /AKENEO_(?:NATIVE_)?WEBHOOK_SECRET|credentials|jsonBody/);
+
+  const destination = new Function('$env', `return (${relay.parameters.url.slice(3, -2)});`);
+  assert.equal(destination({ MEDUSA_BASE_URL: 'http://medusa:9000/' }), 'http://medusa:9000/admin/akeneo/webhook');
+  assert.equal(destination({ MEDUSA_BASE_URL: 'http://medusa:9000' }), 'http://medusa:9000/admin/akeneo/webhook');
+
+  const signature = 'a'.repeat(64);
+  const timestamp = '1797243000';
+  const incoming = {
+    headers: {
+      'x-akeneo-request-signature': signature, 'x-akeneo-request-timestamp': timestamp, authorization: 'ignore'
+    }
+  };
+  const forwardedHeaders = relay.parameters.headerParameters.parameters.map(({ name, value }) => [
+    name, new Function('$json', `return (${value.slice(3, -2)});`)(incoming)
+  ]);
+  assert.deepEqual(forwardedHeaders, [
+    ['X-Akeneo-Request-Signature', signature], ['X-Akeneo-Request-Timestamp', timestamp]
+  ]);
+});
+
+test('flow06 expone el estado y el recibo de Medusa sin cabeceras ni errores internos', async () => {
+  const workflow = await load('06-akeneo-medusa-events.json');
+  const [, relay, response, failure] = workflow.nodes;
+  assert.equal(response.type, 'n8n-nodes-base.respondToWebhook');
+  assert.equal(failure.type, response.type);
+  assert.deepEqual(workflow.connections[relay.name].main.map(output => output.map(({ node }) => node)), [
+    [response.name], [failure.name]
+  ]);
+  const evaluate = (expression, response) => new Function('$json', `return (${expression.slice(3, -2)});`)(response);
+  const body = data => evaluate(response.parameters.responseBody, data);
+  const status = data => evaluate(response.parameters.options.responseCode, data);
+  assert.deepEqual(body({ statusCode: 200, body: { ok: true, private: 'ignore' } }), { ok: true });
+  assert.deepEqual(body({ statusCode: 200, body: { accepted: 0, duplicates: 0 } }), { accepted: 0, duplicates: 0 });
+  assert.deepEqual(body({ statusCode: 202, body: { accepted: 1, duplicates: 0 } }), { accepted: 1, duplicates: 0 });
+  assert.deepEqual(body({ statusCode: 202, body: { accepted: 0, duplicates: 1 }, headers: { cookie: 'ignore' } }),
+    { accepted: 0, duplicates: 1 });
+  for (const code of [200, 202, 401, 422, 503]) assert.equal(status({ statusCode: code }), code);
+  assert.deepEqual(body({ statusCode: 503, body: { message: 'interno' } }), { message: 'Medusa no confirmó el evento de Akeneo.' });
+  assert.deepEqual(body({ statusCode: 202, body: { accepted: 'interno', duplicates: 0 } }),
+    { message: 'Medusa no confirmó el evento de Akeneo.' });
+  assert.equal(failure.parameters.options.responseCode, 502);
+  assert.deepEqual(JSON.parse(failure.parameters.responseBody), { message: 'Medusa no está disponible.' });
+});
+
 test('ningún workflow activo conoce fotos, logos o biografías de autor', async () => {
   const workflow = await load('01-onix-a-akeneo.json');
   const source = JSON.stringify(workflow);

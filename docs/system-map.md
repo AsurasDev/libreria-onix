@@ -41,6 +41,14 @@
 
 Variables y bootstrap: [runbook](runbooks/production.md#backend-por-tienda).
 
+## Integraciones entre sistemas
+
+Los webhooks y las sincronizaciones de negocio se orquestan en n8n con flujos
+versionados. Para las materias Thema, el flujo 01 lleva los cambios de
+Directus a Akeneo y el flujo 06 entrega los eventos firmados de Akeneo a
+Medusa. Medusa confirma el HTTP 202 después de guardar el evento y actualiza
+el producto por ISBN. [Guía de activación](operacion.md#activar-la-suscripción-de-akeneo-a-medusa-a-través-de-n8n).
+
 ## Confirmed critical paths
 
 - `test/quality/**` (@AsurasDev)

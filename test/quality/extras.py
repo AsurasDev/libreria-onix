@@ -30,6 +30,8 @@ N8N_STDIN_IMPORT=('run','--rm','-T','--no-deps','--user=node','--entrypoint=node
 THEMA_RESTART_CASE = ('test/quality/tests/integration/test_orchestration.py::'
                       'test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync')
 NATIVE_AKENEO_WEBHOOK_QA_SECRET = 'quality-native-akeneo-local-only'
+AKENEO_MEDUSA_QA_WEBHOOK = 'http://n8n:5678/webhook/akeneo-medusa-events-v1'
+AKENEO_MEDUSA_WORKFLOW_ID = 'LibreriaAkeneoMedusaEvents'
 # The execution stores references using flatted. Read only the two node outputs
 # needed for correlation, omitting the stored webhook headers.
 THEMA_ACCEPTED = """
@@ -129,7 +131,7 @@ def native_akeneo_webhook(compose):
     compose('exec', '-T', 'medusa', 'npx', 'medusa', 'exec', './src/scripts/provision-akeneo-product-update-inbox.js')
     enable = (
         f"webhook_enabled = 1, webhook_is_using_uuid = 0, webhook_secret = '{NATIVE_AKENEO_WEBHOOK_QA_SECRET}', "
-        "webhook_url = 'http://medusa:9000/admin/akeneo/webhook'"
+        f"webhook_url = '{AKENEO_MEDUSA_QA_WEBHOOK}'"
     )
     update = "UPDATE akeneo_connectivity_connection SET {} WHERE code = 'quality_medusa_webhook'"
     # The QA PHP-server image has no Supervisor. Start the same Symfony transport
@@ -147,7 +149,8 @@ def native_akeneo_webhook(compose):
         # The private Compose destination is fixture configuration. Use the real
         # runtime sender after this seed without changing Akeneo URL validation.
         akeneo_qa_sql(compose, update.format(enable))
-        assert akeneo_qa_sql(compose, 'SELECT webhook_enabled ' + connection) == '1'
+        assert akeneo_qa_sql(compose, 'SELECT webhook_enabled ' + connection +
+                            f" AND webhook_url = '{AKENEO_MEDUSA_QA_WEBHOOK}'") == '1'
         yield
     finally:
         try:
@@ -156,9 +159,79 @@ def native_akeneo_webhook(compose):
             compose('exec', '-T', '--user', 'www-data', 'akeneo', 'kill', '-TERM', worker)
 
 
+def wait_akeneo_webhook_ack(compose, event_id, isbn):
+    """Require Akeneo's own HTTP 202 record for the first durable event."""
+    index = 'akeneo_connectivity_connection_events_api_debug'
+    query = json.dumps({
+        'size': 12,
+        '_source': [
+            'level', 'message', 'context.status_code', 'context.event_subscription_url',
+            'context.events.event_id', 'context.events.product_identifier',
+        ],
+        'query': {'bool': {'filter': [
+            {'term': {'connection_code': 'quality_medusa_webhook'}},
+            {'match_phrase': {'context_flattened': event_id}},
+        ]}},
+    })
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        result = compose('exec', '-T', 'akeneo', 'curl', '--fail', '--silent', '--show-error',
+                         '--max-time', '5', '-X', 'GET', '-H', 'Content-Type: application/json',
+                         '--data-binary', query, f'http://elasticsearch:9200/{index}/_search',
+                         capture_output=True, text=True, timeout=8)
+        hits = json.loads(result.stdout)['hits']['hits']
+        delivered = False
+        for hit in hits:
+            entry = hit['_source']
+            context = entry.get('context', {})
+            if context.get('event_subscription_url') != AKENEO_MEDUSA_QA_WEBHOOK:
+                continue
+            if not any(event.get('event_id') == event_id and event.get('product_identifier') == isbn
+                       for event in context.get('events', [])):
+                continue
+            if (
+                entry.get('level') == 'info'
+                and entry.get('message') == 'The API event request was sent.'
+                and context.get('status_code') == 202
+            ):
+                delivered = True
+            else:
+                status = context.get('status_code')
+                observed = f'HTTP {status}' if isinstance(status, int) else 'sin respuesta'
+                raise RuntimeError(
+                    f'Akeneo no confirmó HTTP 202 por n8n para {event_id}, ISBN {isbn} ({observed})'
+                )
+        if delivered:
+            return
+        time.sleep(.25)
+    raise RuntimeError(f'Falta el registro de la confirmación HTTP 202 de Akeneo para {event_id}, ISBN {isbn}')
+
+
+def wait_for_native_webhook_test_window():
+    # The five-minute reconcile-pending-books job snapshots inventory before it
+    # reconciles items. Let it do that before QA creates the ISBN, with at least
+    # 185 s left before the next pass can pick up the new book.
+    interval = 300
+    earliest_start, latest_start = 5, 115
+    phase = time.time() % interval
+    if earliest_start <= phase <= latest_start:
+        return
+
+    print('Esperando una ventana entre ejecuciones del conciliador periódico de QA', flush=True)
+    deadline = time.monotonic() + 200
+    while not earliest_start <= phase <= latest_start:
+        delay = (earliest_start - phase) % interval
+        if time.monotonic() + delay > deadline:
+            raise RuntimeError('No se pudo reservar una ventana para probar el webhook nativo de Akeneo')
+        time.sleep(min(delay, 30))
+        phase = time.time() % interval
+
+
 def verify_thema_restart(compose, state, include_medusa, *, native_akeneo=False):
     # The host can restart one disposable service. The test container never gets
     # the Docker socket, and holds the PostgreSQL lock throughout that restart.
+    if native_akeneo:
+        wait_for_native_webhook_test_window()
     destination = native_akeneo_webhook(compose) if native_akeneo else nullcontext()
     with (
         destination,
@@ -220,7 +293,13 @@ def verify_thema_restart(compose, state, include_medusa, *, native_akeneo=False)
                     if time.monotonic() >= deadline:
                         raise RuntimeError('Akeneo no entregó su evento al buzón de Medusa QA a tiempo')
                     time.sleep(.25)
-                native_event_id = str(UUID(medusa_request.read_text()))
+                event, isbn = medusa_request.read_text().split()
+                native_event_id = str(UUID(event))
+                if not re.fullmatch(r'97[89]\d{10}', isbn):
+                    raise RuntimeError('El ISBN del primer evento nativo no es válido')
+                wait_akeneo_webhook_ack(compose, native_event_id, isbn)
+                print(f'Akeneo confirmó HTTP 202 por n8n para {native_event_id}, ISBN {isbn}, dentro de 500 ms',
+                      flush=True)
                 print(f'Medusa guardó el evento nativo {native_event_id}; reiniciando el backend de QA', flush=True)
                 compose('kill', '-s', 'SIGKILL', 'medusa', timeout=30)
                 compose('up', '-d', '--wait', '--no-deps', '--no-recreate', '--wait-timeout', '90', 'medusa', timeout=100)
@@ -250,12 +329,16 @@ def verify_thema_restart(compose, state, include_medusa, *, native_akeneo=False)
 
 
 def prepare_orchestration(compose, include_used=True, *, state=None, native_akeneo=False):
-    state = state or Path(__file__).resolve().parents[2]/'.local-quality'
+    root = Path(__file__).resolve().parents[2]
+    state = state or root/'.local-quality'
     overlay = state/'durable-thema-compose.json'
-    overlay.write_text(json.dumps({'services': {'n8n': {'environment': {
+    environment = {
         'ONIX_DURABLE_THEMA': 'true',
         'EXECUTIONS_DATA_SAVE_ON_SUCCESS': 'all',
-    }}}}))
+    }
+    if native_akeneo:
+        environment['MEDUSA_BASE_URL'] = 'http://medusa:9000'
+    overlay.write_text(json.dumps({'services': {'n8n': {'environment': environment}}}))
     compose('run','--rm','-T','--no-deps','tools','node','scripts/provision-thema-sync-queue.mjs')
     compose('stop','n8n')
     compose('--profile','orchestration','build','n8n')
@@ -267,6 +350,10 @@ def prepare_orchestration(compose, include_used=True, *, state=None, native_aken
         import_private_n8n(compose,'import:credentials','/runtime/segundazo-credentials.json')
         import_private_n8n(compose,'import:workflow','/runtime/workflow-03-quality.json')
         compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
+    if native_akeneo:
+        relay = root/'apps/integraciones/n8n/workflows/06-akeneo-medusa-events.json'
+        compose(*N8N_STDIN_IMPORT, 'import:workflow', input=relay.read_bytes())
+        compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id='+AKENEO_MEDUSA_WORKFLOW_ID)
     compose('-f',str(overlay),'--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')
     verify_thema_restart(compose, state, include_used, native_akeneo=native_akeneo)

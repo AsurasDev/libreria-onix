@@ -26,10 +26,33 @@ const themaEnabled = process.env.THEMA_WORKFLOW_ENABLED === 'true';
 const themaName = '04 · Clasificación Thema con IA';
 const intakeEnabled = process.env.CELESA_INTAKE_ENABLED === 'true';
 const intakeName = '05 · Recepción automática CSV Celesa';
-const retired = workflows.filter((workflow) => workflow.name !== allowedName
-  && !(segundazoEnabled && workflow.name === segundazoName)
-  && !(themaEnabled && workflow.name === themaName)
-  && !(intakeEnabled && workflow.name === intakeName));
+const akeneoMedusaEnabled = process.env.AKENEO_MEDUSA_WORKFLOW_ENABLED === 'true';
+const akeneoMedusaName = '06 · Eventos de Akeneo a Medusa';
+const akeneoMedusaId = 'LibreriaAkeneoMedusaEvents';
+if (akeneoMedusaEnabled && !process.env.MEDUSA_BASE_URL) {
+  throw new Error('Eventos de Akeneo a Medusa requiere MEDUSA_BASE_URL.');
+}
+const akeneoMedusa = akeneoMedusaEnabled
+  ? JSON.parse(readFileSync('/opt/libreria-onix/06-akeneo-medusa-events.json', 'utf8'))
+  : null;
+if (akeneoMedusaEnabled) {
+  if (akeneoMedusa?.id !== akeneoMedusaId || akeneoMedusa.name !== akeneoMedusaName) {
+    throw new Error('El workflow versionado no coincide con el ID y nombre del flujo 06.');
+  }
+  const existing = workflows.find(({ id }) => id === akeneoMedusaId);
+  if (existing && existing.name !== akeneoMedusaName) {
+    throw new Error('El ID del flujo 06 pertenece a otro workflow.');
+  }
+}
+const retired = workflows.filter((workflow) => {
+  if (workflow.id === akeneoMedusaId || workflow.name === akeneoMedusaName) {
+    return !akeneoMedusaEnabled || workflow.id !== akeneoMedusaId;
+  }
+  return workflow.name !== allowedName
+    && !(segundazoEnabled && workflow.name === segundazoName)
+    && !(themaEnabled && workflow.name === themaName)
+    && !(intakeEnabled && workflow.name === intakeName);
+});
 const matches = workflows.filter((workflow) => workflow.name === allowedName);
 
 for (const workflow of retired) {
@@ -112,15 +135,6 @@ if (themaEnabled) {
   run(['update:workflow', `--id=${thema.id}`, '--active=true']);
 }
 
-process.stdout.write(JSON.stringify({
-  safeStart: true,
-  allowedWorkflow: allowedName,
-  workflowId: targetId,
-  nodes: verified.nodes.length,
-  retiredDisabled: retired.length,
-  duplicatesDisabled: Math.max(0, matches.length - 1)
-}) + '\n');
-
 if (intakeEnabled) {
   for (const key of ['ERP_BASE_URL', 'CELESA_INTAKE_WEBHOOK_TOKEN', 'CELESA_ERP_AUTHORIZATION', 'ONIX_SYNC_URL', 'ONIX_SYNC_SECRET']) {
     if (!process.env[key]) throw new Error(`Celesa requiere ${key}.`);
@@ -142,3 +156,25 @@ if (intakeEnabled) {
   run(['import:workflow', `--input=${importPath}`]);
   run(['update:workflow', `--id=${desiredIntake.id}`, '--active=true']);
 }
+
+if (akeneoMedusa) {
+  akeneoMedusa.active = false;
+  delete akeneoMedusa.versionId;
+  delete akeneoMedusa.activeVersionId;
+  delete akeneoMedusa.versionCounter;
+  const workflowPath = '/tmp/akeneo-medusa-events-workflow.json';
+  writeFileSync(workflowPath, JSON.stringify(akeneoMedusa));
+  try { run(['import:workflow', `--input=${workflowPath}`]); }
+  finally { unlinkSync(workflowPath); }
+  run(['update:workflow', `--id=${akeneoMedusaId}`, '--active=true']);
+}
+
+process.stdout.write(JSON.stringify({
+  safeStart: true,
+  allowedWorkflow: allowedName,
+  workflowId: targetId,
+  nodes: verified.nodes.length,
+  retiredDisabled: retired.length,
+  duplicatesDisabled: Math.max(0, matches.length - 1),
+  akeneoMedusaWorkflowId: akeneoMedusa?.id ?? null,
+}) + '\n');

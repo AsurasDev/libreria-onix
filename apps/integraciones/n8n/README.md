@@ -1,8 +1,8 @@
 # onix-n8n
 
-Despliegue y flujos de n8n que orquestan la cadena
-**Directus (ONIX) → Akeneo PIM**. Medusa ya no recibe un push de n8n: su propio
-workflow se activa cuando entra inventario con `SKU = ISBN`.
+Despliegue y flujos de n8n que orquestan las integraciones del catálogo.
+El flujo 01 coordina **Directus → n8n → Akeneo**. El flujo 06 completa la
+entrega de materias con **Akeneo → n8n → Medusa**.
 
 Forma parte de [AsurasDev/libreria-onix](https://github.com/AsurasDev/libreria-onix).
 El modelo de datos y los sincronizadores están en
@@ -15,6 +15,18 @@ El modelo de datos y los sincronizadores están en
 | `workflows/01-onix-a-akeneo.json` | Webhook `POST /webhook/onix-directus-akeneo-v1` | Valida la firma, encola inmediatamente en `onix-sync` y responde `202`; no contiene temporizadores ni espera cada sincronización completa |
 | `workflows/02-akeneo-a-medusa.json` | Desactivado | Marcador del flujo retirado; solo tiene disparador manual y no hace llamadas HTTP |
 | `workflows/04-thema-clasificacion.json` | Webhook `POST /webhook/onix-thema-v1` y disparador manual «Lote manual» | Un agente con Claude propone materias Thema a partir de la sinopsis y `onix-sync` las valida y escribe en Directus |
+| `workflows/06-akeneo-medusa-events.json` | Webhook `POST /webhook/akeneo-medusa-events-v1` | Reenvía la notificación firmada y devuelve el estado HTTP del receptor de Medusa |
+
+### Flujo 06: eventos de Akeneo a Medusa
+
+El arranque seguro importa y publica el flujo con
+`AKENEO_MEDUSA_WORKFLOW_ENABLED=true` y `MEDUSA_BASE_URL`. Configura la
+suscripción de Akeneo para apuntar al webhook de n8n con **Use UUID** apagado.
+n8n reenvía el cuerpo original y las cabeceras de firma y fecha a
+`/admin/akeneo/webhook`. Medusa valida la firma con
+`AKENEO_NATIVE_WEBHOOK_SECRET` y responde HTTP 200 a la prueba firmada.
+Para una actualización de producto devuelve HTTP 202 después de guardar el
+evento por ISBN. [Guía de activación](../../../docs/operacion.md#activar-la-suscripción-de-akeneo-a-medusa-a-través-de-n8n).
 
 ### Flujo 04: clasificación Thema con IA
 
@@ -58,7 +70,9 @@ varios eventos de relaciones, `onix-sync` los fusiona y procesa en serie.
 
 ## Importar los flujos
 
-n8n no lee los ficheros del repositorio al arrancar. Se cargan por la API pública:
+En Railway, el arranque seguro importa los flujos versionados y los publica
+según sus variables de activación. En una instancia local sin arranque seguro,
+puedes cargar los archivos mediante la API:
 
 ```bash
 N8N=https://tu-n8n.up.railway.app
