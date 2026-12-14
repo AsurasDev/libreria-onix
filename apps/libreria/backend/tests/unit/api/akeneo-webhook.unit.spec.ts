@@ -7,15 +7,20 @@ import { DependencyTimeoutError } from "../../../src/workflows/akeneo-sync/retry
 import { syncCategory, unpublishCategory } from "../../../src/workflows/akeneo-sync/sync-category"
 import { unpublishProduct } from "../../../src/workflows/akeneo-sync/sync-product"
 import { reconcileInventoryBookWorkflow } from "../../../src/workflows/inventory-book"
+import { enqueueAkeneoProductUpdates, signalAkeneoProductUpdates } from "../../../src/workflows/akeneo-sync/product-update-inbox"
 
 jest.mock("../../../src/workflows/akeneo-sync/sync-category", () => ({ syncCategory: jest.fn(), unpublishCategory: jest.fn() }))
 jest.mock("../../../src/workflows/akeneo-sync/sync-product", () => ({ unpublishProduct: jest.fn() }))
 jest.mock("../../../src/workflows/inventory-book", () => ({ reconcileInventoryBookWorkflow: jest.fn() }))
+jest.mock("../../../src/workflows/akeneo-sync/product-update-inbox", () => ({
+  enqueueAkeneoProductUpdates: jest.fn(), signalAkeneoProductUpdates: jest.fn(),
+}))
 
 const environment = { ...process.env }
 beforeEach(() => {
   jest.resetAllMocks()
   process.env.AKENEO_WEBHOOK_SECRET = "qa-secret"
+  process.env.AKENEO_NATIVE_WEBHOOK_SECRET = "qa-native-secret"
 })
 afterEach(() => { process.env = { ...environment } })
 
@@ -97,4 +102,87 @@ test("a failed event does not prevent later events and dependency timeouts remai
   const unsupported = fixture({ events: [{ event_id: "bad", event_type: "unknown", data: {} }] })
   await POST(unsupported.req, unsupported.res)
   expect(unsupported.response.status).toHaveBeenCalledWith(422)
+})
+
+const isbn = "9788410178229"
+const eventId = "3bb8b401-6107-4b20-8045-4f80a066af23"
+const productUpdated = { event_id: eventId, action: "product.updated", data: { resource: { identifier: isbn } } }
+
+function nativeFixture(body: string, timestamp = String(Math.floor(Date.now() / 1000))) {
+  const state = fixture({})
+  state.req.rawBody = Buffer.from(body)
+  state.req.headers["x-akeneo-request-timestamp"] = timestamp
+  state.req.headers["x-akeneo-request-signature"] = createHmac("sha256", "qa-native-secret")
+    .update(timestamp + "." + body).digest("hex")
+  return state
+}
+
+test("native Akeneo signed connectivity probe performs no writes", async () => {
+  const state = nativeFixture("")
+  delete state.req.rawBody
+  await POST(state.req, state.res)
+  expect(state.response.status).toHaveBeenCalledWith(200)
+  expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
+  expect(signalAkeneoProductUpdates).not.toHaveBeenCalled()
+})
+
+test("native Akeneo verifies the exact bytes and waits for persistence before acknowledging", async () => {
+  const withoutIdentifier = {
+    ...productUpdated, event_id: "dfcc61cd-54b3-4a3f-b5e6-c1c7f99025ff", data: { resource: { identifier: null } },
+  }
+  const state = nativeFixture(JSON.stringify({ events: [withoutIdentifier, productUpdated] }, null, 2))
+  const receipt = { accepted: 1, duplicates: 0 }
+  let persist!: (value: typeof receipt) => void
+  jest.mocked(enqueueAkeneoProductUpdates).mockImplementation(() => new Promise(resolve => { persist = resolve }))
+
+  const response = POST(state.req, state.res)
+  expect(enqueueAkeneoProductUpdates).toHaveBeenCalledWith(state.req.scope, [{ eventId, isbn }])
+  expect(state.response.status).not.toHaveBeenCalled()
+  expect(signalAkeneoProductUpdates).not.toHaveBeenCalled()
+
+  persist(receipt)
+  await response
+  expect(state.response.status).toHaveBeenCalledWith(202)
+  expect(state.response.json).toHaveBeenCalledWith(receipt)
+  expect(signalAkeneoProductUpdates).toHaveBeenCalledWith(state.req.scope)
+})
+
+test("native Akeneo rejects tampered or expired signatures even when the legacy header is valid", async () => {
+  const body = JSON.stringify({ events: [productUpdated] })
+  const expired = nativeFixture(body, String(Math.floor(Date.now() / 1000) - 301))
+  const tampered = nativeFixture(body)
+  tampered.req.rawBody = Buffer.from(body + " ")
+  const missing = nativeFixture(body)
+  delete missing.req.headers["x-akeneo-request-signature"]
+  const differentSecret = nativeFixture(body)
+  for (const invalid of [expired, tampered, missing]) {
+    await POST(invalid.req, invalid.res)
+    expect(invalid.response.status).toHaveBeenCalledWith(401)
+  }
+  delete process.env.AKENEO_NATIVE_WEBHOOK_SECRET
+  await POST(differentSecret.req, differentSecret.res)
+  expect(differentSecret.response.status).toHaveBeenCalledWith(401)
+  expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
+})
+
+test("native events require a product identifier and ignore unrelated actions and non-book products", async () => {
+  const missing = nativeFixture(JSON.stringify({ events: [{ ...productUpdated, data: { resource: {} } }] }))
+  await POST(missing.req, missing.res)
+  expect(missing.response.status).toHaveBeenCalledWith(422)
+
+  const ignored = nativeFixture(JSON.stringify({ events: [
+    { action: "product.deleted" },
+    { ...productUpdated, data: { resource: { identifier: "catalog-item" } } },
+  ] }))
+  await POST(ignored.req, ignored.res)
+  expect(ignored.response.status).toHaveBeenCalledWith(200)
+  expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
+})
+
+test("native Akeneo returns 503 if the receipt cannot be stored", async () => {
+  const state = nativeFixture(JSON.stringify({ events: [productUpdated] }))
+  jest.mocked(enqueueAkeneoProductUpdates).mockRejectedValue(new Error("database unavailable"))
+  await POST(state.req, state.res)
+  expect(state.response.status).toHaveBeenCalledWith(503)
+  expect(signalAkeneoProductUpdates).not.toHaveBeenCalled()
 })

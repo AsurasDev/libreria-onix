@@ -1,7 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import type { IInventoryService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { verifyAkeneoWebhookSignature } from "./verify-signature"
+import { verifyAkeneoWebhookSignature, verifyNativeAkeneoWebhookSignature } from "./verify-signature"
 import {
   AkeneoCategoryResource,
   AkeneoEventOutcome,
@@ -12,7 +12,9 @@ import {
 import { unpublishProduct } from "../../../../workflows/akeneo-sync/sync-product"
 import { syncCategory, unpublishCategory } from "../../../../workflows/akeneo-sync/sync-category"
 import { DependencyTimeoutError } from "../../../../workflows/akeneo-sync/retry-until-dependency"
+import { enqueueAkeneoProductUpdates, signalAkeneoProductUpdates } from "../../../../workflows/akeneo-sync/product-update-inbox"
 import { reconcileInventoryBookWorkflow } from "../../../../workflows/inventory-book"
+import { isValidIsbn13 } from "../../../../workflows/inventory-book/isbn"
 
 async function reconcileExistingInventoryBook(
   container: MedusaRequest["scope"],
@@ -97,7 +99,87 @@ async function applyEvent(
   }
 }
 
+const EVENT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const ISBN_13 = /^97[89]\d{10}$/
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  return value as Record<string, unknown>
+}
+
+function readNativeProductUpdates(body: Buffer) {
+  const payload = record(JSON.parse(body.toString("utf8")))
+  const events = payload?.events
+  if (!Array.isArray(events) || !events.length || events.length > 10) return null
+
+  const updates: Array<{ eventId: string; isbn: string }> = []
+  for (const entry of events) {
+    const event = record(entry)
+    if (!event || typeof event.action !== "string") return null
+    if (event.action !== "product.created" && event.action !== "product.updated") continue
+
+    const eventId = event.event_id
+    const identifier = record(record(event.data)?.resource)?.identifier
+    if (typeof eventId !== "string" || !EVENT_ID.test(eventId) ||
+        (identifier !== null && typeof identifier !== "string")) {
+      return null
+    }
+    if (identifier === null || !ISBN_13.test(identifier) || !isValidIsbn13(identifier)) continue
+    updates.push({ eventId: eventId.toLowerCase(), isbn: identifier })
+  }
+  return updates
+}
+
+async function receiveNativeWebhook(req: MedusaRequest, res: MedusaResponse) {
+  const body = Buffer.from(req.rawBody ?? "")
+  if (!verifyNativeAkeneoWebhookSignature(
+    body, req.headers["x-akeneo-request-signature"], req.headers["x-akeneo-request-timestamp"],
+  )) {
+    res.status(401).json({ message: "Invalid signature" })
+    return
+  }
+
+  // Akeneo Test signs an empty body with the same timestamp-based scheme.
+  if (!body.length) {
+    res.status(200).json({ ok: true })
+    return
+  }
+
+  let updates
+  try {
+    updates = readNativeProductUpdates(body)
+  } catch {
+    updates = null
+  }
+  if (!updates) {
+    res.status(422).json({ message: "Invalid Akeneo event batch" })
+    return
+  }
+  if (!updates.length) {
+    res.status(200).json({ accepted: 0, duplicates: 0 })
+    return
+  }
+
+  let receipt
+  try {
+    receipt = await enqueueAkeneoProductUpdates(req.scope, updates)
+  } catch {
+    const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
+    logger.error("[akeneo-sync] Could not persist the native product update batch.")
+    res.status(503).json({ message: "Akeneo event storage is unavailable" })
+    return
+  }
+  res.status(202).json(receipt)
+  if (receipt.accepted) void signalAkeneoProductUpdates(req.scope)
+}
+
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
+  if (req.headers["x-akeneo-request-signature"] !== undefined ||
+      req.headers["x-akeneo-request-timestamp"] !== undefined) {
+    await receiveNativeWebhook(req, res)
+    return
+  }
+
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
 
   const rawBody = JSON.stringify(req.body)

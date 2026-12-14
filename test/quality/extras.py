@@ -1,6 +1,7 @@
 """Optional real services. No mocked Akeneo/ERPNext is counted as integration."""
 import json, re, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
@@ -28,6 +29,7 @@ N8N_NODE_OWNED_IMPORT=(
 N8N_STDIN_IMPORT=('run','--rm','-T','--no-deps','--user=node','--entrypoint=node','n8n','-e',N8N_NODE_OWNED_IMPORT)
 THEMA_RESTART_CASE = ('test/quality/tests/integration/test_orchestration.py::'
                       'test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync')
+NATIVE_AKENEO_WEBHOOK_QA_SECRET = 'quality-native-akeneo-local-only'
 # The execution stores references using flatted. Read only the two node outputs
 # needed for correlation, omitting the stored webhook headers.
 THEMA_ACCEPTED = """
@@ -99,18 +101,84 @@ def prepare_erp(compose,env,state):
     compose('--profile','erp','up','-d','--wait','--wait-timeout','1500','erpnext')
 
 
-def verify_thema_restart(compose, state, include_medusa):
+def akeneo_qa_sql(compose, sql):
+    return compose('exec', '-T', 'mysql', 'mysql', '-uakeneo', '-pakeneo', '-Dakeneo',
+                   '--batch', '--skip-column-names', '-e', sql, capture_output=True, text=True).stdout.strip()
+
+
+def wait_akeneo_webhook_idle(compose):
+    deadline = time.monotonic() + 40
+    while akeneo_qa_sql(compose, "SELECT COUNT(*) FROM messenger_messages WHERE queue_name = 'default'") != '0':
+        if time.monotonic() >= deadline:
+            raise RuntimeError('El consumidor de webhooks no drenó los eventos de preparación de Akeneo QA')
+        time.sleep(.25)
+
+
+@contextmanager
+def native_akeneo_webhook(compose):
+    """Use the installed CE connection and Messenger consumer in disposable QA."""
+    connection = "FROM akeneo_connectivity_connection WHERE code = 'quality_medusa_webhook'"
+    if akeneo_qa_sql(compose, 'SELECT COUNT(*) ' + connection) == '0':
+        # The native CLI prints the generated credentials. No test uses them.
+        compose('exec', '-T', '--user', 'www-data', 'akeneo', 'php', 'bin/console',
+                'akeneo:connectivity-connection:create', 'quality_medusa_webhook',
+                '--flow-type=data_destination', '--no-interaction', stdout=subprocess.DEVNULL)
+    assert akeneo_qa_sql(compose, 'SELECT COUNT(*) ' + connection +
+                        ' AND user_id <> (SELECT id FROM oro_user WHERE username = \'admin\')') == '1'
+
+    compose('exec', '-T', 'medusa', 'npx', 'medusa', 'exec', './src/scripts/provision-akeneo-product-update-inbox.js')
+    enable = (
+        f"webhook_enabled = 1, webhook_is_using_uuid = 0, webhook_secret = '{NATIVE_AKENEO_WEBHOOK_QA_SECRET}', "
+        "webhook_url = 'http://medusa:9000/admin/akeneo/webhook'"
+    )
+    update = "UPDATE akeneo_connectivity_connection SET {} WHERE code = 'quality_medusa_webhook'"
+    # The QA PHP-server image has no Supervisor. Start the same Symfony transport
+    # used in production and drain events from setup before enabling the destination.
+    akeneo_qa_sql(compose, update.format('webhook_enabled = 0'))
+    worker = compose('exec', '-T', '--user', 'www-data', 'akeneo', 'sh', '-c',
+                     "php bin/console messenger:consume webhook --env=prod --time-limit=600 --no-interaction "
+                     "</dev/null >var/logs/quality-native-webhook.log 2>&1 & printf '%s\\n' \"$!\"",
+                     capture_output=True, text=True).stdout.strip()
+    if not worker.isdecimal() or int(worker) < 2:
+        raise RuntimeError('No se pudo iniciar el consumidor de webhooks de Akeneo QA')
+    try:
+        wait_akeneo_webhook_idle(compose)
+        compose('exec', '-T', '--user', 'www-data', 'akeneo', 'kill', '-0', worker)
+        # The private Compose destination is fixture configuration. Use the real
+        # runtime sender after this seed without changing Akeneo URL validation.
+        akeneo_qa_sql(compose, update.format(enable))
+        assert akeneo_qa_sql(compose, 'SELECT webhook_enabled ' + connection) == '1'
+        yield
+    finally:
+        try:
+            akeneo_qa_sql(compose, update.format('webhook_enabled = 0'))
+        finally:
+            compose('exec', '-T', '--user', 'www-data', 'akeneo', 'kill', '-TERM', worker)
+
+
+def verify_thema_restart(compose, state, include_medusa, *, native_akeneo=False):
     # The host can restart one disposable service. The test container never gets
     # the Docker socket, and holds the PostgreSQL lock throughout that restart.
-    with TemporaryDirectory(prefix='thema-restart-', dir=state) as directory, ThreadPoolExecutor(max_workers=1) as executor:
+    destination = native_akeneo_webhook(compose) if native_akeneo else nullcontext()
+    with (
+        destination,
+        TemporaryDirectory(prefix='thema-restart-', dir=state) as directory,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
         handoff = Path(directory)
         request = handoff/'subject'
         restarted = handoff/'restarted'
+        medusa_request = handoff/'medusa-request'
+        medusa_restarted = handoff/'medusa-restarted'
+        followup = handoff/'native-followup'
+        followup_ready = handoff/'native-followup-ready'
+        native_args = ('-e', f'QUALITY_AKENEO_NATIVE_WEBHOOK_SECRET={NATIVE_AKENEO_WEBHOOK_QA_SECRET}') if native_akeneo else ()
         test = executor.submit(
             compose, 'run', '--rm', '-T', '--no-deps',
             '-e', f'QUALITY_THEMA_RESTART={handoff.name}',
             '-e', f'QUALITY_THEMA_RESTART_MEDUSA={int(include_medusa)}',
-            'runner', THEMA_RESTART_CASE, '--integration-path', 'full', '-s', timeout=400,
+            *native_args, 'runner', THEMA_RESTART_CASE, '--integration-path', 'full', '-s',
+            timeout=520 if native_akeneo else 400,
         )
         try:
             deadline = time.monotonic() + 200
@@ -133,19 +201,55 @@ def verify_thema_restart(compose, state, include_medusa):
             else:
                 raise RuntimeError(f'El flujo 01 no registró HTTP 202 para la materia {subject_id}')
 
+            if native_akeneo:
+                # The test still holds the Directus queue lock. At this point
+                # Akeneo can drain setup events but cannot see the new materia.
+                wait_akeneo_webhook_idle(compose)
             print(f'Flujo 01 confirmó HTTP 202 para {subject_id}; reiniciando onix-sync de QA', flush=True)
             compose('kill', '-s', 'SIGKILL', 'onix-sync', timeout=30)
             compose('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
                     '--no-recreate', '--wait-timeout', '60', 'onix-sync', timeout=70)
             restarted.with_suffix('.new').write_text('ok')
             restarted.with_suffix('.new').rename(restarted)
+            if native_akeneo:
+                deadline = time.monotonic() + 120
+                while not medusa_request.exists():
+                    if test.done():
+                        test.result()
+                        raise RuntimeError('La prueba terminó antes de solicitar el reinicio de Medusa')
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError('Akeneo no entregó su evento al buzón de Medusa QA a tiempo')
+                    time.sleep(.25)
+                native_event_id = str(UUID(medusa_request.read_text()))
+                print(f'Medusa guardó el evento nativo {native_event_id}; reiniciando el backend de QA', flush=True)
+                compose('kill', '-s', 'SIGKILL', 'medusa', timeout=30)
+                compose('up', '-d', '--wait', '--no-deps', '--no-recreate', '--wait-timeout', '90', 'medusa', timeout=100)
+                medusa_restarted.with_suffix('.new').write_text('ok')
+                medusa_restarted.with_suffix('.new').rename(medusa_restarted)
+                deadline = time.monotonic() + 170
+                while not followup.exists():
+                    if test.done():
+                        test.result()
+                        raise RuntimeError('La prueba terminó sin verificar la segunda materia de Akeneo')
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError('La prueba no solicitó la segunda entrega de Akeneo a tiempo')
+                    time.sleep(.25)
+                # Exclude delayed native messages from the first source mutation.
+                # The next mutation starts only after Akeneo's queue is empty.
+                wait_akeneo_webhook_idle(compose)
+                followup_ready.with_suffix('.new').write_text('ok')
+                followup_ready.with_suffix('.new').rename(followup_ready)
             test.result()
         finally:
             if not restarted.exists():
                 restarted.write_text('falló')
+            if native_akeneo and not medusa_restarted.exists():
+                medusa_restarted.write_text('falló')
+            if native_akeneo and not followup_ready.exists():
+                followup_ready.write_text('falló')
 
 
-def prepare_orchestration(compose, include_used=True, *, state=None):
+def prepare_orchestration(compose, include_used=True, *, state=None, native_akeneo=False):
     state = state or Path(__file__).resolve().parents[2]/'.local-quality'
     overlay = state/'durable-thema-compose.json'
     overlay.write_text(json.dumps({'services': {'n8n': {'environment': {
@@ -165,7 +269,7 @@ def prepare_orchestration(compose, include_used=True, *, state=None):
         compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id=QualitySegundazo03')
     compose('-f',str(overlay),'--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')
-    verify_thema_restart(compose, state, include_used)
+    verify_thema_restart(compose, state, include_used, native_akeneo=native_akeneo)
 
 
 def prepare_celesa_intake(compose, state):

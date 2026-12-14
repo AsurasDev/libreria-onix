@@ -103,6 +103,17 @@ def configure_thema_qa():
         COMPOSE.extend(['-f', str(overlay)])
 
 
+def configure_akeneo_native_qa():
+    from extras import NATIVE_AKENEO_WEBHOOK_QA_SECRET
+
+    overlay = STATE/'akeneo-native-compose.json'
+    overlay.write_text(json.dumps({'services': {'medusa': {'environment': {
+        'AKENEO_NATIVE_WEBHOOK_SECRET': NATIVE_AKENEO_WEBHOOK_QA_SECRET,
+    }}}}))
+    if str(overlay) not in COMPOSE:
+        COMPOSE.extend(['-f', str(overlay)])
+
+
 def prepare_thema_qa():
     from extras import import_private_n8n
 
@@ -133,12 +144,15 @@ def prepare_thema_qa():
         workflow_path.unlink(missing_ok=True)
 
 
-def start_services(path='core', services=None, thema=False):
+def start_services(path='core', services=None, thema=False, native_akeneo=False):
     selected = set(PATHS[path]['services']) if services is None else set(services)
     thema = thema or path == 'full'
+    native_akeneo = native_akeneo or path == 'full'
     (STATE/'tls').mkdir(exist_ok=True)
     if thema:
         configure_thema_qa()
+    if native_akeneo:
+        configure_akeneo_native_qa()
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
     with phase('directus'):
         compose('up','-d','--wait','--wait-timeout','600','directus')
@@ -172,21 +186,21 @@ def start_services(path='core', services=None, thema=False):
     if 'erpnext' in selected:
         from extras import prepare_erp
         with phase('erp'):prepare_erp(compose,ENV,STATE)
-    if 'n8n' in selected:
-        from extras import prepare_orchestration
-        with phase('orchestration'):
-            prepare_orchestration(compose)
-            if 'erpnext' in selected:
-                from extras import prepare_celesa_intake
-                prepare_celesa_intake(compose, STATE)
-            if thema:
-                prepare_thema_qa()
     if 'storefront' in selected:
         with phase('storefront'):
             if os.environ.get('QUALITY_PREBUILT') != '1':
                 build_args = ['--build-arg', 'STOREFRONT_CHECKS=literaria'] if path == 'impact' else []
                 compose('build', *build_args, 'storefront')
             compose('up','-d','--wait','--force-recreate','--wait-timeout','600','storefront-tls')
+    if 'n8n' in selected:
+        from extras import prepare_orchestration
+        with phase('orchestration'):
+            prepare_orchestration(compose, native_akeneo=native_akeneo)
+            if 'erpnext' in selected:
+                from extras import prepare_celesa_intake
+                prepare_celesa_intake(compose, STATE)
+            if thema:
+                prepare_thema_qa()
     (STATE/'ready.json').write_text(json.dumps({'path':path,'timestamp':time.time()}))
 
 def prepare(path='core',parallel=None):
