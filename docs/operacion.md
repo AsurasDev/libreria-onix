@@ -61,7 +61,7 @@ el flujo 02 queda retirado. Después se ejecuta
 
 Configura `AKENEO_BASE_URL` para que Medusa pueda leer Akeneo. El contrato de firma
 del emisor personalizado sigue usando `AKENEO_WEBHOOK_SECRET`. La suscripción nativa
-de Akeneo se habilita por separado con `AKENEO_NATIVE_WEBHOOK_SECRET`.
+de Akeneo llega por n8n y se valida en Medusa con `AKENEO_NATIVE_WEBHOOK_SECRET`.
 
 ## Verificación end-to-end
 
@@ -130,7 +130,7 @@ respuesta.
    `npm run sync:akeneo:products -- --isbn=<lista explícita>` con las materias ya
    guardadas en Directus.
 
-### Activar la suscripción de Akeneo a Medusa
+### Activar la suscripción de Akeneo a Medusa a través de n8n
 
 La activación y el aprovisionamiento en producción corresponden a la persona operadora.
 
@@ -138,18 +138,21 @@ La activación y el aprovisionamiento en producción corresponden a la persona o
    `npx medusa exec ./src/scripts/provision-akeneo-product-update-inbox.js` desde
    `/server` en el servicio Medusa.
    El comando crea la bandeja PostgreSQL de forma aditiva y se puede repetir.
-2. En Akeneo Connect, crea una conexión dedicada de tipo **Destino** con un usuario
-   separado que tenga permiso de lectura de productos. Usa la clave de firma que
-   genera esa conexión como valor de `AKENEO_NATIVE_WEBHOOK_SECRET` en Medusa.
-   Espera a que el backend vuelva a estar sano.
-3. En **Event subscription** de esa conexión, configura la **Request URL**
-   [del receptor de Medusa](https://backend-production-c60ba.up.railway.app/admin/akeneo/webhook)
-   y deja desactivado **Use UUID** para que el evento incluya el identificador ISBN.
-   El botón **Test** envía una solicitud vacía firmada. Verifica que Medusa
-   responda HTTP 200 antes de habilitar la suscripción.
-4. Con un ISBN ya publicado, comprueba por separado el cambio de `onix_thema` en
-   Akeneo, el resultado aplicado por ISBN en los registros de Medusa, los mismos
-   códigos en `metadata.subjects` y el bloque **Temas** de la ficha. Verifica
+2. En n8n, deja configurada la URL del backend en `MEDUSA_BASE_URL` y establece
+   `AKENEO_MEDUSA_WORKFLOW_ENABLED=true`. El arranque seguro publica **06 ·
+   Eventos de Akeneo a Medusa** y registra `POST /webhook/akeneo-medusa-events-v1`.
+3. En Akeneo Connect, usa la conexión dedicada **Medusa Thema**, de tipo
+   **Destino**, con un usuario separado de lectura. En **Subscripciones a
+   eventos**, guarda la URL de n8n con la ruta `/webhook/akeneo-medusa-events-v1`.
+   Deja apagadas la activación y la opción **Use UUID**. Copia la clave de firma
+   de la suscripción a `AKENEO_NATIVE_WEBHOOK_SECRET` en el servicio Medusa y
+   espera a que el backend vuelva a estar sano.
+4. Pulsa **Prueba** en Akeneo. n8n reenvía el cuerpo vacío firmado a Medusa y
+   devuelve su HTTP 200. Habilita la suscripción después de comprobar ese código.
+5. Con un ISBN ya publicado, comprueba por separado el cambio de `onix_thema` en
+   Akeneo, la entrega por el flujo 06 y el resultado aplicado por ISBN en los
+   registros de Medusa. Coteja los códigos en `metadata.subjects` y en el bloque
+   **Temas** de la ficha. Verifica
    ese recorrido antes de que la conciliación periódica actualice el libro.
    HTTP 202 confirma que Medusa guardó el evento en su bandeja. La aplicación
    se confirma con el registro del ISBN y la relectura del producto. La

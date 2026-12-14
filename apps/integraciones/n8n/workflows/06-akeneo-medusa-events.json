@@ -1,0 +1,92 @@
+{
+  "id": "LibreriaAkeneoMedusaEvents",
+  "name": "06 · Eventos de Akeneo a Medusa",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "akeneo-medusa-events-v1",
+        "responseMode": "responseNode",
+        "options": { "rawBody": true }
+      },
+      "id": "b6000000-0000-4000-8000-000000000001",
+      "name": "Recibir eventos de Akeneo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "webhookId": "14e71680-773a-4c0b-8ca4-fbf3111eb43d"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MEDUSA_BASE_URL.replace(/\\/+$/, '') + '/admin/akeneo/webhook' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Akeneo-Request-Signature", "value": "={{ $json.headers['x-akeneo-request-signature'] ?? '' }}" },
+            { "name": "X-Akeneo-Request-Timestamp", "value": "={{ $json.headers['x-akeneo-request-timestamp'] ?? '' }}" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "redirect": { "redirect": { "followRedirects": false } },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": { "response": { "neverError": true, "fullResponse": true } },
+          "timeout": 2000
+        }
+      },
+      "id": "b6000000-0000-4000-8000-000000000002",
+      "name": "Enviar a Medusa",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [220, 0],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.statusCode === 200 && $json.body?.ok === true ? { ok: true } : ([200, 202].includes($json.statusCode) && Number.isSafeInteger($json.body?.accepted) && Number.isSafeInteger($json.body?.duplicates) ? { accepted: $json.body.accepted, duplicates: $json.body.duplicates } : { message: 'Medusa no confirmó el evento de Akeneo.' }) }}",
+        "options": { "responseCode": "={{ $json.statusCode }}" }
+      },
+      "id": "b6000000-0000-4000-8000-000000000003",
+      "name": "Devolver estado de Medusa",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [440, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\":\"Medusa no está disponible.\"}",
+        "options": { "responseCode": 502 }
+      },
+      "id": "b6000000-0000-4000-8000-000000000004",
+      "name": "Responder si Medusa no está disponible",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [440, 100]
+    }
+  ],
+  "connections": {
+    "Recibir eventos de Akeneo": {
+      "main": [[{ "node": "Enviar a Medusa", "type": "main", "index": 0 }]]
+    },
+    "Enviar a Medusa": {
+      "main": [
+        [{ "node": "Devolver estado de Medusa", "type": "main", "index": 0 }],
+        [{ "node": "Responder si Medusa no está disponible", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

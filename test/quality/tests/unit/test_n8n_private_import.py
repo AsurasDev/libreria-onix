@@ -101,17 +101,120 @@ def test_orchestration_imports_both_private_files_only_through_stdin_in_order(ca
     _assert_never_exposed(compose.calls,capsys.readouterr())
 
 
+def test_native_orchestration_imports_and_publishes_the_versioned_akeneo_relay(tmp_path, monkeypatch):
+    compose = FakeCompose()
+    scenarios = []
+    monkeypatch.setattr(extras, 'verify_thema_restart', lambda *args, **kwargs: scenarios.append(kwargs))
+    extras.prepare_orchestration(compose, state=tmp_path, native_akeneo=True)
+
+    workflow = (ROOT/'apps/integraciones/n8n/workflows/06-akeneo-medusa-events.json').read_bytes()
+    calls = [args for args, _ in compose.calls]
+    imported = next(i for i, (_, kwargs) in enumerate(compose.calls) if kwargs.get('input') == workflow)
+    published = next(i for i, args in enumerate(calls) if '--id=LibreriaAkeneoMedusaEvents' in args)
+    started = next(i for i, args in enumerate(calls) if 'up' in args and args[-1] == 'n8n')
+    assert calls[imported] == (*extras.N8N_STDIN_IMPORT, 'import:workflow')
+    assert imported < published < started
+    overlay = json.loads((tmp_path/'durable-thema-compose.json').read_text())
+    assert overlay['services']['n8n']['environment']['MEDUSA_BASE_URL'] == 'http://medusa:9000'
+    assert scenarios == [{'native_akeneo': True}]
+
+
+@pytest.mark.parametrize('status,observed', [(202, None), (503, 'HTTP 503'), (None, 'sin respuesta')])
+def test_akeneo_ack_requires_the_matching_native_event_isbn_and_proxy_url(status, observed, monkeypatch):
+    event_id = '224ba035-06cd-487b-a763-883e96d0d6b8'
+    isbn = '9788410178229'
+    url = 'http://n8n:5678/webhook/akeneo-medusa-events-v1'
+    calls = []
+    monkeypatch.setattr(extras.time, 'sleep', lambda _: None)
+
+    def log(url, event, identifier, code):
+        return {'_source': {
+            'level': 'info' if code == 202 else 'error',
+            'message': 'The API event request was sent.' if code == 202 else 'The endpoint failed.',
+            'context': {'status_code': code, 'event_subscription_url': url,
+                        'events': [{'event_id': event, 'product_identifier': identifier}]},
+        }}
+
+    def compose(*args, **kwargs):
+        query = json.loads(args[args.index('--data-binary') + 1])
+        calls.append(query)
+        assert kwargs == {'capture_output': True, 'text': True, 'timeout': 8}
+        assert args[-1] == 'http://elasticsearch:9200/akeneo_connectivity_connection_events_api_debug/_search'
+        hits = [
+            log('http://medusa:9000/admin/akeneo/webhook', event_id, isbn, 202),
+            log(url, event_id, '9788410171015', 202),
+            log(url, 'aab37541-cf48-4aea-98c1-7e71fa880c68', isbn, 202),
+        ]
+        if len(calls) == 2:
+            hits.append(log(url, event_id, isbn, status))
+        return SimpleNamespace(stdout=json.dumps({'hits': {'hits': hits}}))
+
+    if observed:
+        with pytest.raises(RuntimeError, match=observed):
+            extras.wait_akeneo_webhook_ack(compose, event_id, isbn)
+    else:
+        extras.wait_akeneo_webhook_ack(compose, event_id, isbn)
+    assert len(calls) == 2
+    assert calls[0]['query']['bool']['filter'] == [
+        {'term': {'connection_code': 'quality_medusa_webhook'}},
+        {'match_phrase': {'context_flattened': event_id}},
+    ]
+    assert set(calls[0]['_source']) == {
+        'level', 'message', 'context.status_code', 'context.event_subscription_url',
+        'context.events.event_id', 'context.events.product_identifier',
+    }
+
+
+@pytest.mark.parametrize('phase,expected_sleep', [
+    (0, 5), (4.75, .25), (5, 0), (60, 0), (115, 0), (115.25, 189.75), (299.75, 5.25),
+])
+def test_native_webhook_window_keeps_the_scenario_between_cron_ticks(phase, expected_sleep, monkeypatch):
+    sleeps = []
+
+    def monotonic():
+        return sum(sleeps)
+
+    monkeypatch.setattr(extras, 'time', SimpleNamespace(
+        time=lambda: 600 + phase + monotonic(), monotonic=monotonic, sleep=sleeps.append,
+    ))
+    extras.wait_for_native_webhook_test_window()
+    assert sum(sleeps) == pytest.approx(expected_sleep)
+    assert all(0 < duration <= 30 for duration in sleeps)
+
+
+def test_native_webhook_window_fails_if_clock_does_not_reach_the_window(monkeypatch):
+    clock = iter([0, 0, 201])
+    sleeps = []
+    monkeypatch.setattr(extras, 'time', SimpleNamespace(
+        time=lambda: 599, monotonic=lambda: next(clock), sleep=sleeps.append,
+    ))
+    with pytest.raises(RuntimeError, match='No se pudo reservar una ventana'):
+        extras.wait_for_native_webhook_test_window()
+    assert sleeps == [6]
+
+
 @pytest.mark.parametrize('native', [False, True])
 def test_restart_handoff_stops_services_after_each_durable_acceptance(tmp_path, monkeypatch, native):
     subject = '7a55fc41-cf48-4aea-98c1-7e71fa880c68'
     event = '224ba035-06cd-487b-a763-883e96d0d6b8'
     calls = []
-    monkeypatch.setattr(extras, 'native_akeneo_webhook', lambda compose: nullcontext())
+    lifecycle = []
+    acknowledgements = []
+    monkeypatch.setattr(extras, 'wait_for_native_webhook_test_window', lambda: lifecycle.append('window'))
+
+    def native_destination(compose):
+        lifecycle.append('native_fixture')
+        return nullcontext()
+
+    monkeypatch.setattr(extras, 'native_akeneo_webhook', native_destination)
     monkeypatch.setattr(extras, 'wait_akeneo_webhook_idle', lambda compose: None)
+    monkeypatch.setattr(extras, 'wait_akeneo_webhook_ack',
+                        lambda compose, event_id, isbn: acknowledgements.append((event_id, isbn, len(calls))))
 
     def compose(*args, **kwargs):
         calls.append(args)
         if args[0] == 'run':
+            lifecycle.append('runner')
             name = next(arg.split('=', 1)[1] for arg in args if arg.startswith('QUALITY_THEMA_RESTART='))
             handoff = tmp_path / name
             (handoff/'subject.new').write_text(subject)
@@ -121,7 +224,7 @@ def test_restart_handoff_stops_services_after_each_durable_acceptance(tmp_path, 
                 time.sleep(.01)
             assert (handoff/'restarted').read_text() == 'ok'
             if native:
-                (handoff/'medusa-request').write_text(event)
+                (handoff/'medusa-request').write_text(f'{event} 9788410178229')
                 deadline = time.monotonic() + 3
                 while not (handoff/'medusa-restarted').exists() and time.monotonic() < deadline:
                     time.sleep(.01)
@@ -137,6 +240,8 @@ def test_restart_handoff_stops_services_after_each_durable_acceptance(tmp_path, 
 
     extras.verify_thema_restart(compose, tmp_path, include_medusa=True, native_akeneo=native)
     assert len(calls) == (6 if native else 4)
+    assert lifecycle == (['window', 'native_fixture', 'runner'] if native else ['runner'])
+    assert acknowledgements == ([(event, '9788410178229', 4)] if native else [])
     assert [args[0] for args in calls[:3]] == ['run', 'exec', 'kill']
     assert calls[2] == ('kill', '-s', 'SIGKILL', 'onix-sync')
     assert calls[3] == ('--profile', 'catalog', 'up', '-d', '--wait', '--no-deps',
@@ -166,7 +271,10 @@ def test_native_akeneo_fixture_enables_a_distinct_connection_while_consumer_runs
 
     with extras.native_akeneo_webhook(compose):
         assert calls[-1][0][-1].startswith('SELECT webhook_enabled')
-        assert any('UPDATE ' in args[-1] and 'webhook_enabled = 1' in args[-1] for args, _ in calls)
+        relay_url = 'http://n8n:5678/webhook/akeneo-medusa-events-v1'
+        assert f"webhook_url = '{relay_url}'" in calls[-1][0][-1]
+        assert any('UPDATE ' in args[-1] and 'webhook_enabled = 1' in args[-1] and
+                   f"webhook_url = '{relay_url}'" in args[-1] for args, _ in calls)
     creates = [kwargs for args, kwargs in calls if 'akeneo:connectivity-connection:create' in args]
     assert creates == ([] if exists else [{'stdout': subprocess.DEVNULL}])
     assert calls[-2][0][-1].startswith('UPDATE akeneo_connectivity_connection SET webhook_enabled = 0')
@@ -241,12 +349,14 @@ def test_native_restart_handoff_reports_failure_and_never_restarts_without_accep
     if stage != 'subject':
         (tmp_path/'subject').write_text(subject)
     if stage == 'followup':
-        (tmp_path/'medusa-request').write_text(event)
+        (tmp_path/'medusa-request').write_text(f'{event} 9788410178229')
     clock = iter(now)
     monkeypatch.setattr(extras, 'time', SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None))
     monkeypatch.setattr(extras, 'TemporaryDirectory', lambda **kwargs: nullcontext(str(tmp_path)))
+    monkeypatch.setattr(extras, 'wait_for_native_webhook_test_window', lambda: None)
     monkeypatch.setattr(extras, 'native_akeneo_webhook', lambda compose: nullcontext())
     monkeypatch.setattr(extras, 'wait_akeneo_webhook_idle', lambda compose: None)
+    monkeypatch.setattr(extras, 'wait_akeneo_webhook_ack', lambda *args: None)
     task = SimpleNamespace(done=lambda: ended, result=lambda: None)
     engine = SimpleNamespace(submit=lambda *args, **kwargs: task)
     monkeypatch.setattr(extras, 'ThreadPoolExecutor', lambda **kwargs: nullcontext(engine))

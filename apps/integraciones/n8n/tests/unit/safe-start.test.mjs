@@ -12,8 +12,14 @@ const themaEnv = {
   THEMA_WORKFLOW_ENABLED: 'true', ANTHROPIC_API_KEY: 'qa-anthropic',
   ONIX_SYNC_URL: 'http://onix-sync.invalid', ONIX_SYNC_SECRET: 'qa-sync',
 };
+const akeneoMedusaName = '06 · Eventos de Akeneo a Medusa';
+const akeneoMedusaId = 'LibreriaAkeneoMedusaEvents';
+const akeneoMedusaPath = '/tmp/akeneo-medusa-events-workflow.json';
+const akeneoMedusaEnv = {
+  AKENEO_MEDUSA_WORKFLOW_ENABLED: 'true', MEDUSA_BASE_URL: 'http://medusa.invalid',
+};
 
-async function boot({ workflows = [], env = {}, desired = {}, verification, fail, themaArtifact } = {}) {
+async function boot({ workflows = [], env = {}, desired = {}, verification, fail, themaArtifact, akeneoMedusaArtifact } = {}) {
   const files = new Map();
   const commands = [];
   const writes = [];
@@ -34,6 +40,10 @@ async function boot({ workflows = [], env = {}, desired = {}, verification, fail
     ],
   }));
   files.set('/opt/libreria-onix/05-celesa-intake.json', JSON.stringify({name:'05 · Recepción automática CSV Celesa',nodes:[{id:'intake'}]}));
+  files.set('/opt/libreria-onix/06-akeneo-medusa-events.json', JSON.stringify(akeneoMedusaArtifact ?? {
+    id: akeneoMedusaId, name: akeneoMedusaName, nodes: [{ id: 'akeneo-medusa-webhook' }],
+    versionId: 'stale', activeVersionId: 'stale', versionCounter: 12,
+  }));
   const implementations = {
     'node:child_process': { spawnSync(binary, args) {
       assert.equal(binary, 'n8n');
@@ -215,4 +225,70 @@ test('Celesa configuration fails closed and cleans credentials after import fail
   const run=await boot({env:intakeEnv,fail:args=>args[0]==='import:credentials'});
   assert(run.error);
   assert(run.deleted.includes('/tmp/celesa-intake-credentials.json'));
+});
+
+test('Akeneo relay and duplicate workflows are deactivated by default', async () => {
+  const workflows = [
+    { id: 'legacy', name: '02 · Akeneo → Medusa' },
+    { id: 'duplicate', name: akeneoMedusaName },
+    { id: akeneoMedusaId, name: akeneoMedusaName },
+  ];
+  const run = await boot({ workflows });
+  assert.equal(run.error, undefined);
+  const disabled = run.commands.filter(args => args.includes('--active=false')).map(args => args[1]);
+  assert.deepEqual(disabled, ['--id=legacy', '--id=duplicate', `--id=${akeneoMedusaId}`]);
+  assert(!run.writes.some(write => write.path === akeneoMedusaPath));
+  assert.equal(run.result.akeneoMedusaWorkflowId, null);
+});
+
+test('Akeneo relay imports and activates one stable identity without credentials', async () => {
+  for (const workflows of [
+    [],
+    [
+      { id: 'duplicate', name: akeneoMedusaName },
+      { id: akeneoMedusaId, name: akeneoMedusaName },
+      { id: 'legacy', name: '02 · Akeneo → Medusa' },
+    ],
+  ]) {
+    const run = await boot({ workflows, env: akeneoMedusaEnv });
+    assert.equal(run.error, undefined);
+    const imported = run.writes.find(write => write.path === akeneoMedusaPath);
+    assert.deepEqual(imported.value, {
+      id: akeneoMedusaId, name: akeneoMedusaName, active: false,
+      nodes: [{ id: 'akeneo-medusa-webhook' }],
+    });
+    assert(run.deleted.includes(akeneoMedusaPath));
+    assert(!run.commands.some(args => args[0] === 'import:credentials'));
+    assert.equal(run.result.akeneoMedusaWorkflowId, akeneoMedusaId);
+
+    const importIndex = run.commands.findIndex(args => args.includes(`--input=${akeneoMedusaPath}`));
+    const enabledIndex = run.commands.findIndex(args => args.includes(`--id=${akeneoMedusaId}`) && args.includes('--active=true'));
+    assert(importIndex >= 0 && enabledIndex > importIndex);
+    assert(!run.commands.some(args => args.includes(`--id=${akeneoMedusaId}`) && args.includes('--active=false')));
+    for (const { id } of workflows.filter(workflow => workflow.id !== akeneoMedusaId)) {
+      assert(run.commands.some(args => args.includes(`--id=${id}`) && args.includes('--active=false')));
+    }
+  }
+});
+
+test('Akeneo relay rejects invalid configuration before modifying workflow state', async () => {
+  for (const [options, expected] of [
+    [{ env: { AKENEO_MEDUSA_WORKFLOW_ENABLED: 'true' } }, /requiere MEDUSA_BASE_URL/],
+    [{ akeneoMedusaArtifact: { id: 'wrong-id', name: akeneoMedusaName } }, /no coincide/],
+    [{ akeneoMedusaArtifact: { id: akeneoMedusaId, name: 'Otro' } }, /no coincide/],
+    [{ workflows: [{ id: akeneoMedusaId, name: 'Otro' }] }, /pertenece a otro/],
+  ]) {
+    const run = await boot({ env: akeneoMedusaEnv, ...options });
+    assert.match(run.error?.message ?? '', expected);
+    assert(run.commands.every(args => args[0] === 'export:workflow'));
+    assert.equal(run.writes.length, 0);
+  }
+});
+
+test('Akeneo relay import failure leaves its workflow unpublished and cleans the file', async () => {
+  const run = await boot({ env: akeneoMedusaEnv, fail: args => args.includes(`--input=${akeneoMedusaPath}`) });
+  assert.match(run.error?.message ?? '', /fixture command failure/);
+  assert(run.deleted.includes(akeneoMedusaPath));
+  assert(!run.commands.some(args => args.includes(`--id=${akeneoMedusaId}`) && args.includes('--active=true')));
+  assert.equal(run.result, undefined);
 });

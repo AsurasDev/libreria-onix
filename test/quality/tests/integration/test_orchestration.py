@@ -16,10 +16,12 @@ MEDUSA_DB = 'host=medusa-db dbname=quality user=quality password=quality'
 AKENEO_INBOX_LOCK = "hashtext('medusa'), hashtext('akeneo-product-update-inbox')"
 
 
-def akeneo_signed_delivery(medusa, secret, body, expected):
+def akeneo_signed_delivery(secret, body, expected, *, signed_body=None):
     timestamp = str(int(time.time()))
-    signature = hmac.new(secret.encode(), timestamp.encode() + b'.' + body, hashlib.sha256).hexdigest()
-    return API(medusa.url).request('/admin/akeneo/webhook', method='POST', expected=expected, data=body, headers={
+    exact_body = body if signed_body is None else signed_body
+    signature = hmac.new(secret.encode(), timestamp.encode() + b'.' + exact_body, hashlib.sha256).hexdigest()
+    return API('http://n8n:5678').request('/webhook/akeneo-medusa-events-v1', method='POST',
+                                        expected=expected, data=body, headers={
         'Content-Type': 'application/json',
         'X-Akeneo-Request-Timestamp': timestamp,
         'X-Akeneo-Request-Signature': signature,
@@ -185,8 +187,8 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
             assert medusa is not None
             # Exact shape used by Akeneo's Test URL, separate from the native
             # product event emitted by the Akeneo process later in this case.
-            akeneo_signed_delivery(medusa, native_secret + '-invalid', b'', 401)
-            akeneo_signed_delivery(medusa, native_secret, b'', 200)
+            akeneo_signed_delivery(native_secret + '-invalid', b'', 401)
+            assert akeneo_signed_delivery(native_secret, b'', 200).json() == {'ok': True}
 
         def queue_ready(health):
             assert health['thema_sync']['ready'] is True
@@ -260,9 +262,10 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
                 received = wait_for(lambda: akeneo_receipts(isbn), native_pending)
                 pending_receipt = next(row for row in received if row[0] not in earlier_receipts and row[1:] == ('pending', 0))
                 event_id = pending_receipt[0]
-                (handoff/'medusa-request.new').write_text(event_id)
+                (handoff/'medusa-request.new').write_text(f'{event_id} {isbn}')
                 (handoff/'medusa-request.new').rename(handoff/'medusa-request')
-                restart_result = wait_for(lambda: handoff/'medusa-restarted', restarted, timeout=150)
+                # The host reads Akeneo's delivery log before stopping Medusa.
+                restart_result = wait_for(lambda: handoff/'medusa-restarted', restarted, timeout=170)
                 assert restart_result.read_text() == 'ok', 'El proceso de Medusa no se reinició'
                 assert [row for row in akeneo_receipts(isbn) if row[0] == event_id] == [pending_receipt]
                 assert medusa_product(isbn) == before_projection
@@ -282,10 +285,14 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
                 assert unchanged_product_fields(current) == unchanged_product_fields(before_projection)
                 assert medusa.json(stock_path)['inventory_levels'] == before_stock
                 native_receipt = next(row for row in receipts if row[0] == event_id)
+                # Valid UTF-8 and whitespace in signed JSON must survive n8n byte
+                # for byte, including insignificant whitespace after the object.
                 duplicate = json.dumps({'events': [{
-                    'action': 'product.updated', 'event_id': event_id, 'data': {'resource': {'identifier': isbn}},
-                }]}).encode()
-                duplicate_response = akeneo_signed_delivery(medusa, native_secret, duplicate, 202)
+                    'action': 'product.updated', 'event_id': event_id, 'author': 'Edición · Bogotá',
+                    'data': {'resource': {'identifier': isbn}},
+                }]}, ensure_ascii=False, indent=2).encode() + b'\n'
+                akeneo_signed_delivery(native_secret, duplicate + b' ', 401, signed_body=duplicate)
+                duplicate_response = akeneo_signed_delivery(native_secret, duplicate, 202)
                 assert duplicate_response.json() == {'accepted': 0, 'duplicates': 1}
                 assert [row for row in akeneo_receipts(isbn) if row[0] == event_id] == [native_receipt]
 
