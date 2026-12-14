@@ -10,10 +10,10 @@ const exportedPath = '/tmp/libreria-onix-safe-start-workflows.json';
 const desiredPath = process.env.N8N_ALLOWED_WORKFLOW_PATH
   ?? '/opt/libreria-onix/01-onix-a-akeneo.json';
 const importPath = '/tmp/libreria-onix-safe-start-import.json';
-const run = (args) => {
+const run = (args, includeOutput = true) => {
   const result = spawnSync('n8n', args, { encoding: 'utf8' });
   if (result.status !== 0) {
-    throw new Error(`n8n ${args.join(' ')}: ${result.stderr || result.stdout}`);
+    throw new Error(`n8n ${args.join(' ')}: ${includeOutput ? (result.stderr || result.stdout) : 'falló el comando'}`);
   }
   return result.stdout;
 };
@@ -29,6 +29,13 @@ const intakeName = '05 · Recepción automática CSV Celesa';
 const akeneoMedusaEnabled = process.env.AKENEO_MEDUSA_WORKFLOW_ENABLED === 'true';
 const akeneoMedusaName = '06 · Eventos de Akeneo a Medusa';
 const akeneoMedusaId = 'LibreriaAkeneoMedusaEvents';
+const erpInventoryEnabled = process.env.ERP_INVENTORY_WORKFLOW_ENABLED === 'true';
+const erpInventoryName = '07 · Precios e inventario ERPNext a Medusa';
+const erpInventoryId = 'LibreriaErpInventory07';
+const erpInventoryMissingConfiguration = erpInventoryEnabled ? [
+  'N8N_ERP_INVENTORY_WEBHOOK_TOKEN', 'ERP_INVENTORY_MEDUSA_LITERARIA_URL', 'ERP_INVENTORY_MEDUSA_FILOSOFICA_URL',
+  'ERP_INVENTORY_MEDUSA_LITERARIA_API_KEY', 'ERP_INVENTORY_MEDUSA_FILOSOFICA_API_KEY',
+].filter(key => !process.env[key]?.trim()) : [];
 if (akeneoMedusaEnabled && !process.env.MEDUSA_BASE_URL) {
   throw new Error('Eventos de Akeneo a Medusa requiere MEDUSA_BASE_URL.');
 }
@@ -44,9 +51,23 @@ if (akeneoMedusaEnabled) {
     throw new Error('El ID del flujo 06 pertenece a otro workflow.');
   }
 }
+let erpInventory;
+if (erpInventoryEnabled && erpInventoryMissingConfiguration.length === 0) {
+  erpInventory = JSON.parse(readFileSync('/opt/libreria-onix/07-erpnext-book-inventory.json', 'utf8'));
+  if (erpInventory?.id !== erpInventoryId || erpInventory.name !== erpInventoryName) {
+    throw new Error('El workflow versionado no coincide con el ID y nombre del flujo 07.');
+  }
+  const existing = workflows.find(({ id }) => id === erpInventoryId);
+  if (existing && existing.name !== erpInventoryName) {
+    throw new Error('El ID del flujo 07 pertenece a otro workflow.');
+  }
+}
 const retired = workflows.filter((workflow) => {
   if (workflow.id === akeneoMedusaId || workflow.name === akeneoMedusaName) {
     return !akeneoMedusaEnabled || workflow.id !== akeneoMedusaId;
+  }
+  if (workflow.id === erpInventoryId || workflow.name === erpInventoryName) {
+    return !erpInventory || workflow.id !== erpInventoryId;
   }
   return workflow.name !== allowedName
     && !(segundazoEnabled && workflow.name === segundazoName)
@@ -169,6 +190,31 @@ if (akeneoMedusa) {
   run(['update:workflow', `--id=${akeneoMedusaId}`, '--active=true']);
 }
 
+if (erpInventory) {
+  const credentialsPath = '/tmp/erp-inventory-credentials.json';
+  const workflowPath = '/tmp/erp-inventory-workflow.json';
+  const basic = key => `Basic ${Buffer.from(`${process.env[key]}:`).toString('base64')}`;
+  const headers = [
+    ['ErpInventoryIngress07', 'ERPNext · Inventario webhook', `Bearer ${process.env.N8N_ERP_INVENTORY_WEBHOOK_TOKEN}`],
+    ['ErpInventoryLiteraria07', 'ERPNext · Medusa Literaria', basic('ERP_INVENTORY_MEDUSA_LITERARIA_API_KEY')],
+    ['ErpInventoryFilosofica07', 'ERPNext · Medusa Filosófica', basic('ERP_INVENTORY_MEDUSA_FILOSOFICA_API_KEY')],
+  ];
+  writeFileSync(credentialsPath, JSON.stringify(headers.map(([id, name, value]) => ({
+    id, name, type: 'httpHeaderAuth', data: { name: 'Authorization', value },
+  }))), { mode: 0o600 });
+  try { run(['import:credentials', `--input=${credentialsPath}`], false); }
+  finally { unlinkSync(credentialsPath); }
+
+  erpInventory.active = false;
+  delete erpInventory.versionId;
+  delete erpInventory.activeVersionId;
+  delete erpInventory.versionCounter;
+  writeFileSync(workflowPath, JSON.stringify(erpInventory));
+  try { run(['import:workflow', `--input=${workflowPath}`]); }
+  finally { unlinkSync(workflowPath); }
+  run(['update:workflow', `--id=${erpInventoryId}`, '--active=true']);
+}
+
 process.stdout.write(JSON.stringify({
   safeStart: true,
   allowedWorkflow: allowedName,
@@ -177,4 +223,6 @@ process.stdout.write(JSON.stringify({
   retiredDisabled: retired.length,
   duplicatesDisabled: Math.max(0, matches.length - 1),
   akeneoMedusaWorkflowId: akeneoMedusa?.id ?? null,
+  erpInventoryWorkflowId: erpInventory?.id ?? null,
+  erpInventoryMissingConfiguration,
 }) + '\n');

@@ -32,6 +32,16 @@ Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos,
 
 **Regla de integración.** Todas las integraciones de negocio entre sistemas del proyecto se orquestan con flujos versionados en n8n. Aplica a webhooks, sincronizaciones y tareas programadas de intercambio de datos. Configura al emisor para llamar al flujo de n8n y al flujo para entregar el evento al servicio responsable, conservando su autenticación y el significado de su respuesta. Documenta y valida la migración a n8n cuando se modifique una integración directa existente.
 
+### Agente de integraciones
+
+Delega en `integraciones` el diseño, la implementación y el diagnóstico de flujos entre sistemas. El agente está disponible como [configuración de Codex](.codex/agents/integraciones.toml) y [configuración de Claude Code](.claude/agents/integraciones.md). Ambas usan estos principios.
+
+- Mantén la fuente de verdad en la aplicación que calcula y guarda el dato de negocio. En inventario y precios, ERPNext genera los saldos absolutos y Medusa aplica sus contratos de catálogo e inventario.
+- Valida en n8n la firma o el token con que el emisor acredita su identidad. Usa una credencial independiente para la API del destino. Define los destinos por librería en la configuración y valida los identificadores, el orden y el alcance de cada solicitud.
+- Devuelve la confirmación real del destino. Un HTTP 202 requiere un trabajo persistido que pueda recuperarse y deduplicarse. Si no hay acuse, conserva el punto de reintento y evita enviar la misma escritura por una segunda ruta.
+- Prueba los recorridos con servicios reales de QA. Verifica el resultado en el destino, el aislamiento entre librerías, las solicitudes rechazadas y el comportamiento tras fallos o repeticiones. Correlaciona los logs por identificador sin incluir credenciales.
+- Separa implementación y activación productiva. Sigue el gate de impacto, el despliegue protegido y las autorizaciones de este archivo. Documenta la activación, la reversión y la prueba que confirmará el primer cambio real.
+
 | Componente | Ruta | Pruebas que conecta su adaptador |
 |---|---|---|
 | Backend Medusa (pnpm) | `apps/libreria/backend` | `lint`, `typecheck`, `test:unit`; integración `test:integration:http` y `:modules` |

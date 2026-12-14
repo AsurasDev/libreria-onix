@@ -18,8 +18,18 @@ const akeneoMedusaPath = '/tmp/akeneo-medusa-events-workflow.json';
 const akeneoMedusaEnv = {
   AKENEO_MEDUSA_WORKFLOW_ENABLED: 'true', MEDUSA_BASE_URL: 'http://medusa.invalid',
 };
+const erpInventoryName = '07 · Precios e inventario ERPNext a Medusa';
+const erpInventoryId = 'LibreriaErpInventory07';
+const erpInventoryPath = '/tmp/erp-inventory-workflow.json';
+const erpCredentialsPath = '/tmp/erp-inventory-credentials.json';
+const erpInventoryEnv = {
+  ERP_INVENTORY_WORKFLOW_ENABLED: 'true', N8N_ERP_INVENTORY_WEBHOOK_TOKEN: 'qa-ingress',
+  ERP_INVENTORY_MEDUSA_LITERARIA_URL: 'http://literaria.invalid', ERP_INVENTORY_MEDUSA_FILOSOFICA_URL: 'http://filosofica.invalid',
+  ERP_INVENTORY_MEDUSA_LITERARIA_API_KEY: 'qa-literaria', ERP_INVENTORY_MEDUSA_FILOSOFICA_API_KEY: 'qa-filosofica',
+};
 
-async function boot({ workflows = [], env = {}, desired = {}, verification, fail, themaArtifact, akeneoMedusaArtifact } = {}) {
+async function boot({ workflows = [], env = {}, desired = {}, verification, fail, themaArtifact, akeneoMedusaArtifact,
+  erpInventoryArtifact } = {}) {
   const files = new Map();
   const commands = [];
   const writes = [];
@@ -42,6 +52,10 @@ async function boot({ workflows = [], env = {}, desired = {}, verification, fail
   files.set('/opt/libreria-onix/05-celesa-intake.json', JSON.stringify({name:'05 · Recepción automática CSV Celesa',nodes:[{id:'intake'}]}));
   files.set('/opt/libreria-onix/06-akeneo-medusa-events.json', JSON.stringify(akeneoMedusaArtifact ?? {
     id: akeneoMedusaId, name: akeneoMedusaName, nodes: [{ id: 'akeneo-medusa-webhook' }],
+    versionId: 'stale', activeVersionId: 'stale', versionCounter: 12,
+  }));
+  files.set('/opt/libreria-onix/07-erpnext-book-inventory.json', JSON.stringify(erpInventoryArtifact ?? {
+    id: erpInventoryId, name: erpInventoryName, nodes: [{ id: 'erp-inventory-webhook' }], active: true,
     versionId: 'stale', activeVersionId: 'stale', versionCounter: 12,
   }));
   const implementations = {
@@ -291,4 +305,83 @@ test('Akeneo relay import failure leaves its workflow unpublished and cleans the
   assert(run.deleted.includes(akeneoMedusaPath));
   assert(!run.commands.some(args => args.includes(`--id=${akeneoMedusaId}`) && args.includes('--active=true')));
   assert.equal(run.result, undefined);
+});
+
+test('ERP inventory relay is opt-in and retires duplicate identities', async () => {
+  const workflows = [
+    { id: erpInventoryId, name: erpInventoryName }, { id: 'duplicate', name: erpInventoryName },
+    { id: 'used', name: usedName },
+  ];
+  const disabledIds = run => run.commands.filter(args => args.includes('--active=false')).map(args => args[1]);
+  const off = await boot({ workflows });
+  assert.equal(off.error, undefined);
+  assert.deepEqual(disabledIds(off), [`--id=${erpInventoryId}`, '--id=duplicate', '--id=used']);
+  assert(!off.writes.some(({ path }) => [erpInventoryPath, erpCredentialsPath].includes(path)));
+  assert.equal(off.result.erpInventoryWorkflowId, null);
+
+  const on = await boot({ workflows, env: {
+    ...erpInventoryEnv, SEGUNDAZO_WORKFLOW_ENABLED: 'true', SEGUNDAZO_WEBHOOK_TOKEN: 'qa-used-ingress',
+    SEGUNDAZO_MEDUSA_API_KEY: 'qa-used-medusa', MEDUSA_BASE_URL: 'http://used.invalid',
+  } });
+  assert.equal(on.error, undefined);
+  assert.deepEqual(disabledIds(on), ['--id=duplicate']);
+  assert(on.commands.some(args => args.includes('--id=used') && args.includes('--active=true')));
+  assert.equal(on.result.erpInventoryWorkflowId, erpInventoryId);
+});
+
+test('ERP inventory relay imports separate native credentials before publishing one stable workflow', async () => {
+  const run = await boot({ env: erpInventoryEnv });
+  assert.equal(run.error, undefined);
+  const credentials = run.writes.find(({ path }) => path === erpCredentialsPath);
+  assert.equal(credentials.options.mode, 0o600);
+  assert.deepEqual(credentials.value.map(({ id, type, data }) => [id, type, data]), [
+    ['ErpInventoryIngress07', 'httpHeaderAuth', { name: 'Authorization', value: 'Bearer qa-ingress' }],
+    ['ErpInventoryLiteraria07', 'httpHeaderAuth', { name: 'Authorization', value: `Basic ${Buffer.from('qa-literaria:').toString('base64')}` }],
+    ['ErpInventoryFilosofica07', 'httpHeaderAuth', { name: 'Authorization', value: `Basic ${Buffer.from('qa-filosofica:').toString('base64')}` }],
+  ]);
+  const imported = run.writes.find(({ path }) => path === erpInventoryPath);
+  assert.deepEqual(imported.value, {
+    id: erpInventoryId, name: erpInventoryName, active: false, nodes: [{ id: 'erp-inventory-webhook' }],
+  });
+  assert(run.deleted.includes(erpCredentialsPath));
+  assert(run.deleted.includes(erpInventoryPath));
+  const credentialsIndex = run.commands.findIndex(args => args.includes(`--input=${erpCredentialsPath}`));
+  const workflowIndex = run.commands.findIndex(args => args.includes(`--input=${erpInventoryPath}`));
+  const enabledIndex = run.commands.findIndex(args => args.includes(`--id=${erpInventoryId}`) && args.includes('--active=true'));
+  assert(credentialsIndex >= 0 && workflowIndex > credentialsIndex && enabledIndex > workflowIndex);
+  assert.equal(run.result.erpInventoryWorkflowId, erpInventoryId);
+});
+
+test('ERP inventory relay remains inactive with missing settings while the other workflows start', async () => {
+  const required = Object.keys(erpInventoryEnv).filter(key => key !== 'ERP_INVENTORY_WORKFLOW_ENABLED');
+  for (const key of required) {
+    const run = await boot({ workflows: [{ id: erpInventoryId, name: erpInventoryName }],
+      env: { ...erpInventoryEnv, ...akeneoMedusaEnv, [key]: '  ' } });
+    assert.equal(run.error, undefined);
+    assert.deepEqual(run.result.erpInventoryMissingConfiguration, [key]);
+    assert.equal(run.result.erpInventoryWorkflowId, null);
+    assert.equal(run.result.akeneoMedusaWorkflowId, akeneoMedusaId);
+    assert(run.commands.some(args => args.includes(`--id=${erpInventoryId}`) && args.includes('--active=false')));
+    assert(!run.writes.some(({ path }) => [erpInventoryPath, erpCredentialsPath].includes(path)));
+    assert(run.commands.some(args => args.includes('--id=LibreriaOnixDirectusAkeneo') && args.includes('--active=true')));
+  }
+});
+
+test('ERP inventory relay rejects invalid identity and does not publish after either import fails', async () => {
+  for (const options of [
+    { erpInventoryArtifact: { id: 'wrong', name: erpInventoryName } },
+    { erpInventoryArtifact: { id: erpInventoryId, name: 'wrong' } },
+    { workflows: [{ id: erpInventoryId, name: 'wrong' }] },
+  ]) {
+    const run = await boot({ env: erpInventoryEnv, ...options });
+    assert.match(run.error?.message ?? '', /flujo 07/);
+    assert.equal(run.writes.length, 0);
+  }
+  for (const path of [erpCredentialsPath, erpInventoryPath]) {
+    const run = await boot({ env: erpInventoryEnv, fail: args => args.includes(`--input=${path}`) });
+    assert.match(run.error?.message ?? '', path === erpCredentialsPath ? /falló el comando/ : /fixture command failure/);
+    if (path === erpCredentialsPath) assert.doesNotMatch(run.error.message, /fixture command failure/);
+    assert(run.deleted.includes(path));
+    assert(!run.commands.some(args => args.includes(`--id=${erpInventoryId}`) && args.includes('--active=true')));
+  }
 });

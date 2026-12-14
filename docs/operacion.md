@@ -158,6 +158,38 @@ La activación y el aprovisionamiento en producción corresponden a la persona o
    se confirma con el registro del ISBN y la relectura del producto. La
    conciliación periódica sigue cubriendo los avisos que Akeneo no entrega.
 
+### Enviar precios e inventario de ERPNext a Medusa por n8n
+
+La persona operadora publica el **flujo 07** y después activa el envío por
+librería. Los pedidos, reservas y despachos siguen a cargo del recorrido
+actual del puente.
+
+1. En n8n, configura `N8N_ERP_INVENTORY_WEBHOOK_TOKEN` con un token exclusivo
+   de ERPNext. Configura los backends en `ERP_INVENTORY_MEDUSA_LITERARIA_URL`
+   y `ERP_INVENTORY_MEDUSA_FILOSOFICA_URL`, y sus respectivas credenciales
+   `ERP_INVENTORY_MEDUSA_LITERARIA_API_KEY` y
+   `ERP_INVENTORY_MEDUSA_FILOSOFICA_API_KEY`. Establece
+   `ERP_INVENTORY_WORKFLOW_ENABLED=true`. Confirma la publicación del flujo 07
+   y la ausencia de variables pendientes en su registro de arranque.
+2. En ERPNext, configura el mismo `N8N_ERP_INVENTORY_WEBHOOK_TOKEN` y la URL
+   completa en `N8N_ERP_INVENTORY_WEBHOOK_URL` con la ruta
+   `/webhook/erpnext-book-inventory-v1`. Para cada librería, la URL configurada
+   en n8n debe apuntar a la misma instancia de Medusa que ERPNext consulta
+   mediante `MEDUSA_BASE_URL_LITERARIA`, `MEDUSA_BASE_URL_FILOSOFICA` o la
+   variable compartida `MEDUSA_BASE_URL`. ERPNext obtiene de esa instancia
+   los identificadores de ubicación que envía con las existencias.
+3. Selecciona una librería en `ERP_INVENTORY_RELAY_STORES` y comprueba en el
+   ciclo habitual el precio y la cantidad exactos de un artículo en Medusa.
+   En Literaria, comprueba también el saldo local cuando el artículo tenga
+   inventario local aprobado. ERPNext avanza después de recibir el resultado
+   de Medusa para el snapshot general y, cuando aplica, el local.
+4. Para activar ambas librerías, usa
+   `ERP_INVENTORY_RELAY_STORES=literaria,filosofica`. Para revertir una
+   librería, quítala de la lista en ERPNext y comprueba que el ciclo retome
+   el último artículo pendiente. Desactiva el flujo 07 cuando la lista esté
+   vacía. Si un envío falla, ERPNext conserva el punto de reintento y aplaza
+   los artículos que siguen en el ciclo.
+
 ### Retomar los lotes de Filosófica de #121 y #122
 
 1. Abre `CELESA-IMP-00018` (Abada) y `CELESA-IMP-00019` (Trotta) en ERPNext y

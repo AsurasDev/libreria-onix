@@ -7,7 +7,7 @@ from commerce_api import API
 
 
 class Response:
-    def __init__(self, data): self.data = data
+    def __init__(self, data, status=200): self.data, self.status = data, status
     def __enter__(self): return self
     def __exit__(self, *_args): return False
     def read(self): return json.dumps(self.data).encode()
@@ -107,3 +107,34 @@ class AuthenticationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'lease lost'):
                 client.call('/private')
         transport.assert_not_called()
+
+    def test_snapshot_relay_requires_final_http_200_and_never_reauthenticates(self):
+        payload = {'bookstore_id': 'literaria', 'snapshot_kind': 'standard', 'snapshot': {'stocked_quantity': 0}}
+        result = {'result': {'status': 'ready', 'inventoryItemId': 'iitem-book'}}
+        for outcome, expected in (
+                (Response(result), None),
+                (Response(result, status=202), 'HTTP 202'),
+                (rejected(302), 'HTTP 302'),
+                (rejected(401), 'HTTP 401'),
+                (rejected(503), 'HTTP 503')):
+            with self.subTest(expected=expected):
+                client = API('https://relay.test')
+                client.token = 'fixture-token'
+                client._credentials = ('/login', 'user', 'unused')
+                client.heartbeat = Mock()
+                with patch('commerce_api._snapshot_opener.open', side_effect=[outcome]) as transport, \
+                     patch('commerce_api.urlopen') as direct:
+                    if expected:
+                        with self.assertRaisesRegex(RuntimeError, expected) as error:
+                            client.post_confirmed_snapshot('/webhook/erp-inventory', payload)
+                        self.assertNotIn(client.token, str(error.exception))
+                    else:
+                        self.assertEqual(client.post_confirmed_snapshot('/webhook/erp-inventory', payload), result)
+                direct.assert_not_called()
+                client.heartbeat.assert_called_once_with()
+                transport.assert_called_once()
+                request = transport.call_args.args[0]
+                self.assertEqual(request.method, 'POST')
+                self.assertEqual(request.get_header('Authorization'), 'Bearer fixture-token')
+                self.assertEqual(json.loads(request.data), payload)
+                self.assertEqual(transport.call_args.kwargs['timeout'], 40)

@@ -155,6 +155,109 @@ test('flow06 expone el estado y el recibo de Medusa sin cabeceras ni errores int
   assert.deepEqual(JSON.parse(failure.parameters.responseBody), { message: 'Medusa no está disponible.' });
 });
 
+test('flow07 conserva el snapshot absoluto y elige un destino y credencial fijos por librería', async () => {
+  const workflow = await load('07-erpnext-book-inventory.json');
+  const [trigger, validator, choose, literaria, filosofica, , rejected] = workflow.nodes;
+  const incoming = (body) => new Function('$json', validator.parameters.jsCode)({ body })[0].json;
+  const evaluate = (expression, json, env = {}) => new Function('$json', '$env',
+    `return (${expression.slice(3, -2)});`)(json, env);
+  const destination = (relay, body) => evaluate(relay.parameters.url, body, {
+    ERP_INVENTORY_MEDUSA_LITERARIA_URL: 'http://literaria:9000/',
+    ERP_INVENTORY_MEDUSA_FILOSOFICA_URL: 'http://filosofica:9000',
+  });
+
+  assert.equal(workflow.id, 'LibreriaErpInventory07');
+  assert.equal(workflow.name, '07 · Precios e inventario ERPNext a Medusa');
+  assert.equal(workflow.active, false);
+  assert.equal(trigger.type, 'n8n-nodes-base.webhook');
+  assert.deepEqual(trigger.parameters, {
+    httpMethod: 'POST', path: 'erpnext-book-inventory-v1', authentication: 'headerAuth', responseMode: 'responseNode', options: {}
+  });
+  assert.equal(trigger.credentials.httpHeaderAuth.id, 'ErpInventoryIngress07');
+  assert.equal(choose.type, 'n8n-nodes-base.switch');
+  assert.equal(choose.parameters.numberOutputs, 3);
+  assert.equal(workflow.connections[trigger.name].main[0][0].node, validator.name);
+  assert.equal(workflow.connections[validator.name].main[0][0].node, choose.name);
+  assert.deepEqual(workflow.connections[choose.name].main.map(output => output[0].node), [
+    literaria.name, filosofica.name, rejected.name
+  ]);
+  assert.equal(literaria.credentials.httpHeaderAuth.id, 'ErpInventoryLiteraria07');
+  assert.equal(filosofica.credentials.httpHeaderAuth.id, 'ErpInventoryFilosofica07');
+  assert.equal(rejected.parameters.options.responseCode, 422);
+
+  const isbn = '9788433980830';
+  const standard = (bookstore_id, sku) => ({ bookstore_id, snapshot_kind: 'standard', snapshot: {
+    bookstore_id, book_condition: 'new', isbn, sku, mode: 'hybrid', stocked_quantity: 0, approved_price: 42500.25,
+    original_price_reference: { currency: 'EUR', amount: 15.99, cop_per_unit: 4600.15, rate_date: '2026-12-14' }
+  } });
+  const lit = standard('literaria', isbn);
+  const fil = standard('filosofica', `filosofica-${isbn}`);
+  const local = { bookstore_id: 'literaria', snapshot_kind: 'local', snapshot: {
+    isbn, approved_price_cop: 38500.1, stocked_quantity: 3, acknowledged_fulfilled_quantity: 24
+  } };
+  for (const [request, index, relay, url] of [
+    [lit, 0, literaria, 'http://literaria:9000/admin/erpnext/snapshot'],
+    [local, 0, literaria, 'http://literaria:9000/admin/erpnext/local-snapshot'],
+    [fil, 1, filosofica, 'http://filosofica:9000/admin/erpnext/snapshot'],
+    [standard('filosofica', ''), 1, filosofica, 'http://filosofica:9000/admin/erpnext/snapshot'],
+  ]) {
+    const mapped = incoming({ ...request, url: 'http://ignore.invalid' });
+    assert.deepEqual(mapped, request);
+    assert.equal(evaluate(choose.parameters.output, mapped), index);
+    assert.equal(destination(relay, mapped), url);
+    assert.deepEqual(JSON.parse(evaluate(relay.parameters.jsonBody, mapped)), request.snapshot);
+  }
+
+  for (const invalid of [
+    {}, null, { ...local, snapshot: [] }, { ...local, bookstore_id: 'filosofica' },
+    { ...local, snapshot: { ...local.snapshot, bookstore_id: 'filosofica' } },
+    { ...lit, snapshot_kind: '../snapshot' }, { ...lit, bookstore_id: 'segundazo-libros' },
+    { ...lit, snapshot: fil.snapshot }, standard('literaria', `filosofica-${isbn}`),
+    { ...lit, snapshot: { ...lit.snapshot, book_condition: 'used' } }
+  ]) {
+    const mapped = incoming(invalid);
+    assert.equal(evaluate(choose.parameters.output, mapped), 2);
+    assert.deepEqual(mapped, {});
+  }
+});
+
+test('flow07 devuelve el resultado nativo y el mismo estado sin guardar ejecuciones ni repetir el snapshot', async () => {
+  const workflow = await load('07-erpnext-book-inventory.json');
+  const [, , , literaria, filosofica, response, , failure] = workflow.nodes;
+  assert.equal(workflow.settings.saveDataSuccessExecution, 'none');
+  assert.equal(workflow.settings.saveDataErrorExecution, 'none');
+  assert.equal(workflow.settings.saveManualExecutions, false);
+  assert.equal(workflow.settings.saveExecutionProgress, false);
+  for (const relay of [literaria, filosofica]) {
+    assert.equal(relay.type, 'n8n-nodes-base.httpRequest');
+    assert.equal(relay.parameters.method, 'POST');
+    assert.equal(relay.parameters.authentication, 'genericCredentialType');
+    assert.equal(relay.parameters.genericAuthType, 'httpHeaderAuth');
+    assert.equal(relay.parameters.sendBody, true);
+    assert.equal(relay.parameters.options.timeout, 38000);
+    assert.equal(relay.parameters.options.redirect.redirect.followRedirects, false);
+    assert.equal(relay.parameters.options.sendCredentialsOnCrossOriginRedirect, false);
+    assert.deepEqual(relay.parameters.options.response.response, { neverError: true, fullResponse: true });
+    assert.notEqual(relay.retryOnFail, true);
+    assert.equal(relay.onError, 'continueErrorOutput');
+    assert.deepEqual(workflow.connections[relay.name].main.map(output => output[0].node), [response.name, failure.name]);
+  }
+  const evaluate = (expression, json) => new Function('$json', `return (${expression.slice(3, -2)});`)(json);
+  for (const [statusCode, body] of [
+    [200, { result: { status: 'ready', inventoryItemId: 'iitem_fixture' } }],
+    [401, { type: 'unauthorized', message: 'Unauthorized' }],
+    [409, { code: 'bookstore_mismatch', message: 'Librería rechazada' }],
+    [422, { message: 'Snapshot inválido' }],
+    [503, { message: 'Inventario local pendiente de activar' }],
+  ]) {
+    const upstream = { statusCode, body, headers: { cookie: 'ignore' } };
+    assert.equal(evaluate(response.parameters.options.responseCode, upstream), statusCode);
+    assert.deepEqual(JSON.parse(evaluate(response.parameters.responseBody, upstream)), body);
+  }
+  assert.equal(failure.parameters.options.responseCode, 502);
+  assert.deepEqual(JSON.parse(failure.parameters.responseBody), { message: 'Medusa no está disponible.' });
+});
+
 test('ningún workflow activo conoce fotos, logos o biografías de autor', async () => {
   const workflow = await load('01-onix-a-akeneo.json');
   const source = JSON.stringify(workflow);
@@ -173,6 +276,7 @@ test('la imagen productiva de n8n está fijada y Railway comprueba healthz', asy
   const railway = JSON.parse(await readFile(new URL('../../railway.json', import.meta.url), 'utf8'));
   assert.match(dockerfile, /^FROM docker\.io\/n8nio\/n8n:2\.35\.3@sha256:[a-f0-9]{64}$/m);
   assert.doesNotMatch(dockerfile, /n8nio\/n8n:latest/);
+  assert.match(dockerfile, /^COPY workflows\/07-erpnext-book-inventory\.json \/opt\/libreria-onix\/07-erpnext-book-inventory\.json$/m);
   assert.equal(railway.deploy.healthcheckPath, '/healthz');
   assert.equal(railway.deploy.healthcheckTimeout, 120);
 });

@@ -49,6 +49,11 @@ Directus a Akeneo y el flujo 06 entrega los eventos firmados de Akeneo a
 Medusa. Medusa confirma el HTTP 202 después de guardar el evento y actualiza
 el producto por ISBN. [Guía de activación](operacion.md#activar-la-suscripción-de-akeneo-a-medusa-a-través-de-n8n).
 
+El flujo 07 permite enviar los precios y existencias de ERPNext a Medusa para
+Literaria y Filosófica. ERPNext prepara el snapshot y confirma cada artículo
+después de la respuesta de Medusa. n8n valida al emisor y entrega el snapshot
+al backend configurado para la librería. [Operación del flujo 07](operacion.md#enviar-precios-e-inventario-de-erpnext-a-medusa-por-n8n).
+
 ## Confirmed critical paths
 
 - `test/quality/**` (@AsurasDev)

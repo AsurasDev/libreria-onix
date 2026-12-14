@@ -683,15 +683,17 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
     monkeypatch.setattr(extras, 'prepare_celesa_intake', lambda *a: calls.append(('celesa-intake', (), {})))
     monkeypatch.setattr(runner, 'configure_thema_qa', lambda: calls.append(('thema-config', (), {})))
     monkeypatch.setattr(runner, 'configure_akeneo_native_qa', lambda: calls.append(('akeneo-native-config', (), {})))
+    monkeypatch.setattr(runner, 'configure_erp_inventory_qa', lambda: calls.append(('erp-inventory-config', (), {})))
     monkeypatch.setattr(runner, 'prepare_thema_qa', lambda: calls.append(('thema', (), {})))
     monkeypatch.setitem(sys.modules, 'extras', extras)
     monkeypatch.setattr(runner.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=2))
     runner.start_services('full')
     assert (state / 'ready.json').exists() and any(kind == 'erp' for kind, _, _ in calls)
-    assert any(kind == 'orchestration' and kw == {'native_akeneo': True} for kind, _, kw in calls)
+    assert any(kind == 'orchestration' and kw == {'native_akeneo': True, 'erp_inventory': True} for kind, _, kw in calls)
     assert any(kind == 'celesa-intake' for kind, _, _ in calls)
     assert [kind for kind, *_ in calls].index('thema-config') < [kind for kind, *_ in calls].index('thema')
     order = [args for kind, args, _ in calls if kind == 'compose' and args[:1] in (('up',), ('--profile',))]
+    assert [kind for kind, *_ in calls].index('erp-inventory-config') < [kind for kind, *_ in calls].index('erp')
     stores = order.index(('--profile', 'erp', 'up', '-d', 'erp-db', 'erp-redis'))
     assert stores < order.index(('up', '-d', '--wait', '--wait-timeout', '600', 'medusa'))
     assert [kind for kind, *_ in calls].index('erp') > next(
@@ -703,6 +705,7 @@ def test_quality_runner_remaining_service_suite_and_main_paths(tmp_path, monkeyp
         lambda report: report.write_text('<x/>') or {'tests': 1})
     monkeypatch.setitem(sys.modules, 'results', results)
     runner.tests('integration', 'full')
+    assert [kind for kind, *_ in calls].count('erp-inventory-config') == 2
     assert any('test-local-stock-guard.cjs' in ' '.join(args) for kind, args, _ in calls if kind == 'compose')
     runner.unit_suites()
     assert any('test-payment-plugin.sh' in ' '.join(args) for kind, args, _ in calls if kind == 'run')

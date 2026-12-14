@@ -114,6 +114,27 @@ def configure_akeneo_native_qa():
         COMPOSE.extend(['-f', str(overlay)])
 
 
+def configure_erp_inventory_qa():
+    from extras import ERP_INVENTORY_QA_TOKEN, ERP_INVENTORY_QA_WEBHOOK
+
+    overlay = STATE/'erp-inventory-compose.json'
+    overlay.write_text(json.dumps({'services': {
+        'erpnext': {'environment': {
+            'ERP_INVENTORY_RELAY_STORES': 'filosofica,literaria',
+            'N8N_ERP_INVENTORY_WEBHOOK_URL': ERP_INVENTORY_QA_WEBHOOK,
+            'N8N_ERP_INVENTORY_WEBHOOK_TOKEN': ERP_INVENTORY_QA_TOKEN,
+        }},
+        'medusa': {'environment': {'FILOSOFICA_SALES_CHANNEL_ID': 'sc_quality_filosofica'}},
+        'n8n': {'environment': {
+            'ERP_INVENTORY_MEDUSA_LITERARIA_URL': 'http://medusa:9000',
+            'ERP_INVENTORY_MEDUSA_FILOSOFICA_URL': 'http://medusa:9000',
+        }},
+        'runner': {'volumes': ['erp-logs:/erp-logs:ro']},
+    }}))
+    if str(overlay) not in COMPOSE:
+        COMPOSE.extend(['-f', str(overlay)])
+
+
 def prepare_thema_qa():
     from extras import import_private_n8n
 
@@ -144,15 +165,18 @@ def prepare_thema_qa():
         workflow_path.unlink(missing_ok=True)
 
 
-def start_services(path='core', services=None, thema=False, native_akeneo=False):
+def start_services(path='core', services=None, thema=False, native_akeneo=False, erp_inventory=False):
     selected = set(PATHS[path]['services']) if services is None else set(services)
     thema = thema or path == 'full'
     native_akeneo = native_akeneo or path == 'full'
+    erp_inventory = erp_inventory or path == 'full'
     (STATE/'tls').mkdir(exist_ok=True)
     if thema:
         configure_thema_qa()
     if native_akeneo:
         configure_akeneo_native_qa()
+    if erp_inventory:
+        configure_erp_inventory_qa()
     compose('run','--rm','-T','--no-deps','--entrypoint','openssl','runner','req','-x509','-newkey','rsa:2048','-nodes','-keyout','/workspace/.local-quality/tls/key.pem','-out','/workspace/.local-quality/tls/cert.pem','-days','14','-subj','/CN=storefront-tls','-addext','subjectAltName=DNS:storefront-tls,DNS:localhost',stderr=subprocess.DEVNULL)
     with phase('directus'):
         compose('up','-d','--wait','--wait-timeout','600','directus')
@@ -195,7 +219,8 @@ def start_services(path='core', services=None, thema=False, native_akeneo=False)
     if 'n8n' in selected:
         from extras import prepare_orchestration
         with phase('orchestration'):
-            prepare_orchestration(compose, native_akeneo=native_akeneo)
+            options = {'erp_inventory': True} if erp_inventory else {}
+            prepare_orchestration(compose, native_akeneo=native_akeneo, **options)
             if 'erpnext' in selected:
                 from extras import prepare_celesa_intake
                 prepare_celesa_intake(compose, STATE)
@@ -229,6 +254,9 @@ def tests(suite,path,smoke=False,update=False):
         compose('exec','-T','medusa-db','psql','-U','quality','-d','quality',
                 '-v','ON_ERROR_STOP=1','-c','TRUNCATE TABLE search_vote')
     if path in ('erp-medusa','full') and suite in ('all','integration'):
+        if path == 'full':
+            # A standalone test invocation still needs the ERP worker log mounted.
+            configure_erp_inventory_qa()
         compose('exec','-T','-u','frappe','-w','/home/frappe/frappe-bench','erpnext','bench','--site','frontend','execute','bookstore_imports.local_inventory_integration_tests.run')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-stock-guard.cjs')
         compose('exec','-T','medusa','npx','medusa','exec','/quality/test-local-supply.cjs')

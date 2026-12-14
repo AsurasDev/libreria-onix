@@ -10,6 +10,15 @@ from urllib.error import HTTPError
 
 
 ISBN = "9788433980830"
+RELAY_PATH = "/webhook/erp-inventory"
+RELAY_ENV = {
+    "N8N_ERP_INVENTORY_WEBHOOK_URL": "https://relay.test"+RELAY_PATH,
+    "N8N_ERP_INVENTORY_WEBHOOK_TOKEN": "fixture-token",
+}
+SOURCE_ENV = {
+    "DIRECTUS_URL": "https://directus", "DIRECTUS_EMAIL": "admin", "DIRECTUS_PASSWORD": "password",
+    "MEDUSA_BASE_URL": "https://medusa", "MEDUSA_ADMIN_EMAIL": "admin", "MEDUSA_ADMIN_PASSWORD": "password",
+}
 
 
 class Document(dict):
@@ -367,6 +376,120 @@ class CommerceBridgeTests(unittest.TestCase):
         self.assertEqual(sent(literaria), [{"isbn": ISBN, "item": "BLANK", "location": "lit-loc"},
                                            {"isbn": ISBN, "item": "LIT", "location": "lit-loc"}])
         self.assertEqual(sent(filosofica), [{"isbn": ISBN, "item": "FIL", "location": "fil-loc"}])
+
+    def test_inventory_relay_configuration_is_strict_and_validates_only_when_enabled(self):
+        heartbeat = Mock()
+        self.assertEqual(self.module.inventory_relays(heartbeat, {}), {})
+        self.assertEqual(self.module.inventory_relays(heartbeat, {
+            "ERP_INVENTORY_RELAY_STORES": " ", "N8N_ERP_INVENTORY_WEBHOOK_URL": "unused",
+        }), {})
+        configured = {"ERP_INVENTORY_RELAY_STORES": " literaria, filosofica ", **RELAY_ENV}
+        routes = self.module.inventory_relays(heartbeat, configured)
+        self.assertEqual(set(routes), {"literaria", "filosofica"})
+        api, path = routes["literaria"]
+        self.assertEqual(routes["filosofica"], (api, path))
+        self.assertEqual((api.url, path), ("https://relay.test", RELAY_PATH))
+        self.assertIs(api.heartbeat, heartbeat)
+        self.assertEqual(api.token, RELAY_ENV["N8N_ERP_INVENTORY_WEBHOOK_TOKEN"])
+
+        for replace, expected in (
+                ({"ERP_INVENTORY_RELAY_STORES": "segundazo-libros"}, "ERP_INVENTORY_RELAY_STORES"),
+                ({"ERP_INVENTORY_RELAY_STORES": "literaria,"}, "ERP_INVENTORY_RELAY_STORES"),
+                ({"ERP_INVENTORY_RELAY_STORES": "Filosofica"}, "ERP_INVENTORY_RELAY_STORES"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_URL": ""}, "N8N_ERP_INVENTORY_WEBHOOK_URL"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_URL": "https://relay.test"}, "N8N_ERP_INVENTORY_WEBHOOK_URL"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_URL": "https://user:secret@relay.test/data"},
+                 "N8N_ERP_INVENTORY_WEBHOOK_URL"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_URL": "https://relay.test/data?secret=x"},
+                 "N8N_ERP_INVENTORY_WEBHOOK_URL"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_URL": "https://relay.test:bad/data"}, "N8N_ERP_INVENTORY_WEBHOOK_URL"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_TOKEN": ""}, "N8N_ERP_INVENTORY_WEBHOOK_TOKEN"),
+                ({"N8N_ERP_INVENTORY_WEBHOOK_TOKEN": "secret value"}, "N8N_ERP_INVENTORY_WEBHOOK_TOKEN")):
+            with self.subTest(expected=expected):
+                with self.assertRaisesRegex(ValueError, expected) as error:
+                    self.module.inventory_relays(heartbeat, {**configured, **replace})
+                self.assertNotIn("secret", str(error.exception))
+
+    def test_cycle_rollout_routes_selected_store_only_and_preserves_order_and_snapshot_content(self):
+        items = {"FIL": self.item(name="FIL", custom_bookstore_id="filosofica"), "LIT": self.item(name="LIT")}
+        self.frappe.get_all.return_value = list(items.values())
+        self.frappe.get_doc.side_effect = lambda _doctype, code: items[code]
+        self.module._next_fx_attempt = float("inf")
+        lit = {"isbn": ISBN, "price_approval": "ERP", "stocked_quantity": 0}
+        fil = {"isbn": ISBN, "sku": f"filosofica-{ISBN}", "approved_price": 42000, "stocked_quantity": 3}
+        local = {"isbn": ISBN, "stocked_quantity": 4, "acknowledged_fulfilled_quantity": 2}
+        for enabled_store in ("literaria", "filosofica"):
+            with self.subTest(enabled_store=enabled_store):
+                calls = []
+                directus, medusa, relay, heartbeat = Mock(), Mock(), Mock(), Mock()
+                def direct_call(path, method='GET', payload=None):
+                    calls.append(("medusa", path, payload))
+                    if method == "GET":
+                        return {"stock_locations": [{"id": "main", "name": "warehouse-co"}]}
+                    return {"result": {"status": "ready"}}
+                def relay_post(path, envelope):
+                    calls.append(("n8n", path, envelope))
+                    return {"result": {"status": "ready", "inventoryItemId": "iitem-book"}}
+                medusa.call.side_effect = direct_call
+                relay.post_confirmed_snapshot.side_effect = relay_post
+                env = {**SOURCE_ENV, **RELAY_ENV, "ERP_INVENTORY_RELAY_STORES": enabled_store}
+                with patch.dict(os.environ, env, clear=True), \
+                     patch.object(self.module, "API", side_effect=[directus, medusa, relay]), \
+                     patch.object(self.module, "sync_pending", return_value=0), \
+                     patch.object(self.module, "sync_orders", side_effect=lambda api: calls.append(("orders", api)) or 0), \
+                     patch.object(self.module, "snapshot", side_effect=lambda item, _: fil if item.name == "FIL" else lit), \
+                     patch.object(self.module, "local_snapshot", side_effect=lambda item, _: local if item.name == "LIT" else None), \
+                     patch.object(self.module, "ensure_book"), patch("builtins.print"):
+                    self.assertEqual(self.module.cycle(heartbeat=heartbeat), 0)
+                self.assertIs(relay.heartbeat, heartbeat)
+                self.assertEqual(calls[:2], [("orders", medusa), ("medusa", "/admin/stock-locations", None)])
+                if enabled_store == "literaria":
+                    self.assertEqual(calls[2:], [
+                        ("medusa", "/admin/erpnext/snapshot", fil),
+                        ("n8n", RELAY_PATH, {"bookstore_id": "literaria", "snapshot_kind": "standard", "snapshot": lit}),
+                        ("n8n", RELAY_PATH, {"bookstore_id": "literaria", "snapshot_kind": "local", "snapshot": local}),
+                    ])
+                else:
+                    self.assertEqual(calls[2:], [
+                        ("n8n", RELAY_PATH, {"bookstore_id": "filosofica", "snapshot_kind": "standard", "snapshot": fil}),
+                        ("medusa", "/admin/erpnext/snapshot", lit),
+                        ("medusa", "/admin/erpnext/local-snapshot", local),
+                    ])
+
+    def test_cycle_relay_failure_resumes_without_a_direct_fallback_or_an_early_checkpoint(self):
+        items = {code: self.item(name=code) for code in ("A", "B")}
+        self.frappe.get_all.return_value = list(items.values())
+        self.frappe.get_doc.side_effect = lambda _doctype, code: items[code]
+        self.module._next_fx_attempt = float("inf")
+        stored = {}
+        self.frappe.db.get_global.side_effect = stored.get
+        self.frappe.db.set_global.side_effect = lambda key, value: stored.update({key: value})
+        env = {**SOURCE_ENV, **RELAY_ENV, "ERP_INVENTORY_RELAY_STORES": "literaria"}
+        success = {"result": {"status": "awaiting_sources", "inventoryItemId": "iitem-book"}}
+        def run(outcomes, *, failure=False):
+            medusa, relay = Mock(), Mock()
+            medusa.call.return_value = {"stock_locations": [{"id": "main", "name": "warehouse-co"}]}
+            relay.post_confirmed_snapshot.side_effect = outcomes
+            with patch.dict(os.environ, env, clear=True), \
+                 patch.object(self.module, "API", side_effect=[Mock(), medusa, relay]), \
+                 patch.object(self.module, "sync_pending", return_value=0), \
+                 patch.object(self.module, "sync_orders", return_value=0), \
+                 patch.object(self.module, "snapshot", side_effect=lambda item, _: {"isbn": ISBN, "item": item.name}), \
+                 patch.object(self.module, "local_snapshot", side_effect=lambda item, _: {"isbn": ISBN, "item": item.name}), \
+                 patch.object(self.module, "ensure_book"), patch("builtins.print"):
+                if failure:
+                    with self.assertRaisesRegex(RuntimeError, "no devolvió el resultado"):
+                        self.module.cycle()
+                else:
+                    self.assertEqual(self.module.cycle(), 0)
+            medusa.call.assert_called_once_with("/admin/stock-locations")
+            return [(call.args[1]["snapshot"]["item"], call.args[1]["snapshot_kind"])
+                    for call in relay.post_confirmed_snapshot.call_args_list]
+        self.assertEqual(run([success, success, success, {"accepted": 1}], failure=True),
+                         [("A", "standard"), ("A", "local"), ("B", "standard"), ("B", "local")])
+        self.assertEqual(json.loads(stored[self.module.CHECKPOINT_KEY])["last_item"], "A")
+        self.assertEqual(run([success, success]), [("B", "standard"), ("B", "local")])
+        self.assertIsNone(stored[self.module.CHECKPOINT_KEY])
 
     def test_item_bookstore_order_is_stable_without_numeric_skus_preempting_other_stores(self):
         rows=[self.item(name='9788433980830'),self.item(name='filosofica-9791387521493',custom_bookstore_id='filosofica'),

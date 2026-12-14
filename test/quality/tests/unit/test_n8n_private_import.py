@@ -5,7 +5,7 @@ permisos: tools lee el archivo y un node efímero (usuario node) recibe los byte
 por stdin (FD 0, sin reabrir /dev/stdin), los deja en un 0600 de un directorio
 0700 propio y ejecuta n8n con ese archivo, sin imprimirlo ni pasarlo por argv.
 """
-import json, subprocess, sys, time
+import base64, json, subprocess, sys, time
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -464,3 +464,61 @@ def test_importer_rejects_unknown_n8n_command_before_reading():
     with pytest.raises(ValueError):
         extras.import_private_n8n(compose,'execute','/runtime/segundazo-credentials.json')
     assert not compose.calls
+
+
+@pytest.mark.parametrize('keys,error', [
+    ({'literaria': 'sk_literaria_fixture', 'filosofica': 'sk_filosofica_fixture'}, None),
+    ({'literaria': 'sk_fixture', 'filosofica': 'sk_fixture'}, 'clave API de Medusa QA distinta'),
+    ({'literaria': 'not-a-secret-key'}, 'Faltan claves API nativas'),
+])
+def test_erp_inventory_qa_imports_real_key_references_privately_or_stops(monkeypatch, tmp_path, keys, error):
+    calls = []
+
+    def compose(*args, **kwargs):
+        calls.append((args, kwargs))
+        if args[-1] == '/runtime/erp-inventory-fixture.cjs':
+            assert 'exports.default' in (tmp_path/'erp-inventory-fixture.cjs').read_text()
+            (tmp_path/'erp-inventory-keys.json').write_text(json.dumps(keys))
+        if extras.PRIVATE_RUNTIME_READER in args:
+            return SimpleNamespace(stdout=(tmp_path/'erp-inventory-keys.json').read_bytes())
+        return SimpleNamespace(stdout=b'')
+
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            extras.prepare_erp_inventory_workflow(compose, ROOT, tmp_path)
+        assert not any(args[-1] == 'import:credentials' for args, _ in calls)
+    else:
+        extras.prepare_erp_inventory_workflow(compose, ROOT, tmp_path)
+        imported = [options['input'] for args, options in calls if args[-1] == 'import:credentials']
+        assert len(imported) == 1
+        ingress, literaria, filosofica = json.loads(imported[0])
+        assert ingress['id'] == 'ErpInventoryIngress07'
+        assert ingress['data']['value'] == 'Bearer ' + extras.ERP_INVENTORY_QA_TOKEN
+        for store, item in (('literaria', literaria), ('filosofica', filosofica)):
+            assert item['id'] == 'ErpInventory' + store.capitalize() + '07'
+            assert item['data']['name'] == 'Authorization'
+            scheme, value = item['data']['value'].split(' ')
+            assert scheme == 'Basic' and base64.b64decode(value).decode() == keys[store] + ':'
+            assert not any(keys[store] in arg for args, _ in calls for arg in args)
+        workflow = next(options['input'] for args, options in calls if args[-1] == 'import:workflow')
+        assert json.loads(workflow)['id'] == 'LibreriaErpInventory07'
+        assert calls[-1][0][-2:] == ('publish:workflow', '--id=LibreriaErpInventory07')
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_erp_inventory_qa_overlay_is_local_and_idempotent(monkeypatch, tmp_path):
+    from quality import run as qa
+
+    monkeypatch.setitem(sys.modules, 'extras', extras)
+    monkeypatch.setattr(qa, 'STATE', tmp_path)
+    monkeypatch.setattr(qa, 'COMPOSE', ['docker', 'compose', '-f', 'base.yaml'])
+    qa.configure_erp_inventory_qa()
+    qa.configure_erp_inventory_qa()
+    overlay = tmp_path/'erp-inventory-compose.json'
+    assert qa.COMPOSE.count(str(overlay)) == 1
+    services = json.loads(overlay.read_text())['services']
+    assert services['erpnext']['environment']['ERP_INVENTORY_RELAY_STORES'] == 'filosofica,literaria'
+    assert services['erpnext']['environment']['N8N_ERP_INVENTORY_WEBHOOK_URL'] == extras.ERP_INVENTORY_QA_WEBHOOK
+    assert services['medusa']['environment']['FILOSOFICA_SALES_CHANNEL_ID'] == 'sc_quality_filosofica'
+    assert set(services['n8n']['environment'].values()) == {'http://medusa:9000'}
+    assert services['runner']['volumes'] == ['erp-logs:/erp-logs:ro']

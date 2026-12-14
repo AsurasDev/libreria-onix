@@ -5,7 +5,15 @@ and no request is sent once the caller has lost its worker lease.
 """
 import json
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_snapshot_opener = build_opener(_NoRedirect())
 
 
 class API:
@@ -15,7 +23,7 @@ class API:
         self._credentials = None
         self.heartbeat = None
 
-    def _request(self, path, method, data, authenticated=True):
+    def _request(self, path, method, data, authenticated=True, *, confirmed_snapshot=False):
         if self.heartbeat:
             self.heartbeat()
         headers = {'Accept': 'application/json'}
@@ -28,7 +36,10 @@ class API:
             method=method, headers=headers)
         phase = 'response_headers'
         try:
-            with urlopen(request, timeout=40) as response:
+            open_request = _snapshot_opener.open if confirmed_snapshot else urlopen
+            with open_request(request, timeout=40) as response:
+                if confirmed_snapshot and response.status != 200:
+                    raise RuntimeError(f'{method} {path.split("?")[0]} HTTP {response.status}: falta confirmación de Medusa')
                 phase = 'response_body'
                 return json.loads(response.read())
         except TimeoutError:
@@ -60,3 +71,10 @@ class API:
                     self.login(*self._credentials)
                     continue
                 raise self._http_error(path, method, error) from None
+
+    def post_confirmed_snapshot(self, path, data):
+        """Send one relay request and require the final Medusa HTTP response."""
+        try:
+            return self._request(path, 'POST', data, confirmed_snapshot=True)
+        except HTTPError as error:
+            raise self._http_error(path, 'POST', error) from None
