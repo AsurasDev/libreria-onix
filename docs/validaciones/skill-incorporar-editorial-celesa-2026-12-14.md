@@ -1,5 +1,13 @@
 # Skill general de incorporación editorial — 14 de diciembre de 2026
 
+## Ajuste posterior: dejar únicamente la genérica
+
+La persona usuaria sustituyó la decisión inicial de conservar la específica. La genérica pasa a ser la única skill Celesa para todas las editoriales y tiendas existentes, incluida Filosófica. Se elimina del SKILL la instrucción anterior; los cortes siguientes conservan la historia de la primera implementación.
+
+Se comprobó la instalación global: solo `incorporar-editorial-celesa`, enlazada a la fuente versionada del checkout aislado; la específica se retiró de los directorios descubribles y se conservó en respaldo privado del repositorio. El validador de estructura y los trece enlaces de la instalación funcionaron. Una automatización pausada dependía del nombre antiguo: se migró su referencia mediante `automation_update`, conservando PAUSED, calendario, thread y alcance; se verificó el archivo posterior. No se modificaron servicios ni se realizaron cargas.
+
+La consolidación se sigue en la misma issue #227, reabierta. Este corte prepara su PR documental; el resultado definitivo de CI/fusión queda en el comentario de cierre de la issue.
+
 Seguimiento: [issue #227](https://github.com/AsurasDev/libreria-onix/issues/227). Alcance: crear la skill; no incorporar una editorial concreta ni ejecutar cargas productivas.
 
 ## Implementación
