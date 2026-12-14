@@ -487,6 +487,50 @@ def test_thema_gate_infrastructure_selects_the_thema_route():
     assert 'thema-event' in policy.plan_paths(['test/quality/extras.py'])['routes']
 
 
+@pytest.mark.parametrize('path', [
+    'src/api/admin/akeneo/webhook/route.ts',
+    'src/api/admin/akeneo/webhook/verify-signature.ts',
+    'src/workflows/akeneo-sync/product-update-inbox.ts',
+    'src/jobs/reconcile-akeneo-product-updates.ts',
+    'src/subscribers/akeneo-product-update-queued.ts',
+    'src/scripts/provision-akeneo-product-update-inbox.ts',
+])
+def test_akeneo_product_updates_require_the_native_medusa_handoff(path):
+    plan = policy.plan_paths(['apps/libreria/backend/' + path])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['akeneo-medusa-event', 'onix-event']
+    assert plan['scenarios'] == [policy.WEBHOOK]
+    assert set(plan['services']) == {'directus', 'akeneo', 'onix-sync', 'n8n', 'medusa', 'storefront'}
+    assert set(plan['components']) == {policy.COMPONENTS[name] for name in ('catalog', 'n8n', 'medusa', *policy.STORES)}
+    assert set(plan['pacts']) == {'n8n', *policy.STORES}
+
+
+def test_native_orchestration_changes_also_run_the_medusa_handoff():
+    plan = policy.plan_paths([policy.WEBHOOK.split('::')[0]])
+    assert plan['routes'] == ['akeneo-medusa-event', 'onix-event']
+    assert plan['scenarios'] == [policy.WEBHOOK]
+    assert {'medusa', 'storefront'} <= set(plan['services'])
+    assert 'test/quality' in plan['components']
+    assert set(plan['pacts']) == {'n8n', *policy.STORES}
+
+
+def test_akeneo_middleware_keeps_checkout_and_wishlist_protections():
+    plan = policy.plan_paths(['apps/libreria/backend/src/api/middlewares.ts'])
+    assert plan['routes'] == ['akeneo-medusa-event', 'checkout', 'onix-event', 'wishlist-schema']
+    assert set(plan['scenarios']) == {policy.WEBHOOK, *policy.CASES['checkout'], *policy.CASES['wishlist-schema']}
+    assert 'apps/libreria/mercadopago' in plan['components']
+    assert set(plan['pacts']) == {'n8n', *policy.STORES}
+
+
+@pytest.mark.parametrize('path', [
+    'src/api/admin/akeneo/webhook/unclassified.ts',
+    'src/jobs/reconcile-akeneo-product-updates-extra.ts',
+    'src/modules/akeneo-sync/migrations/Unclassified.ts',
+])
+def test_akeneo_handoff_classification_does_not_admit_unreviewed_surfaces(path):
+    assert policy.plan_paths(['apps/libreria/backend/' + path])['mode'] == 'blocked'
+
+
 def test_compose_change_reruns_every_route():
     plan = policy.plan_paths(['test/quality/compose.yaml'])
     assert plan['mode'] == 'integration'

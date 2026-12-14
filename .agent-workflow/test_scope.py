@@ -183,6 +183,15 @@ LITERARIA_LOCAL_CASES = (
 )
 
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
+AKENEO_MEDUSA_EVENT_SURFACES = {
+    'src/api/admin/akeneo/webhook/route.ts',
+    'src/api/admin/akeneo/webhook/verify-signature.ts',
+    'src/api/middlewares.ts',
+    'src/workflows/akeneo-sync/product-update-inbox.ts',
+    'src/jobs/reconcile-akeneo-product-updates.ts',
+    'src/subscribers/akeneo-product-update-queued.ts',
+    'src/scripts/provision-akeneo-product-update-inbox.ts',
+}
 SERVICES = {
     'literaria-local-native': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront'),
     'inventory-events': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
@@ -194,6 +203,7 @@ SERVICES = {
     'erp-channel': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
     'catalog': ('directus', 'akeneo', 'onix-sync'),
     'onix-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
+    'akeneo-medusa-event': ('directus', 'akeneo', 'onix-sync', 'n8n', 'medusa', 'storefront'),
     'used-event': ('directus', 'akeneo', 'onix-sync', 'medusa', 'n8n'),
     'thema-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
     'visual': ('directus', 'medusa', 'storefront'),
@@ -233,6 +243,7 @@ CASES = {
     'erp-channel': (ERP_VISIBILITY, ERP_NATIVE),
     'catalog': (CATALOG_TEST,),
     'onix-event': (WEBHOOK,),
+    'akeneo-medusa-event': (WEBHOOK,),
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
     'thema-event': (THEMA,),
     # An approved reference only counts once every visual page is compared against it.
@@ -405,6 +416,12 @@ def plan_paths(paths, read=None):
             apps.add('medusa')
             routes.add('checkout' if owner == 'literaria' and ('checkout' in rel or 'cart' in rel) else 'store-api')
             pacts.add(owner)
+        elif owner == 'medusa' and rel in AKENEO_MEDUSA_EVENT_SURFACES:
+            routes.add('akeneo-medusa-event')
+            if rel == 'src/api/middlewares.ts':
+                # Raw webhook handling shares registration with checkout and wishlist.
+                apps.add('payments')
+                routes.update(('checkout', 'wishlist-schema'))
         elif owner == 'medusa' and rel.startswith(('src/api/admin/erpnext/', 'src/workflows/inventory-book/')):
             apps.add('erp')
             routes.add('erp-channel')
@@ -504,6 +521,10 @@ def plan_paths(paths, read=None):
         return blocked('Falta clasificar: ' + ', '.join(unknown))
     if unexercised:
         return blocked('Flujo sin prueba que lo ejecute: ' + '; '.join(unexercised))
+    if 'akeneo-medusa-event' in routes:
+        routes.add('onix-event')
+        apps.update(('catalog', 'n8n', 'medusa', *STORES))
+        pacts.update(('n8n', *STORES))
     if 'wishlist-schema' in routes:
         apps.update(('medusa', *STORES))
         pacts.update(STORES)
