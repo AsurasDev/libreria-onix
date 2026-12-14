@@ -117,8 +117,25 @@ make qa-visual
 
 Una referencia inexistente falla. CI **no puede generar ni aprobar referencias**: `--update-visuals` se rechaza cuando `CI` está definido. Actualizar una captura por un fallo sin revisar la diferencia no cuenta como validación.
 
-Para sustituir referencias existentes, abrir un PR que solo cambie las PNG
-inventariadas y, si hace falta, documentación. El gate ejecuta las diez vistas.
+Cada tienda tiene sus propias referencias: las de Literaria están en la raíz de
+`test/quality/baselines/` y las de otra tienda en una carpeta con su nombre
+(`baselines/filosofica/`). `.agent-workflow/test_scope.py` asigna cada PNG a su
+tienda con `baseline_store` y solo admite las inventariadas en `VISUAL_REFERENCES`.
+
+Un PR que cambia el código del frontend de una tienda puede reemplazar en el
+mismo PR las referencias de **esa** tienda sin aprobación de la persona
+propietaria: el cambio visual es el efecto buscado y se revisa contra el diseño
+oficial (en Filosófica, [docs/design/filosofica/README.md](../../docs/design/filosofica/README.md)).
+Un cambio solo de documentación dentro del frontend no cuenta. Las primeras
+referencias de una tienda que aún no tiene ninguna se crean en el mismo PR que
+declara sus filas en `visual-requirements.json`, sin aprobación, porque no hay
+referencia previa con la que comparar.
+
+Cualquier otro cambio de referencias es inesperado: las de una tienda cuyo
+frontend no cambia en el PR (por ejemplo, por un cambio del backend o de otra
+tienda) o una referencia nueva de una tienda que ya tiene referencias. Para
+sustituirlas, abrir un PR que solo cambie las PNG existentes y, si hace falta,
+documentación. El gate ejecuta las vistas visuales.
 Tras revisar las capturas, la persona propietaria del repositorio añade la
 etiqueta `referencias-aprobadas` y comenta exactamente
 `/referencias-aprobadas <SHA completo del PR>` en la conversación de GitHub.

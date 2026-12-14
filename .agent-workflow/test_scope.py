@@ -211,10 +211,22 @@ SERVICES = {
 VISUAL_BASELINES = 'test/quality/baselines/'
 VISUAL_PAGE = 'test/quality/tests/visual/test_pages.py::test_visual_page'
 VISUAL_PAGES = ('home-/', 'catalog-/coleccion/todos', 'search-/busqueda?q=Atlas', 'cart-/bolsa', 'product-None')
+# Literaria keeps its original references at the root of the folder; every other
+# store keeps its own references in a subfolder named after it.
+VISUAL_STORE_FOLDERS = {'literaria': '', 'filosofica': 'filosofica/'}
 VISUAL_REFERENCES = {
-    VISUAL_BASELINES + page.split('-', 1)[0] + '-' + dimensions + '.png'
+    VISUAL_BASELINES + folder + page.split('-', 1)[0] + '-' + dimensions + '.png'
+    for folder in VISUAL_STORE_FOLDERS.values()
     for page in VISUAL_PAGES for dimensions in ('1280x900', '390x844')
 }
+VISUAL_MANIFEST = 'test/quality/visual-requirements.json'
+
+
+def baseline_store(path):
+    """Store whose storefront a versioned visual reference captures, or None."""
+    relative = path[len(VISUAL_BASELINES):]
+    folder = relative.rsplit('/', 1)[0] + '/' if '/' in relative else ''
+    return next((store for store, value in VISUAL_STORE_FOLDERS.items() if value == folder), None)
 CASES = {
     'literaria-local-native': LITERARIA_LOCAL_CASES,
     'inventory-events': (
@@ -353,6 +365,11 @@ def plan_paths(paths, read=None):
                 pacts.add('n8n')
             continue
         if path.startswith(VISUAL_BASELINES) and path.endswith('.png'):
+            apps.add('gate')
+            routes.add('visual')
+            continue
+        if path == VISUAL_MANIFEST:
+            # visual_coverage.py rejects rows removed or redefined against the base.
             apps.add('gate')
             routes.add('visual')
             continue
@@ -570,7 +587,6 @@ def impact_plan(root, base, head=None):
         return blocked('Modo de archivo documental no permitido: ' + ', '.join(names))
 
     baselines = {name for name in names if name.startswith(VISUAL_BASELINES)}
-    replacements = set()
     ranges = [(ancestor, head or 'HEAD')]
     if head is None:
         ranges.append(('HEAD',))
@@ -579,10 +595,8 @@ def impact_plan(root, base, head=None):
         for header, name in zip(raw[::2], raw[1::2]):
             old_mode, new_mode = header.lstrip(b':').split()[:2]
             path = os.fsdecode(name)
-            if path in baselines:
-                if old_mode != b'100644' or new_mode != b'100644':
-                    return blocked('Solo se pueden reemplazar referencias visuales existentes: ' + path)
-                replacements.add(path)
+            if path in baselines and (old_mode not in {b'000000', b'100644'} or new_mode != b'100644'):
+                return blocked('Solo se pueden crear o reemplazar referencias visuales: ' + path)
             if any(mode not in {b'000000', b'100644', b'100755'} for mode in (old_mode, new_mode)):
                 return blocked('Enlace o submódulo: ' + os.fsdecode(name))
             if old_mode != new_mode and b'100755' in (old_mode, new_mode):
@@ -592,9 +606,29 @@ def impact_plan(root, base, head=None):
             mode = os.lstat(os.path.join(root, os.fsdecode(value))).st_mode
             if not stat.S_ISREG(mode) or mode & 0o111:
                 return blocked('Modo de archivo no clasificado: ' + os.fsdecode(value))
-    if baselines and (baselines != replacements or not baselines <= VISUAL_REFERENCES
-                      or any(name not in baselines and not review_document(name) for name in names)):
-        return blocked('Las referencias visuales requieren un PR separado de solo PNG existentes y documentación')
+    approval = False
+    if baselines:
+        if not baselines <= VISUAL_REFERENCES:
+            return blocked('Referencia visual no inventariada: ' + ', '.join(sorted(baselines - VISUAL_REFERENCES)))
+        def at_base(path):
+            return subprocess.run(['git', '-C', str(root), 'cat-file', '-e', ancestor + ':' + path],
+                                  capture_output=True).returncode == 0
+        created = {name for name in baselines if not at_base(name)}
+        covered = {baseline_store(ref) for ref in VISUAL_REFERENCES if at_base(ref)}
+        # A store's references follow its own frontend: replacing them in the PR that
+        # changes that frontend's code is the intended effect, reviewed against the
+        # design. The first references of a store have nothing to regress against and
+        # must be declared in the manifest. Anything else is an unexpected change.
+        changed = {store for store in STORES for name in names
+                   if name.startswith(COMPONENTS[store] + '/') and not review_document(name)}
+        def follows_its_frontend(name):
+            store = baseline_store(name)
+            return store in changed or (name in created and store not in covered and VISUAL_MANIFEST in names)
+        if not all(map(follows_its_frontend, baselines)):
+            if created or any(name not in baselines and not review_document(name) for name in names):
+                return blocked('Las referencias visuales de una tienda sin cambios en su frontend requieren '
+                               'un PR separado de solo PNG existentes y documentación')
+            approval = True
     command = [sys.executable, '-', '--root', str(root), '--base', ancestor, '--output', 'json']
     if head:
         command += ['--head', head]
@@ -606,7 +640,7 @@ def impact_plan(root, base, head=None):
     if findings:
         return blocked('Protección de la base: ' + ', '.join(
             finding['path'] + ' (' + finding['rule'] + ')' for finding in findings))
-    if baselines:
+    if approval:
         result['baseline_approval'] = True
     return result
 
