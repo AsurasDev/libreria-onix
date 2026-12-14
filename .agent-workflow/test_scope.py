@@ -183,6 +183,13 @@ LITERARIA_LOCAL_CASES = (
 )
 
 CELESA_INTAKE = INTEGRATION + 'test_celesa_intake.py::test_csv_intake_routes_and_retries_through_real_n8n_and_erp'
+ERP_INVENTORY_EVENT = (
+    INTEGRATION + 'test_erp.py::test_erp_prices_and_inventory_reach_both_bookstores_through_n8n'
+)
+ERP_INVENTORY_DESTINATIONS = {
+    'apps/libreria/backend/src/api/admin/erpnext/snapshot/route.ts',
+    'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
+}
 AKENEO_MEDUSA_EVENT_SURFACES = {
     'src/api/admin/akeneo/webhook/route.ts',
     'src/api/admin/akeneo/webhook/verify-signature.ts',
@@ -201,6 +208,7 @@ SERVICES = {
     'checkout': ('directus', 'medusa', 'storefront'),
     'store-api': ('directus', 'medusa'),
     'erp-channel': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
+    'erp-inventory-event': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n'),
     'catalog': ('directus', 'akeneo', 'onix-sync'),
     'onix-event': ('directus', 'akeneo', 'onix-sync', 'n8n'),
     'akeneo-medusa-event': ('directus', 'akeneo', 'onix-sync', 'n8n', 'medusa', 'storefront'),
@@ -254,6 +262,7 @@ CASES = {
     'store-api': (EDITORIAL + 'test_real_price_and_stock_survive_a_native_cart_roundtrip',
                   'test/quality/tests/contracts/test_apis.py::test_store_prices_availability_and_catalog_visibility'),
     'erp-channel': (ERP_VISIBILITY, ERP_NATIVE),
+    'erp-inventory-event': (ERP_INVENTORY_EVENT,),
     'catalog': (CATALOG_TEST,),
     'onix-event': (WEBHOOK,),
     'akeneo-medusa-event': (WEBHOOK,),
@@ -267,6 +276,7 @@ CASES = {
 # .gitignore decides which untracked files the receipt fingerprint and the hooks see.
 # baseline-approval.yml requires a human label for regenerated visual references.
 HARNESS = {'Makefile', 'agent-risk.yml', '.githooks/pre-push', '.claude/settings.json', '.gitignore',
+           '.codex/agents/integraciones.toml',
            '.github/workflows/quality.yml', '.github/workflows/verify.yml',
            '.github/workflows/verify-full.yml', '.github/workflows/project-status.yml',
            '.github/workflows/baseline-approval.yml', '.github/workflows/dora.yml',
@@ -286,6 +296,7 @@ WORKFLOW_ROUTES = {
     'workflows/04-thema-clasificacion.json': 'thema-event',
     'workflows/05-celesa-intake.json': 'celesa-intake',
     'workflows/06-akeneo-medusa-events.json': 'akeneo-medusa-event',
+    'workflows/07-erpnext-book-inventory.json': 'erp-inventory-event',
 }
 
 
@@ -331,6 +342,8 @@ def plan_paths(paths, read=None):
     for path in sorted(set(paths)):
         if review_document(path):
             continue
+        if path in ERP_INVENTORY_DESTINATIONS:
+            routes.add('erp-inventory-event')
         if path in LITERARIA_LOCAL_SURFACES | SHARED_CATALOG_NATIVE_SURFACES:
             apps.update(('erp', 'medusa', 'literaria'))
             if path in SHARED_CATALOG_NATIVE_SURFACES:
@@ -352,6 +365,8 @@ def plan_paths(paths, read=None):
         if path.startswith('test/quality/docker/erpnext-'):
             apps.add('gate')
             routes.add('erp-channel')
+            if path == 'test/quality/docker/erpnext-entrypoint.sh':
+                routes.add('erp-inventory-event')
             continue
         if path in {node.split('::')[0] for nodes in CASES.values() for node in nodes}:
             apps.add('gate')
@@ -381,7 +396,8 @@ def plan_paths(paths, read=None):
             continue
         if path == 'test/quality/extras.py':
             apps.add('gate')
-            routes.update(('erp-channel', 'onix-event', 'used-event', 'thema-event', 'akeneo-medusa-event'))
+            routes.update(('erp-channel', 'onix-event', 'used-event', 'thema-event',
+                           'akeneo-medusa-event', 'erp-inventory-event'))
             continue
         if path == 'test/quality/scripts/fake-anthropic.mjs':
             # Stands in for Claude in the gate's n8n; only flow 04 talks to it.
@@ -493,6 +509,8 @@ def plan_paths(paths, read=None):
                                           'bookstore_imports/bookstore_imports/setup.py'}:
             apps.add('medusa')
             routes.add('erp-channel')
+            if rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py'}:
+                routes.add('erp-inventory-event')
             if rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py',
                        'bookstore_imports/bookstore_imports/bookstores.py',
                        'bookstore_imports/bookstore_imports/setup.py',
@@ -515,12 +533,15 @@ def plan_paths(paths, read=None):
             routes.update(('thema-event', 'onix-event'))
         elif owner == 'n8n' and rel == 'workflows/06-akeneo-medusa-events.json':
             routes.add('akeneo-medusa-event')
+        elif owner == 'n8n' and rel == 'workflows/07-erpnext-book-inventory.json':
+            routes.add('erp-inventory-event')
         elif owner == 'n8n' and rel in {'safe-start.mjs', 'Dockerfile'}:
             # Decide which versioned workflows are imported and active on every boot.
             apps.update(('catalog', 'medusa'))
             pacts.add('n8n')
             apps.add('erp')
-            routes.update(('onix-event', 'used-event', 'celesa-intake', 'akeneo-medusa-event'))
+            routes.update(('onix-event', 'used-event', 'celesa-intake', 'akeneo-medusa-event',
+                           'erp-inventory-event'))
         elif owner == 'catalog' and rel == 'schema/migrations/register-abada-extractor.sql':
             # The mapping enables Abada in the worker and feeds Directus → Akeneo.
             apps.add('enrichment')
@@ -557,6 +578,9 @@ def plan_paths(paths, read=None):
     if 'celesa-intake' in routes:
         apps.update(('erp', 'n8n', 'medusa', 'literaria'))
         pacts.add('literaria')
+    if 'erp-inventory-event' in routes:
+        apps.update(('erp', 'n8n', 'medusa', 'literaria', 'filosofica'))
+        pacts.update(('literaria', 'filosofica'))
     if 'local-inventory' in routes:
         apps.update(('erp', 'medusa', 'literaria', 'filosofica'))
         pacts.update(('literaria', 'filosofica'))
