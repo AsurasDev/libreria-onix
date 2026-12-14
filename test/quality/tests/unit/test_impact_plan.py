@@ -242,8 +242,8 @@ def test_every_versioned_workflow_declares_the_route_that_runs_it():
     folder = ROOT/'apps/integraciones/n8n/workflows'
     # Flow 02 is retired: safe-start deactivates it and n8n's own tests assert it.
     declared = {'workflows/' + path.name for path in folder.glob('*.json')} - {'workflows/02-akeneo-a-medusa.json'}
-    # The intake route is reserved by the policy PR before its implementation.
-    reserved = {'workflows/05-celesa-intake.json'} - declared
+    # New workflows receive their impact rule before their implementation PR.
+    reserved = {'workflows/06-akeneo-medusa-events.json'} - declared
     assert declared == set(policy.WORKFLOW_ROUTES) - reserved
 
 
@@ -309,10 +309,10 @@ def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missi
 def test_n8n_boot_selects_every_workflow_it_activates(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
-    assert plan['routes'] == ['celesa-intake', 'onix-event', 'used-event']
-    assert plan['pacts'] == ['literaria', 'n8n']
+    assert plan['routes'] == ['akeneo-medusa-event', 'celesa-intake', 'onix-event', 'used-event']
+    assert set(plan['pacts']) == {'n8n', *policy.STORES}
     assert set(plan['components']) == {
-        'apps/integraciones/n8n', 'apps/catalogo-libros', 'apps/libreria/backend', 'apps/inventario', 'apps/libreria/frontends/literaria',
+        policy.COMPONENTS[name] for name in ('n8n', 'catalog', 'medusa', 'erp', *policy.STORES)
     }
 
 
@@ -512,6 +512,26 @@ def test_native_orchestration_changes_also_run_the_medusa_handoff():
     assert {'medusa', 'storefront'} <= set(plan['services'])
     assert 'test/quality' in plan['components']
     assert set(plan['pacts']) == {'n8n', *policy.STORES}
+
+
+def test_akeneo_relay_requires_its_exact_webhook_and_selects_the_medusa_handoff():
+    workflow = 'apps/integraciones/n8n/workflows/06-akeneo-medusa-events.json'
+    scenario = policy.WEBHOOK.split('::')[0]
+    hook = 'akeneo-medusa-events-v1'
+    files = {workflow: flow(hook), scenario: "post('/webhook/onix-directus-akeneo-v1')"}
+    blocked = policy.plan_paths([workflow], reader(files))
+    assert blocked['mode'] == 'blocked'
+    assert f'akeneo-medusa-event dispara /webhook/{hook}' in blocked['reasons'][0]
+
+    files[scenario] += f"\npost('/webhook/{hook}')"
+    plan = policy.plan_paths([workflow], reader(files))
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['akeneo-medusa-event', 'onix-event']
+    assert plan['scenarios'] == [policy.WEBHOOK]
+    assert set(plan['services']) == {'directus', 'akeneo', 'onix-sync', 'n8n', 'medusa', 'storefront'}
+    assert set(plan['components']) == {policy.COMPONENTS[name] for name in ('n8n', 'catalog', 'medusa', *policy.STORES)}
+    assert set(plan['pacts']) == {'n8n', *policy.STORES}
+    assert 'akeneo-medusa-event' in policy.plan_paths(['test/quality/extras.py'])['routes']
 
 
 def test_akeneo_middleware_keeps_checkout_and_wishlist_protections():
