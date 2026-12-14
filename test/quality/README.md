@@ -212,7 +212,7 @@ El hook no reemplaza otros hooks existentes: el instalador se detiene si encuent
 
 1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
 2. `.github/workflows/quality.yml` conserva la validación automática para PR a ramas distintas de `main` y `develop`. Las suites locales no necesitan credenciales productivas.
-3. Los rulesets de `main` y `develop` exigen un PR. El workflow de publicación fusiona los PR internos listos con el SHA exacto de la cabecera.
+3. Los rulesets de `main` y `develop` exigen un PR. La automatización local fusiona los PR internos listos con el SHA exacto y la cuenta enlazada a Railway.
 4. Ejecuta el gate local antes de abrir el PR y conserva el borrador hasta que el cambio esté listo, incluidas las aprobaciones de referencias visuales que correspondan. Consulta [AGENTS.md](../../AGENTS.md).
 5. Para una ejecución global manual, usar **Actions → verify-full → Run workflow** o `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. El comando recalcula la cobertura global y ejecuta la suite Docker completa.
 
