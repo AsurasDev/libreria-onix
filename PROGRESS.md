@@ -1,5 +1,14 @@
 # PROGRESS
 
+### Skill general Celesa en implementación — 14 de diciembre de 2026
+
+Seguimiento verificado: [#227](https://github.com/AsurasDev/libreria-onix/issues/227), abierta / In Progress en Librerías Leviathan. Checkout aislado `codex/incorporar-editorial-celesa`, base `a548a3f`; no se modifican los cambios ajenos de la raíz ni el gate de la sesión de webhook Akeneo.
+
+Creada `.agents/skills/incorporar-editorial-celesa/SKILL.md` con dos referencias Markdown. Exige issue antes de implementar, CSV manual, asociación editorial/destinos en ERPNext, integración/extractor y primer resultado público por tienda. Conserva filas rechazadas, metadatos curados, stock local, idempotencia y la skill específica existente. Documenta que el intake automático actual reconcilia catálogo completo: no cargar CSV parcial o de cobertura desconocida por ese camino ni retirar un ISBN presente solo porque su fila fue rechazada. Las futuras tiendas deben existir y admitir el catálogo; la skill no las crea.
+
+Validación estructural 0, trece referencias locales correctas, diff-check 0 y `make verify-quick BASE=origin/develop` 0 documental (pruebas de aplicación no aplicables). Revisión manual de ocho recorridos, sin fingir E2E. Informe `docs/validaciones/skill-incorporar-editorial-celesa-2026-12-14.md`. Siguiente paso exacto: commit, gate documental, wrapper PR a develop y auto-merge protegido tras comprobar SHA/reglas/checks. No se inició ninguna importación ni escritura productiva; #198 ya cerró en el checkout principal, #217 sigue aparte.
+
+
 ### #198: #223 fusionado; volver a validar el ACK sobre la base nueva — 12 de diciembre, 16:25 Bogotá
 
 El PR preparatorio223 se fusionó a develop en e1abb517c9faefe30df24485d4ca0b38452840c3, después de quality-gate, unit-coverage-90 y verify-pr SUCCESS sobre6721e6f. Quick668 y gate668/cobertura0; se creó por wrapper con recibo vigente. La clasificación conserva los25 recorridos nativos completos y ambos Pact. No modificó aplicaciones ni inventario.
