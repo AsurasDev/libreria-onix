@@ -41,8 +41,8 @@ def test_changed_application_boundaries_select_observable_scenarios(monkeypatch)
         ('apps/libreria/frontends/literaria/src/app/page.tsx', 'integration', ['store-api']),
         ('apps/libreria/backend/src/workflows/inventory-book/sources.ts', 'integration', ['erp-channel']),
         ('apps/integraciones/n8n/workflows/01-onix-a-akeneo.json', 'integration', ['onix-event']),
-        ('apps/inventario/scripts/commerce_bridge.py', 'integration', ['celesa-intake','erp-channel']),
-        ('test/quality/tests/integration/test_erp.py', 'integration', ['erp-channel']),
+        ('apps/inventario/scripts/commerce_bridge.py', 'integration', ['celesa-intake','erp-channel','erp-inventory-event']),
+        ('test/quality/tests/integration/test_erp.py', 'integration', ['erp-channel','erp-inventory-event']),
         ('.github/workflows/quality.yml', 'component', []),
         ('apps/catalogo-libros/src/catalog-fixtures.mjs', 'integration', ['onix-event']),
     ):

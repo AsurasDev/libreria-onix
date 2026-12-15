@@ -218,7 +218,10 @@ def test_enrichment_runtime_stays_inside_its_component(path):
 def test_boundaries_select_their_observable_effect(path, route):
     plan = policy.plan_paths([path], read=policy.working_tree_reader(ROOT))
     intake_boundary = path.endswith(('/setup.py', '/catalog.py', '/server.mjs', '/commerce_bridge.py'))
-    routes = sorted({route, 'celesa-intake'} if intake_boundary else {route})
+    routes = {route, 'celesa-intake'} if intake_boundary else {route}
+    if path.endswith('/commerce_bridge.py'):
+        routes.add('erp-inventory-event')
+    routes = sorted(routes)
     assert plan['mode'] == 'integration' and plan['routes'] == routes
     assert plan['scenarios'] == sorted({case for name in routes for case in policy.CASES[name]})
     assert ('storefront' in plan['services']) == ('celesa-intake' in routes)
@@ -243,7 +246,7 @@ def test_every_versioned_workflow_declares_the_route_that_runs_it():
     # Flow 02 is retired: safe-start deactivates it and n8n's own tests assert it.
     declared = {'workflows/' + path.name for path in folder.glob('*.json')} - {'workflows/02-akeneo-a-medusa.json'}
     # New workflows receive their impact rule before their implementation PR.
-    reserved = {'workflows/06-akeneo-medusa-events.json'} - declared
+    reserved = {'workflows/07-erpnext-book-inventory.json'} - declared
     assert declared == set(policy.WORKFLOW_ROUTES) - reserved
 
 
@@ -309,7 +312,7 @@ def test_working_tree_reader_defaults_to_the_repository_root_and_tolerates_missi
 def test_n8n_boot_selects_every_workflow_it_activates(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
-    assert plan['routes'] == ['akeneo-medusa-event', 'celesa-intake', 'onix-event', 'used-event']
+    assert plan['routes'] == ['akeneo-medusa-event', 'celesa-intake', 'erp-inventory-event', 'onix-event', 'used-event']
     assert set(plan['pacts']) == {'n8n', *policy.STORES}
     assert set(plan['components']) == {
         policy.COMPONENTS[name] for name in ('n8n', 'catalog', 'medusa', 'erp', *policy.STORES)
@@ -338,8 +341,8 @@ def test_known_harness_change_and_mixed_frontiers():
     assert policy.plan_paths(['apps/libreria/.gitignore'])['mode'] == 'blocked'
     paths = ['apps/inventario/scripts/commerce_bridge.py','apps/integraciones/n8n/workflows/01-onix-a-akeneo.json']
     plan = policy.plan_paths(paths+paths, read=policy.working_tree_reader(ROOT))
-    assert plan['routes'] == ['celesa-intake','erp-channel','onix-event']
-    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 4
+    assert plan['routes'] == ['celesa-intake','erp-channel','erp-inventory-event','onix-event']
+    assert len(plan['scenarios']) == len(set(plan['scenarios'])) == 5
     assert 'storefront' in plan['services']
 
 
@@ -381,8 +384,11 @@ def test_database_and_inventory_workflow_changes_keep_full_validation():
     ):
         plan = policy.plan_paths([path])
         if path in policy.LITERARIA_LOCAL_SURFACES | policy.SHARED_CATALOG_NATIVE_SURFACES:
-            assert plan['routes'] == ['celesa-intake', 'erp-channel', 'inventory-events', 'literaria-local-native']
-            assert len(plan['scenarios']) == 25
+            routes = {'celesa-intake', 'erp-channel', 'inventory-events', 'literaria-local-native'}
+            if path in policy.ERP_INVENTORY_DESTINATIONS:
+                routes.add('erp-inventory-event')
+            assert set(plan['routes']) == routes
+            assert len(plan['scenarios']) == 25 + int(path in policy.ERP_INVENTORY_DESTINATIONS)
         else:
             assert plan['routes'] == ['erp-channel', 'local-inventory']
 
@@ -600,8 +606,11 @@ def test_local_inventory_selects_its_declared_native_contract(path):
     assert plan['mode'] == 'integration'
     if path in policy.LITERARIA_LOCAL_SURFACES | policy.SHARED_CATALOG_NATIVE_SURFACES:
         assert set(policy.LITERARIA_LOCAL_CASES) <= set(plan['scenarios'])
-        assert len(plan['scenarios']) == 25
-        assert set(plan['pacts']) == ({'literaria', 'filosofica'} if path in policy.SHARED_CATALOG_NATIVE_SURFACES else {'literaria'})
+        assert len(plan['scenarios']) == 25 + int(path in policy.ERP_INVENTORY_DESTINATIONS)
+        storefronts = {'literaria'}
+        if path in policy.SHARED_CATALOG_NATIVE_SURFACES | policy.ERP_INVENTORY_DESTINATIONS:
+            storefronts.add('filosofica')
+        assert set(plan['pacts']) == storefronts
         assert {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'} == set(plan['services'])
     else:
         assert 'local-inventory' in plan['routes']
@@ -687,8 +696,46 @@ def test_native_erp_test_keeps_the_existing_channel_and_copy_checks():
     plan = policy.plan_paths(['test/quality/tests/integration/test_erp.py'])
     assert plan['mode'] == 'integration'
     assert 'erp-channel' in plan['routes']
-    assert {policy.ERP_NATIVE, policy.ERP_VISIBILITY} <= set(plan['scenarios'])
+    assert {policy.ERP_NATIVE, policy.ERP_VISIBILITY, policy.ERP_INVENTORY_EVENT} <= set(plan['scenarios'])
     assert {'erpnext', 'directus', 'medusa'} <= set(plan['services'])
+
+
+def test_erp_relay_requires_its_webhook_and_selects_both_body_destinations():
+    workflow = 'apps/integraciones/n8n/workflows/07-erpnext-book-inventory.json'
+    scenario = policy.ERP_INVENTORY_EVENT.split('::')[0]
+    hook = 'erpnext-book-inventory-v1'
+    files = {workflow: flow(hook), scenario: "post('/webhook/segundazo-inventory-v1')"}
+    blocked = policy.plan_paths([workflow], reader(files))
+    assert blocked['mode'] == 'blocked'
+    assert f'erp-inventory-event dispara /webhook/{hook}' in blocked['reasons'][0]
+
+    files[scenario] += f"\npost('/webhook/{hook}')"
+    plan = policy.plan_paths([workflow], reader(files))
+    assert plan['routes'] == ['erp-inventory-event']
+    assert plan['scenarios'] == [policy.ERP_INVENTORY_EVENT]
+    assert set(plan['services']) == {'directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n'}
+    assert set(plan['components']) == {policy.COMPONENTS[name] for name in ('erp', 'n8n', 'medusa', 'literaria', 'filosofica')}
+    assert plan['pacts'] == ['filosofica', 'literaria']
+
+
+@pytest.mark.parametrize('path', [
+    'apps/inventario/scripts/commerce_bridge.py',
+    'apps/inventario/scripts/commerce_api.py',
+    'apps/libreria/backend/src/api/admin/erpnext/snapshot/route.ts',
+    'apps/libreria/backend/src/api/admin/erpnext/local-snapshot/route.ts',
+    'test/quality/extras.py',
+    'test/quality/docker/erpnext-entrypoint.sh',
+])
+def test_erp_inventory_boundary_keeps_the_native_and_n8n_paths(path):
+    plan = policy.plan_paths([path])
+    assert {'erp-channel', 'erp-inventory-event'} <= set(plan['routes'])
+    assert {policy.ERP_NATIVE, policy.ERP_INVENTORY_EVENT} <= set(plan['scenarios'])
+
+
+def test_integrations_agent_is_classified_as_project_harness():
+    plan = policy.plan_paths(['.codex/agents/integraciones.toml'])
+    assert plan['mode'] == 'component' and plan['coverage'] == ['gate']
+    assert policy.plan_paths(['.codex/agents/desconocido.toml'])['mode'] == 'blocked'
 
 
 def test_wishlist_schema_recovery_exercises_native_auth_origins_interest_and_tenant_boundaries():
@@ -727,7 +774,7 @@ def test_current_local_endpoint_and_tests_cover_every_existing_local_case(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
     assert len(policy.LITERARIA_LOCAL_CASES) == 22
-    assert len(plan['scenarios']) == 25
+    assert len(plan['scenarios']) == 25 + int(path in policy.ERP_INVENTORY_DESTINATIONS)
     actual = set()
     for file in ('test_local_inventory.py', 'test_local_supply.py', 'test_local_journey.py'):
         rel = 'test/quality/tests/integration/' + file
