@@ -5,7 +5,7 @@ separately idempotent so that a network failure can safely retry the next pass.
 import os,json,time,hashlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 import frappe
 from commerce_policy import isbn13,projected_stock,suggested_price
 from daily_fx import daily_fx
@@ -153,6 +153,51 @@ def medusa_sessions(targets):
     return list(sessions.values())
 
 
+def inventory_relays(heartbeat, env=None):
+    env = os.environ if env is None else env
+    configured = env.get('ERP_INVENTORY_RELAY_STORES', '').strip()
+    if not configured:
+        return {}
+    stores = {store.strip() for store in configured.split(',')}
+    if not stores <= {'literaria', 'filosofica'}:
+        raise ValueError('ERP_INVENTORY_RELAY_STORES admite literaria y filosofica.')
+
+    url = env.get('N8N_ERP_INVENTORY_WEBHOOK_URL', '').strip()
+    token = env.get('N8N_ERP_INVENTORY_WEBHOOK_TOKEN', '')
+    try:
+        endpoint = urlsplit(url)
+        valid_url = (endpoint.scheme in {'http', 'https'} and endpoint.hostname and endpoint.port != 0 and
+                     endpoint.path not in {'', '/'} and endpoint.username is None and endpoint.password is None and
+                     not endpoint.query and not endpoint.fragment and url.isprintable() and
+                     not any(c.isspace() for c in url))
+    except ValueError:
+        valid_url = False
+    if not valid_url:
+        raise ValueError('N8N_ERP_INVENTORY_WEBHOOK_URL debe ser una URL HTTP(S) de webhook válida.')
+    if not token or not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
+        raise ValueError('N8N_ERP_INVENTORY_WEBHOOK_TOKEN debe contener un token sin espacios.')
+
+    api = API(f'{endpoint.scheme}://{endpoint.netloc}')
+    api.token = token
+    api.heartbeat = heartbeat
+    return {store: (api, endpoint.path) for store in stores}
+
+
+def send_inventory_snapshot(medusa, relay, bookstore, kind, payload):
+    if relay is None:
+        path = '/admin/erpnext/local-snapshot' if kind == 'local' else '/admin/erpnext/snapshot'
+        return medusa.call(path, 'POST', payload)
+    api, path = relay
+    response = api.post_confirmed_snapshot(path, {
+        'bookstore_id': bookstore, 'snapshot_kind': kind, 'snapshot': payload,
+    })
+    result = response.get('result') if isinstance(response, dict) else None
+    if (not isinstance(result, dict) or not isinstance(result.get('status'), str) or not result['status'] or
+            not isinstance(result.get('inventoryItemId'), str) or not result['inventoryItemId']):
+        raise RuntimeError('El webhook n8n no devolvió el resultado de inventario de Medusa.')
+    return response
+
+
 _next_fx_attempt=0
 
 # Native ERP database state, not an in-memory/Redis cursor lost on a restart.
@@ -224,6 +269,7 @@ def cycle(heartbeat=None):
     # Publish acknowledgments only after native deliveries are durable. Otherwise
     # a later HTTP failure rolls back ERP stock after Medusa accepted its balance.
     frappe.db.commit()
+    relays = inventory_relays(heartbeat)
     for session in sessions:
         session['locations']=session['api'].call('/admin/stock-locations')['stock_locations']
         session['location']=next(x['id'] for x in session['locations'] if x['name']=='warehouse-co')
@@ -243,11 +289,12 @@ def cycle(heartbeat=None):
             session=by_store[store];medusa=session['api']
             payload=snapshot(item,session['location'])
             ensure_book(directus,payload['isbn'])
-            result=medusa.call('/admin/erpnext/snapshot','POST',payload)
+            relay = relays.get(store)
+            result=send_inventory_snapshot(medusa,relay,store,'standard',payload)
             if result['result']['status']=='error': raise RuntimeError('Medusa rechazó reconciliación de '+code)
             local=local_snapshot(item,session['locations'])
             if local:
-                local_result=medusa.call('/admin/erpnext/local-snapshot','POST',local)
+                local_result=send_inventory_snapshot(medusa,relay,store,'local',local)
                 if local_result['result']['status']=='error': raise RuntimeError('Medusa rechazó variante local de '+code)
             acknowledge_item(scope,code,ordered_store)
         except Exception as error:

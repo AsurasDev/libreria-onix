@@ -1,0 +1,287 @@
+{
+  "id": "LibreriaErpInventory07",
+  "name": "07 · Precios e inventario ERPNext a Medusa",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "erpnext-book-inventory-v1",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b7000000-0000-4000-8000-000000000001",
+      "name": "Recibir snapshot de ERPNext",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "d3a4a71d-0029-4e6f-995e-18a10cdb08ae",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ErpInventoryIngress07",
+          "name": "ERPNext · Inventario webhook"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const envelope = $json.body;\nconst invalid = [{ json: {} }];\nif (!envelope || !['literaria', 'filosofica'].includes(envelope.bookstore_id) ||\n    !['standard', 'local'].includes(envelope.snapshot_kind)) return invalid;\n\nconst { bookstore_id, snapshot_kind, snapshot } = envelope;\nif (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return invalid;\n\nif (snapshot_kind === 'local') {\n  if (bookstore_id !== 'literaria' ||\n      (snapshot.bookstore_id !== undefined && snapshot.bookstore_id !== bookstore_id)) return invalid;\n} else {\n  const sku = bookstore_id === 'literaria' ? snapshot.isbn : `filosofica-${snapshot.isbn}`;\n  if (snapshot.bookstore_id !== bookstore_id || snapshot.book_condition !== 'new' ||\n      (snapshot.sku && snapshot.sku !== sku)) return invalid;\n}\n\nreturn [{ json: { bookstore_id, snapshot_kind, snapshot } }];"
+      },
+      "id": "b7000000-0000-4000-8000-000000000002",
+      "name": "Validar librería y snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.bookstore_id === 'literaria' ? 0 : ($json.bookstore_id === 'filosofica' ? 1 : 2) }}"
+      },
+      "id": "b7000000-0000-4000-8000-000000000003",
+      "name": "Elegir destino autorizado",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ERP_INVENTORY_MEDUSA_LITERARIA_URL.replace(/\\/+$/, '') + ($json.snapshot_kind === 'local' ? '/admin/erpnext/local-snapshot' : '/admin/erpnext/snapshot') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.snapshot) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          },
+          "timeout": 38000
+        }
+      },
+      "id": "b7000000-0000-4000-8000-000000000004",
+      "name": "Conciliar en Literaria",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        660,
+        -180
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ErpInventoryLiteraria07",
+          "name": "ERPNext · Medusa Literaria"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ERP_INVENTORY_MEDUSA_FILOSOFICA_URL.replace(/\\/+$/, '') + '/admin/erpnext/snapshot' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.snapshot) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          },
+          "timeout": 38000
+        }
+      },
+      "id": "b7000000-0000-4000-8000-000000000005",
+      "name": "Conciliar en Filosófica",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ErpInventoryFilosofica07",
+          "name": "ERPNext · Medusa Filosófica"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "b7000000-0000-4000-8000-000000000006",
+      "name": "Devolver respuesta de Medusa",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\":\"Snapshot ERPNext inválido para esta librería.\"}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "b7000000-0000-4000-8000-000000000007",
+      "name": "Rechazar snapshot inválido",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\":\"Medusa no está disponible.\"}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "b7000000-0000-4000-8000-000000000008",
+      "name": "Responder si Medusa no está disponible",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Recibir snapshot de ERPNext": {
+      "main": [
+        [
+          {
+            "node": "Validar librería y snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar librería y snapshot": {
+      "main": [
+        [
+          {
+            "node": "Elegir destino autorizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elegir destino autorizado": {
+      "main": [
+        [
+          {
+            "node": "Conciliar en Literaria",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conciliar en Filosófica",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rechazar snapshot inválido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conciliar en Literaria": {
+      "main": [
+        [
+          {
+            "node": "Devolver respuesta de Medusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder si Medusa no está disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conciliar en Filosófica": {
+      "main": [
+        [
+          {
+            "node": "Devolver respuesta de Medusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder si Medusa no está disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -14,6 +14,7 @@ COPY workflows/03-segundazo-inventory.json /opt/libreria-onix/03-segundazo-inven
 COPY workflows/04-thema-clasificacion.json /opt/libreria-onix/04-thema-clasificacion.json
 COPY workflows/05-celesa-intake.json /opt/libreria-onix/05-celesa-intake.json
 COPY workflows/06-akeneo-medusa-events.json /opt/libreria-onix/06-akeneo-medusa-events.json
+COPY workflows/07-erpnext-book-inventory.json /opt/libreria-onix/07-erpnext-book-inventory.json
 RUN chmod +x /usr/local/bin/railway-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/railway-entrypoint.sh"]

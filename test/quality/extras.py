@@ -1,5 +1,5 @@
 """Optional real services. No mocked Akeneo/ERPNext is counted as integration."""
-import json, re, subprocess, time
+import base64, json, re, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -32,6 +32,9 @@ THEMA_RESTART_CASE = ('test/quality/tests/integration/test_orchestration.py::'
 NATIVE_AKENEO_WEBHOOK_QA_SECRET = 'quality-native-akeneo-local-only'
 AKENEO_MEDUSA_QA_WEBHOOK = 'http://n8n:5678/webhook/akeneo-medusa-events-v1'
 AKENEO_MEDUSA_WORKFLOW_ID = 'LibreriaAkeneoMedusaEvents'
+ERP_INVENTORY_QA_TOKEN = 'quality-erp-inventory-relay-local-only'
+ERP_INVENTORY_QA_WEBHOOK = 'http://n8n:5678/webhook/erpnext-book-inventory-v1'
+ERP_INVENTORY_WORKFLOW_ID = 'LibreriaErpInventory07'
 # The execution stores references using flatted. Read only the two node outputs
 # needed for correlation, omitting the stored webhook headers.
 THEMA_ACCEPTED = """
@@ -328,7 +331,76 @@ def verify_thema_restart(compose, state, include_medusa, *, native_akeneo=False)
                 followup_ready.write_text('falló')
 
 
-def prepare_orchestration(compose, include_used=True, *, state=None, native_akeneo=False):
+def prepare_erp_inventory_workflow(compose, root, state):
+    """Provision native QA Medusa keys for the unmodified workflow and private import."""
+    script = state/'erp-inventory-fixture.cjs'
+    keys = state/'erp-inventory-keys.json'
+    script.write_text("""
+const fs = require('node:fs')
+const { createRequire } = require('node:module')
+const serverRequire = createRequire('/server/package.json')
+const { ContainerRegistrationKeys, Modules } = serverRequire('@medusajs/framework/utils')
+const { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow, linkSalesChannelsToStockLocationWorkflow } =
+  serverRequire('@medusajs/medusa/core-flows')
+exports.default = async ({ container }) => {
+  const channelId = 'sc_quality_filosofica'
+  if (process.env.QUALITY_TEST_ENV !== 'docker-local-only' ||
+      new URL(process.env.DATABASE_URL).hostname !== 'medusa-db' ||
+      process.env.FILOSOFICA_SALES_CHANNEL_ID !== channelId) throw Error('Medusa ERP inventory fixture requires local QA')
+  const sales = container.resolve(Modules.SALES_CHANNEL)
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const [channel] = await sales.listSalesChannels({ id: channelId })
+  if (!channel) await sales.createSalesChannels({ id: channelId, name: 'Filosofica QA ERP' })
+  const { data: [location] } = await query.graph({
+    entity: 'stock_location', fields: ['id', 'sales_channels.id'], filters: { name: 'warehouse-co' },
+  })
+  if (!location.sales_channels.some(channel => channel.id === channelId)) {
+    await linkSalesChannelsToStockLocationWorkflow(container).run({ input: { id: location.id, add: [channelId] } })
+  }
+  const [admin] = await container.resolve(Modules.USER).listUsers({ email: 'admin@example.com' })
+  const { result: [literaria, filosofica, publicKey] } = await createApiKeysWorkflow(container).run({ input: {
+    api_keys: [
+      { title: 'QA ERP Medusa Literaria', type: 'secret', created_by: admin.id },
+      { title: 'QA ERP Medusa Filosofica', type: 'secret', created_by: admin.id },
+      { title: 'QA ERP Store Filosofica', type: 'publishable', created_by: admin.id },
+    ],
+  } })
+  await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: publicKey.id, add: [channelId] } })
+  fs.writeFileSync('/runtime/erp-inventory-keys.json', JSON.stringify({
+    literaria: literaria.token, filosofica: filosofica.token,
+  }), { mode: 0o600 })
+  fs.writeFileSync('/runtime/erp-inventory-public-fixture.json', JSON.stringify({
+    filosofica_publishable_key: publicKey.token, filosofica_sales_channel_id: channelId,
+  }), { mode: 0o644 })
+}
+""")
+    try:
+        compose('exec', '-T', 'medusa', 'npx', 'medusa', 'exec', '/runtime/erp-inventory-fixture.cjs')
+        native_keys = json.loads(read_private_runtime(compose, '/runtime/erp-inventory-keys.json'))
+        if not all(native_keys.get(store, '').startswith('sk_') for store in ('literaria', 'filosofica')):
+            raise RuntimeError('Faltan claves API nativas de Medusa QA')
+        if native_keys['literaria'] == native_keys['filosofica']:
+            raise RuntimeError('Cada tienda debe usar una clave API de Medusa QA distinta')
+        credentials = [
+            {'id': 'ErpInventoryIngress07', 'name': 'ERPNext · Inventario webhook', 'type': 'httpHeaderAuth',
+             'data': {'name': 'Authorization', 'value': f'Bearer {ERP_INVENTORY_QA_TOKEN}'}},
+        ]
+        for store in ('Literaria', 'Filosofica'):
+            value = base64.b64encode((native_keys[store.lower()] + ':').encode()).decode()
+            credentials.append({
+                'id': f'ErpInventory{store}07', 'name': f'ERPNext · Medusa {store}', 'type': 'httpHeaderAuth',
+                'data': {'name': 'Authorization', 'value': f'Basic {value}'},
+            })
+        compose(*N8N_STDIN_IMPORT, 'import:credentials', input=json.dumps(credentials).encode())
+    finally:
+        keys.unlink(missing_ok=True)
+        script.unlink(missing_ok=True)
+    workflow = root/'apps/integraciones/n8n/workflows/07-erpnext-book-inventory.json'
+    compose(*N8N_STDIN_IMPORT, 'import:workflow', input=workflow.read_bytes())
+    compose('run', '--rm', '-T', '--no-deps', 'n8n', 'publish:workflow', '--id='+ERP_INVENTORY_WORKFLOW_ID)
+
+
+def prepare_orchestration(compose, include_used=True, *, state=None, native_akeneo=False, erp_inventory=False):
     root = Path(__file__).resolve().parents[2]
     state = state or root/'.local-quality'
     overlay = state/'durable-thema-compose.json'
@@ -354,6 +426,8 @@ def prepare_orchestration(compose, include_used=True, *, state=None, native_aken
         relay = root/'apps/integraciones/n8n/workflows/06-akeneo-medusa-events.json'
         compose(*N8N_STDIN_IMPORT, 'import:workflow', input=relay.read_bytes())
         compose('run','--rm','-T','--no-deps','n8n','publish:workflow','--id='+AKENEO_MEDUSA_WORKFLOW_ID)
+    if erp_inventory:
+        prepare_erp_inventory_workflow(compose, root, state)
     compose('-f',str(overlay),'--profile','orchestration','up','-d','--wait','--wait-timeout','300','n8n')
     compose('run','--rm','-T','--no-deps','tools','npm','run','provision:n8n-webhook')
     verify_thema_restart(compose, state, include_used, native_akeneo=native_akeneo)

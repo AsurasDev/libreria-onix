@@ -118,5 +118,10 @@ el despacho crea la salida nativa, sin descontar dos veces. La cancelación prev
 a la entrega libera la reserva. Las devoluciones posteriores a una entrega y
 las órdenes de compra al proveedor requieren gestión explícita.
 
+Los envíos de precio e inventario de Literaria y Filosófica pasan por el flujo
+07 de n8n al incluir la librería en `ERP_INVENTORY_RELAY_STORES`. ERPNext conserva
+el cálculo de precios y saldos y confirma el artículo después de recibir la
+respuesta de Medusa. [Activación del flujo](../../docs/operacion.md#enviar-precios-e-inventario-de-erpnext-a-medusa-por-n8n).
+
 Pruebas y evidencia: `../test/integracion/pool/README.md`.
 Los artículos `E2E-*` y sus movimientos son datos de prueba conservados para auditoría.

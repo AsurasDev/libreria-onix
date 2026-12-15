@@ -20,4 +20,11 @@ runuser -u frappe -- env/bin/python /opt/libreria/setup_fx.py
 runuser -u frappe -- bench --site frontend install-app bookstore_imports
 runuser -u frappe -- bench --site frontend execute bookstore_imports.setup.install
 runuser -u frappe -- bench --site frontend enable-scheduler
-exec env/bin/supervisord -c /etc/bookstore-supervisord.conf
+supervisor_config=/etc/bookstore-supervisord.conf
+if [[ -n "${ERP_INVENTORY_RELAY_STORES:-}" ]]; then
+    # Expose only the native commerce worker's sanitized log to the QA runner.
+    sed '/^\[program:commerce\]/,$ s#stdout_logfile=/dev/fd/1#stdout_logfile=/home/frappe/frappe-bench/logs/commerce-relay.log#' \
+        "$supervisor_config" > logs/quality-supervisord.conf
+    supervisor_config=logs/quality-supervisord.conf
+fi
+exec env/bin/supervisord -c "$supervisor_config"

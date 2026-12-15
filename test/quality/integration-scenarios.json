@@ -15,6 +15,7 @@
     {"id":"editorial-registration-cart-preservation","nodeid":"test/quality/tests/integration/test_editorial.py::test_new_registration_preserves_all_guest_lines_and_restores_the_same_cart","dimension":"idempotency","critical":true,"paths":["core","directus-medusa","medusa-storefront","catalog","full"]},
 
     {"id":"erp-native-item","nodeid":"test/quality/tests/integration/test_erp.py::test_erp_native_item_creates_one_pending_book_and_inventory_without_inventing_bibliography","dimension":"success","critical":true,"paths":["erp-medusa","full"]},
+    {"id":"erp-inventory-n8n-relay","nodeid":"test/quality/tests/integration/test_erp.py::test_erp_prices_and_inventory_reach_both_bookstores_through_n8n","dimension":"idempotency","critical":true,"paths":["full"]},
     {"id":"erp-full-chain","nodeid":"test/quality/tests/integration/test_erp.py::test_full_chain_to_purchase_reservation_fulfillment_and_idempotency[chromium]","dimension":"idempotency","critical":true,"paths":["full"]},
 
     {"id":"inventory-role-denied","nodeid":"test/quality/tests/integration/test_local_inventory.py::test_local_csv_rejects_users_without_inventory_role_without_side_effects","dimension":"auth","critical":true,"paths":["erp-medusa","full"]},

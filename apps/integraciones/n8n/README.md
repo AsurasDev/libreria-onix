@@ -16,6 +16,14 @@ El modelo de datos y los sincronizadores están en
 | `workflows/02-akeneo-a-medusa.json` | Desactivado | Marcador del flujo retirado; solo tiene disparador manual y no hace llamadas HTTP |
 | `workflows/04-thema-clasificacion.json` | Webhook `POST /webhook/onix-thema-v1` y disparador manual «Lote manual» | Un agente con Claude propone materias Thema a partir de la sinopsis y `onix-sync` las valida y escribe en Directus |
 | `workflows/06-akeneo-medusa-events.json` | Webhook `POST /webhook/akeneo-medusa-events-v1` | Reenvía la notificación firmada y devuelve el estado HTTP del receptor de Medusa |
+| `workflows/07-erpnext-book-inventory.json` | Webhook `POST /webhook/erpnext-book-inventory-v1` | Entrega a Medusa los precios y saldos de Literaria y Filosófica enviados por ERPNext |
+
+### Flujo 07: precios e inventario de Literaria y Filosófica
+
+n8n valida el token de ERPNext y llama a la API Medusa configurada para la
+librería del aviso. Devuelve el estado HTTP y el resultado de Medusa. ERPNext
+confirma el artículo después de recibir el resultado de todos sus snapshots.
+[Guía de activación](../../../docs/operacion.md#enviar-precios-e-inventario-de-erpnext-a-medusa-por-n8n).
 
 ### Flujo 06: eventos de Akeneo a Medusa
 
