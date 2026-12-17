@@ -45,6 +45,12 @@ export const stripHtml = (html) => String(html ?? '')
 const isManual = (subject) => (subject.origin ?? MANUAL_ORIGIN) !== AI_ORIGIN;
 const isThemaRow = (subject) => THEMA_SCHEMES.includes(String(subject.scheme_identifier));
 
+function isValidThemaRow(subject) {
+  const code = String(subject.subject_code ?? '').trim().toUpperCase();
+  const item = lookupThema(code);
+  return !!item && item.scheme === String(subject.scheme_identifier) && (item.scheme === '93' || code.length > 1);
+}
+
 export function synopsisOf(book) {
   const texts = (book.text_contents ?? [])
     .filter((text) => text.text_type === SYNOPSIS_TEXT_TYPE && stripHtml(text.content))
@@ -59,12 +65,14 @@ export const sourceHash = (book) => createHash('sha256')
   .digest('hex');
 
 /** Motivo por el que un libro no se clasifica, o `null` si debe clasificarse. */
-export function skipReason(book) {
-  if (!synopsisOf(book)) return 'sin-sinopsis';
+export function skipReason(book, { missingOnly = false } = {}) {
   const subjects = book.subjects ?? [];
+  if (missingOnly && subjects.some(isValidThemaRow)) return 'thema-existente';
+  if (!synopsisOf(book)) return 'sin-sinopsis';
   if (subjects.some((subject) => isManual(subject) && subject.is_main && isThemaRow(subject))) {
     return 'principal-manual';
   }
+  if (missingOnly) return null;
   const hash = sourceHash(book);
   const aiRows = subjects.filter((subject) => !isManual(subject));
   // Sin principal Thema el libro sigue pendiente aunque el texto no cambiara
@@ -84,8 +92,8 @@ export class ThemaConflictError extends Error {
   }
 }
 
-export function buildContext(book) {
-  const reason = skipReason(book);
+export function buildContext(book, { missingOnly = false } = {}) {
+  const reason = skipReason(book, { missingOnly });
   const audiences = (book.values ?? [])
     .filter((value) => value.value_group === 'audience')
     .map((value) => value.value_text ?? value.value_code)
@@ -100,6 +108,7 @@ export function buildContext(book) {
   return {
     book_id: book.id,
     isbn13: book.isbn13 ?? null,
+    ...(missingOnly ? { missing_only: true } : {}),
     needs_classification: reason === null,
     skip_reason: reason,
     source_hash: sourceHash(book),
@@ -220,11 +229,12 @@ export async function fetchBook(client, bookId) {
  * leerse justo antes de aplicar (ver `withBookLock` en las rutas) para que
  * una clasificación posterior reemplace a la anterior en lugar de sumarse.
  */
-export async function applyClassification(client, book, rows, { hash, now = new Date() } = {}) {
+export async function applyClassification(client, book, rows, { hash, now = new Date(), missingOnly = false } = {}) {
   const subjects = book.subjects ?? [];
-  const manualCodes = new Set(subjects.filter(isManual).map((subject) => subject.subject_code));
+  const replaceableSubjects = missingOnly ? subjects.filter(isThemaRow) : subjects;
+  const manualCodes = new Set(replaceableSubjects.filter(isManual).map((subject) => subject.subject_code));
   const hasManualMain = subjects.some((subject) => isManual(subject) && subject.is_main && isThemaRow(subject));
-  const previous = subjects.filter((subject) => !isManual(subject)).map((subject) => subject.id);
+  const previous = replaceableSubjects.filter((subject) => !isManual(subject)).map((subject) => subject.id);
   const main = rows.find((row) => row.is_main);
   if (main && !hasManualMain && manualCodes.has(main.code)) {
     throw new ThemaConflictError(
@@ -263,19 +273,24 @@ export async function applyClassification(client, book, rows, { hash, now = new 
   };
 }
 
+const withSynopsis = {
+  text_contents: { _some: { _and: [
+    { text_type: { _eq: SYNOPSIS_TEXT_TYPE } },
+    { content: { _nempty: true } }
+  ] } }
+};
+const pendingLimit = (limit) => Math.floor(Math.min(Math.max(Number(limit) || 50, 1), 200));
+
 /**
- * Libros con sinopsis y sin materia principal Thema, para el lote. `offset`
- * permite avanzar más allá de libros que fallan una y otra vez.
+ * Libros con sinopsis y sin materia principal Thema. `offset` permite avanzar
+ * más allá de libros que fallan una y otra vez.
  */
 export async function listPending(client, { limit = 50, offset = 0 } = {}) {
-  const max = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const max = pendingLimit(limit);
   const skip = Math.max(Number(offset) || 0, 0);
   const filter = {
     _and: [
-      { text_contents: { _some: { _and: [
-        { text_type: { _eq: SYNOPSIS_TEXT_TYPE } },
-        { content: { _nempty: true } }
-      ] } } },
+      withSynopsis,
       { subjects: { _none: { _and: [{ is_main: { _eq: true } }, { scheme_identifier: { _in: THEMA_SCHEMES } }] } } }
     ]
   };
@@ -288,6 +303,28 @@ export async function listPending(client, { limit = 50, offset = 0 } = {}) {
   });
   const response = await client.request(`/items/books?${query}`);
   return (response?.data ?? []).map((book) => ({ book_id: book.id, isbn13: book.isbn13 ?? null }));
+}
+
+/** Pagina los libros por ID, con independencia de sus materias y sinopsis. */
+export async function listMissingThema(client, { limit = 50, after = '0' } = {}) {
+  const offset = Number(after);
+  const query = new URLSearchParams({
+    fields: 'id,isbn13,text_contents.text_type,text_contents.content,text_contents.sequence_number,subjects.scheme_identifier,subjects.subject_code,subjects.is_main,subjects.origin',
+    limit: String(pendingLimit(limit)),
+    offset: String(offset),
+    sort: 'id'
+  });
+  const response = await client.request(`/items/books?${query}`);
+  const books = response?.data;
+  if (!Array.isArray(books)) throw new Error('Directus no devolvió la página de libros.');
+  const next = offset + books.length;
+  if (!Number.isSafeInteger(next)) throw new Error('El cursor de libros supera el rango admitido.');
+  return {
+    mode: 'missing-only',
+    items: books.filter((book) => !skipReason(book, { missingOnly: true }))
+      .map((book) => ({ book_id: book.id, isbn13: book.isbn13 ?? null })),
+    next_cursor: books.length ? String(next) : null
+  };
 }
 
 /**

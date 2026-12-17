@@ -6,6 +6,7 @@ import {
   applyClassification,
   booksFromEvent,
   buildContext,
+  listMissingThema,
   listPending,
   skipReason,
   sourceHash,
@@ -323,6 +324,123 @@ test('el lote pide libros con sinopsis y sin principal Thema', async () => {
   await listPending(client, { limit: 10, offset: 50 });
   assert.equal(new URL(`http://x${client.calls[1][1]}`).searchParams.get('offset'), '50');
   assert.deepEqual(filter._and[1].subjects._none._and[1].scheme_identifier._in, ['93', '94', '95', '96', '97', '98', '99']);
+});
+
+test('el lote manual conserva códigos Thema válidos, incluidas las filas no principales', () => {
+  for (const [scheme, code] of [['93', ' fv '], ['94', '1KLSC']]) {
+    const context = buildContext(book({
+      subjects: [{ scheme_identifier: scheme, subject_code: code, is_main: false, origin: AI_ORIGIN }]
+    }), { missingOnly: true });
+    assert.equal(context.missing_only, true);
+    assert.equal(context.needs_classification, false);
+    assert.equal(context.skip_reason, 'thema-existente');
+  }
+
+  const sameSynopsis = book();
+  assert.equal(skipReason(book({
+    subjects: [{
+      scheme_identifier: '93', subject_code: 'ZZZ9', is_main: true,
+      origin: AI_ORIGIN, source_hash: sourceHash(sameSynopsis)
+    }]
+  }), { missingOnly: true }), null, 'una asignación IA inválida sigue pendiente');
+  assert.equal(skipReason(book({
+    subjects: [{ scheme_identifier: '93', subject_code: 'ZZZ9', is_main: true, origin: 'manual' }]
+  }), { missingOnly: true }), 'principal-manual', 'se respeta la revisión editorial');
+});
+
+test('el cursor manual avanza por todas las filas, incluso en páginas parciales o sin candidatos', async () => {
+  const second = '0b1f6c1e-0000-4000-8000-000000000002';
+  const third = '0b1f6c1e-0000-4000-8000-000000000003';
+  const pages = [
+    [book({ subjects: [{ scheme_identifier: '93', subject_code: 'FV' }] })],
+    [
+      book({ id: second, text_contents: [{ text_type: '03', content: '<p>&nbsp;</p>' }] }),
+      book({ id: third, isbn13: '9780000000003', subjects: [{ scheme_identifier: '12', subject_code: 'FV' }] })
+    ],
+    []
+  ];
+  const queries = [];
+  const client = {
+    async request(path) {
+      queries.push(new URL(`http://x${path}`).searchParams);
+      return { data: pages.shift() };
+    }
+  };
+  const firstPage = await listMissingThema(client, { limit: 999 });
+  assert.deepEqual(firstPage, { mode: 'missing-only', items: [], next_cursor: '1' });
+  assert.equal(queries[0].get('limit'), '200');
+  assert.equal(queries[0].get('sort'), 'id');
+  assert.equal(queries[0].get('offset'), '0');
+  assert.equal(queries[0].has('filter'), false, 'la pertenencia a la página no depende de la sinopsis o las materias');
+  const nextPage = await listMissingThema(client, { limit: 200, after: firstPage.next_cursor });
+  assert.deepEqual(nextPage, {
+    mode: 'missing-only',
+    items: [{ book_id: third, isbn13: '9780000000003' }],
+    next_cursor: '3'
+  });
+  assert.equal(queries[1].get('offset'), '1');
+  assert.equal(queries[1].get('sort'), 'id');
+  assert.equal(queries[1].has('filter'), false);
+  assert.deepEqual(await listMissingThema(client, { after: nextPage.next_cursor }), {
+    mode: 'missing-only', items: [], next_cursor: null
+  });
+  assert.equal(queries[2].get('offset'), '3');
+  await assert.rejects(listMissingThema({ request: async () => ({ data: [book()] }) }, {
+    after: String(Number.MAX_SAFE_INTEGER)
+  }), /cursor.*supera/);
+});
+
+test('las rutas manuales validan el cursor y vuelven a comprobar la ausencia de Thema al guardar', async () => {
+  const client = new FakeDirectus({ books: { [BOOK_ID]: book() } });
+  const call = (method, path, body) => handleThemaRequest({
+    method, url: new URL(`http://x${path}`), body, directus: async () => client
+  });
+  for (const after of ['invalido', '-1', '-0', '1.5', '01', '1%0a', '9e2', '9007199254740992']) {
+    assert.equal((await call('GET', `/thema/pending?missing_only=1&after=${after}`)).status, 400);
+  }
+  assert.deepEqual(client.calls, []);
+  assert.deepEqual((await call('GET', '/thema/pending?missing_only=1&after=')).body, {
+    mode: 'missing-only', items: [], next_cursor: '1'
+  });
+  const ctx = await call('GET', `/thema/books/${BOOK_ID}/context?missing_only=1`);
+  assert.equal(ctx.body.missing_only, true);
+  assert.equal(ctx.body.needs_classification, true);
+
+  client.books[BOOK_ID] = book({
+    subjects: [{ scheme_identifier: '93', subject_code: 'FV', is_main: false, origin: AI_ORIGIN }]
+  });
+  const saved = await call('POST', `/thema/books/${BOOK_ID}/classification`, {
+    source_hash: ctx.body.source_hash, classification: valid(), missing_only: true
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body, { book_id: BOOK_ID, needs_classification: false, skip_reason: 'thema-existente' });
+  assert.equal((await call('GET', `/thema/books/${BOOK_ID}/context?missing_only=1`)).body.needs_classification, false);
+  assert.ok(client.calls.every(([method]) => method === 'GET'));
+});
+
+test('el guardado manual sustituye el Thema IA inválido y conserva filas de otros esquemas', async () => {
+  const candidate = book({
+    subjects: [
+      { id: 'ai-bic', scheme_identifier: '12', subject_code: 'FV', origin: AI_ORIGIN },
+      { id: 'manual-bic', scheme_identifier: '12', subject_code: 'FV', origin: 'manual' },
+      { id: 'invalido', scheme_identifier: '93', subject_code: 'ZZZ9', origin: AI_ORIGIN }
+    ]
+  });
+  const client = new FakeDirectus({ books: { [BOOK_ID]: candidate } });
+  const call = (body) => handleThemaRequest({
+    method: 'POST', url: new URL(`http://x/thema/books/${BOOK_ID}/classification`),
+    body, directus: async () => client
+  });
+  assert.equal((await call({ missing_only: 'true', classification: valid() })).status, 400);
+  assert.equal((await call({ missing_only: true, classification: {} })).status, 422);
+  assert.equal((await call({ missing_only: true, source_hash: 'obsoleta', classification: valid() })).status, 409);
+  assert.ok(client.calls.every(([method]) => method === 'GET'));
+  const applied = await call({ missing_only: true, source_hash: sourceHash(candidate), classification: valid() });
+  assert.equal(applied.status, 200);
+  assert.equal(applied.body.created.length, 3);
+  assert.deepEqual(client.calls.filter(([method]) => method === 'DELETE'), [
+    ['DELETE', '/items/book_subjects', ['invalido']]
+  ]);
 });
 
 test('las rutas del clasificador validan antes de escribir', async () => {

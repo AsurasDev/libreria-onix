@@ -48,7 +48,8 @@ test('el webhook usa la ruta del flujo de Directus y responde 202 sin esperar al
   assert.deepEqual(next('Validar evento Directus'), ['Resolver libros']);
   assert.deepEqual(next('Lote manual'), ['Libros pendientes']);
   assert.deepEqual(next('Resolver libros'), ['Separar libros']);
-  assert.deepEqual(next('Libros pendientes'), ['Separar libros']);
+  assert.deepEqual(next('Libros pendientes'), ['Validar páginas del lote']);
+  assert.deepEqual(next('Validar páginas del lote'), ['Separar libros']);
 });
 
 test('solo acepta eventos firmados de text_contents', () => {
@@ -78,6 +79,41 @@ test('separa un item por libro sin duplicados', () => {
   ];
   const books = run('Separar libros', { $input: { all: () => items } });
   assert.deepEqual(books.map((item) => item.json.book_id), ['a', 'b', 'c']);
+});
+
+test('el lote manual recorre todas las páginas y exige la API de libros sin Thema', () => {
+  const params = byName('Libros pendientes').parameters;
+  assert.deepEqual(params.queryParameters.parameters, [
+    { name: 'limit', value: '200' }, { name: 'missing_only', value: '1' },
+  ]);
+  const pagination = params.options.pagination.pagination;
+  assert.equal(pagination.paginationMode, 'updateAParameterInEachRequest');
+  assert.equal(pagination.paginationCompleteWhen, 'other');
+  const expectedAfter = (body) => vm.runInNewContext(
+    pagination.parameters.parameters[0].value.slice(3, -2), { $response: body ? { body } : undefined },
+  );
+  const shouldStop = (body) => vm.runInNewContext(
+    pagination.completeExpression.slice(3, -2), { $response: { body } },
+  );
+  assert.equal(expectedAfter(undefined), '');
+  assert.equal(expectedAfter({ next_cursor: '200' }), '200');
+  assert.equal(shouldStop({ items: [], next_cursor: '400' }), false);
+  assert.equal(shouldStop({ items: [], next_cursor: null }), true);
+
+  const first = Array.from({ length: 200 }, (_, i) => ({ book_id: String(i) }));
+  const pages = [
+    { json: { mode: 'missing-only', items: first, next_cursor: '200' } },
+    { json: { mode: 'missing-only', items: [], next_cursor: '400' } },
+    { json: { mode: 'missing-only', items: [first[0], { book_id: '200' }], next_cursor: null } },
+  ];
+  const verified = run('Validar páginas del lote', { $input: { all: () => pages } });
+  const books = run('Separar libros', { $input: { all: () => verified } });
+  assert.equal(books.length, 201);
+  assert.deepEqual(books.at(-1).json, { book_id: '200', isbn13: null, missing_only: true });
+  assert.ok(books.every((book) => book.json.missing_only === true));
+  assert.throws(() => run('Validar páginas del lote', {
+    $input: { all: () => [{ json: { items: first } }] },
+  }), /requiere la API/);
 });
 
 test('todas las llamadas a onix-sync usan su URL y el bearer del entorno', () => {
@@ -134,12 +170,18 @@ test('el agente usa Claude, las tres herramientas Thema y el esquema del catálo
 
 test('acepta objetos y JSON serializado, y conserva fallos del agente sin enviarlos a Directus', () => {
   const classification = { main: { code: 'FV', confidence: 0.9, rationale: 'Novela histórica.' }, qualifiers: [] };
+  let manual = false;
+  let missingOnly;
   const $ = (name) => ({
     first(branchIndex, runIndex) {
+      assert.equal(runIndex, -1);
+      if (name === 'Procesar un libro') {
+        assert.equal(branchIndex, 1);
+        return { json: { missing_only: manual } };
+      }
       assert.equal(name, 'Pedir contexto');
       assert.equal(branchIndex, 0);
-      assert.equal(runIndex, -1);
-      return { json: { book_id: 'libro-actual', source_hash: 'huella-actual' } };
+      return { json: { book_id: 'libro-actual', source_hash: 'huella-actual', missing_only: missingOnly } };
     },
   });
   for (const output of [classification, JSON.stringify(classification)]) {
@@ -147,6 +189,15 @@ test('acepta objetos y JSON serializado, y conserva fallos del agente sin enviar
       json: { book_id: 'libro-actual', request_body: { source_hash: 'huella-actual', classification } },
     });
   }
+  manual = true;
+  assert.match(run('Preparar clasificación', { $json: { output: classification }, $ }).json.error,
+    /no confirmó el modo/);
+  missingOnly = true;
+  assert.deepEqual(run('Preparar clasificación', { $json: { output: classification }, $ }), {
+    json: { book_id: 'libro-actual', request_body: {
+      source_hash: 'huella-actual', classification, missing_only: true,
+    } },
+  });
   for (const input of [{ output: '{' }, { output: '[]' }, { output: null }, {}]) {
     assert.match(run('Preparar clasificación', { $json: input }).json.error, /agente Thema/);
   }
@@ -187,6 +238,7 @@ test('resume todos los libros y conserva sus omisiones y errores', () => {
     { statusCode: 422, body: { error: 'Clasificación no válida.', errors: ['main: ZZZ no existe'] } },
     { needs_classification: false, skip_reason: 'principal-manual' },
     { error: { message: 'Tiempo de espera' } },
+    { statusCode: 200, body: { needs_classification: false, skip_reason: 'thema-existente' } },
   ];
   const results = responses.map(($json, index) => run('Registrar resultado del libro', {
     $json,
@@ -207,13 +259,14 @@ test('resume todos los libros y conserva sus omisiones y errores', () => {
     $input: { all: () => results },
   });
   assert.equal(summary.ok, false);
-  assert.equal(summary.total, 4);
+  assert.equal(summary.total, 5);
   assert.equal(summary.failed, 2);
-  assert.equal(summary.skipped, 1);
+  assert.equal(summary.skipped, 2);
   assert.deepEqual(summary.results[0], { book_id: '0', isbn13: '1', ok: true, status: 200, created: ['FV', '3MN'], errors: [] });
   assert.deepEqual(summary.results[1].errors, ['main: ZZZ no existe']);
   assert.equal(summary.results[2].reason, 'principal-manual');
   assert.deepEqual(summary.results[3].errors, ['Tiempo de espera']);
+  assert.equal(summary.results[4].reason, 'thema-existente');
 });
 
 test('el Dockerfile empaqueta el flujo 04 para el arranque seguro', async () => {

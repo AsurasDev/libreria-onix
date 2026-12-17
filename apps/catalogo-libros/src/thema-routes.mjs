@@ -3,7 +3,9 @@ import {
   booksFromEvent,
   buildContext,
   fetchBook,
+  listMissingThema,
   listPending,
+  skipReason,
   sourceHash,
   ThemaConflictError,
   userMessage,
@@ -55,7 +57,14 @@ export async function handleThemaRequest({ method, url, body, directus }) {
 
   if (url.pathname === '/thema/pending') {
     if (method !== 'GET') return fail(405, 'Usa GET.');
+    const missingOnly = params.get('missing_only') === '1';
+    const after = params.get('after') || '0';
+    const offset = Number(after);
+    if (missingOnly && (!Number.isSafeInteger(offset) || offset < 0 || String(offset) !== after)) {
+      return fail(400, 'Cursor de libros no válido.');
+    }
     const client = await directus();
+    if (missingOnly) return ok(await listMissingThema(client, { limit: params.get('limit'), after }));
     return ok({
       items: await listPending(client, { limit: params.get('limit'), offset: params.get('offset') })
     });
@@ -79,18 +88,27 @@ export async function handleThemaRequest({ method, url, body, directus }) {
   if (action === 'context') {
     const book = await fetchBook(client, bookId);
     if (!book) return fail(404, `No existe el libro ${bookId}.`);
-    const context = buildContext(book);
+    const context = buildContext(book, { missingOnly: params.get('missing_only') === '1' });
     return ok({ ...context, user_message: userMessage(context) });
   }
 
+  if (body?.missing_only !== undefined && typeof body.missing_only !== 'boolean') {
+    return fail(400, 'missing_only debe ser booleano.');
+  }
+  const missingOnly = body?.missing_only === true;
   const validation = validateClassification(body?.classification);
-  if (!validation.ok) return fail(422, 'Clasificación no válida.', { errors: validation.errors });
+  if (!missingOnly && !validation.ok) return fail(422, 'Clasificación no válida.', { errors: validation.errors });
 
   // Lee y escribe dentro del candado: una ejecución solapada (webhook y lote,
   // o dos guardados seguidos) ve las filas IA de la anterior y las sustituye.
   return withBookLock(bookId, async () => {
     const book = await fetchBook(client, bookId);
     if (!book) return fail(404, `No existe el libro ${bookId}.`);
+    if (missingOnly) {
+      const reason = skipReason(book, { missingOnly });
+      if (reason) return ok({ book_id: book.id, needs_classification: false, skip_reason: reason });
+      if (!validation.ok) return fail(422, 'Clasificación no válida.', { errors: validation.errors });
+    }
     const hash = sourceHash(book);
     if (body?.source_hash && body.source_hash !== hash) {
       return fail(409, 'La sinopsis cambió mientras se clasificaba; vuelve a pedir el contexto.', {
@@ -98,7 +116,7 @@ export async function handleThemaRequest({ method, url, body, directus }) {
       });
     }
     try {
-      const result = await applyClassification(client, book, validation.rows, { hash });
+      const result = await applyClassification(client, book, validation.rows, { hash, missingOnly });
       return ok({ book_id: book.id, source_hash: hash, ...result });
     } catch (error) {
       if (error instanceof ThemaConflictError) return fail(409, error.message);
