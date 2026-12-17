@@ -1,5 +1,13 @@
 # PROGRESS
 
+### Fecha de Celesa para Trotta — 17 de diciembre
+
+El commit `17fd071` extiende a Trotta el respaldo de `FECHA_EDICION` de Celesa cuando falta la fecha editorial y coinciden el ISBN del pendiente, el ISBN extraído, el EAN de Celesa y la editorial normalizada. Conserva la fecha editorial existente y registra la procedencia y la importación al usar el respaldo. [Seguimiento #121](https://github.com/AsurasDev/libreria-onix/issues/121).
+
+QA Docker verificó `9788413642574`, La gravedad y la gracia. Directus completó la extracción `e676d3fb-80b8-4896-96ec-83034a64bf5a` y guardó `2025-03-10` con origen Celesa. Akeneo habilitó la ficha con la misma fecha. Medusa publicó el mismo producto que empezó en borrador y la Store API de Filosófica devolvió COP 79.052. La prueba usó una ficha web y portada reproducibles, el worker real, las API nativas de QA y la opción ONIX `BC` aprovisionada en el Akeneo local.
+
+Las 138 unitarias y la validación de impacto local aprobaron. Evidencia en `.local-quality/trotta-celesa-date/publication-qa.log` del checkout `codex/trotta-celesa-date`. Tras el despliegue, la persona operadora puede reencolar primero `9788413642574`, comprobar su publicación en Filosófica y continuar con los demás ISBN del grupo de 202 de Trotta. El lote sigue pendiente en producción.
+
 ### Validaciones automáticas de PR — 14 de diciembre
 
 Worktree `codex/pr-validation-triggers` desde `origin/develop`. El parche local de `smoke.yml` deja el smoke manual para despliegues de `main` y `develop` y para `libreria-medusa / production`, cuyo evento de Railway trae un SHA como ref. Otros entornos habilitados conservan su smoke automático. Se actualizó el runbook y se verificó que el parche de workflow y documentación aplica también contra `origin/main`.
