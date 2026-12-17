@@ -42,7 +42,7 @@ Ver [ADR 0001](../../../docs/adr/0001-clasificacion-thema-con-claude.md).
 
 1. **Disparo:**
    - Directus llama al webhook cuando se crea o cambia un `text_contents`, a través del Flow que instala `node scripts/provision-thema-webhook-flow.mjs` en `apps/catalogo-libros`. `POST /thema/events` deja solo los libros cuya sinopsis (tipo 03) cambió.
-   - El «Lote manual» pide `GET /thema/pending`: hasta 50 libros con sinopsis y sin materia principal.
+   - En el flujo 04, pulsa **Ejecutar flujo** desde «Lote manual». La consulta `GET /thema/pending?missing_only=1` recorre el catálogo y reúne los libros con sinopsis y sin Thema válido antes de guardar ninguna clasificación. El lote vuelve a comprobar la elegibilidad antes de clasificar y al guardar.
 2. **Contexto:** `GET /thema/books/:id/context` devuelve:
    - el prompt versionado y el esquema de salida;
    - el mensaje con los datos del libro;
@@ -56,7 +56,7 @@ Ver [ADR 0001](../../../docs/adr/0001-clasificacion-thema-con-claude.md).
    - `409` si la sinopsis cambió;
    - en caso contrario, sustituye solo las filas `origin = 'ai'`.
 
-   n8n completa y guarda un libro antes de pedir la clasificación del siguiente. El resumen final recoge guardados, omisiones y fallos. Si se interrumpe el lote, la siguiente ejecución vuelve a consultar los libros pendientes y conserva los que ya tienen su materia principal. El Flow 01 lleva las materias guardadas a Akeneo.
+   n8n completa y guarda un libro antes de pedir la clasificación del siguiente. El resumen final recoge guardados, omisiones y fallos. Si se interrumpe el lote, la siguiente ejecución vuelve a consultar los libros pendientes y conserva los que ya tienen Thema. El Flow 01 lleva las materias guardadas a Akeneo.
 
 **Variables de n8n:**
 - `THEMA_WORKFLOW_ENABLED=true` hace que el arranque seguro importe y active el flujo. Sin ella, el flujo se desactiva en cada arranque.
