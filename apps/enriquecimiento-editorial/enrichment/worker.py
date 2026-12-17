@@ -17,8 +17,8 @@ def stop(signum,frame):
 class Interrupted(Exception):pass
 
 def apply_supplier_date(data,row):
-    # Fallback is limited to providers whose site omits the date and to the exact validated source ISBN.
-    if data.get('publisher_key') not in {'impedimenta','abada'} or data.get('publication_date'):return
+    # Use the supplier date only for supported providers with a missing date on the verified edition.
+    if data.get('publisher_key') not in {'impedimenta','abada','trotta'} or data.get('publication_date'):return
     source=row.get('source_metadata') or {}
     if not isinstance(source,dict):return
     if normalize(source.get('EDITORIAL',''))!=normalize(row['publisher']):return

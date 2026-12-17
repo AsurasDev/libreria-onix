@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from scrapy.http import HtmlResponse
 from enrichment.trotta import parse_book, parse_author, safe_url, book_url, TrottaSpider
-from enrichment.worker import matching_mapping
+from enrichment.worker import apply_supplier_date, matching_mapping
 from enrichment.onix import write_onix
 from enrichment.media_urls import safe_url as media_url
 from test_enrichment import FakeAPI
@@ -41,6 +41,20 @@ def response(body=HTML, url='https://www.trotta.es/libros/ficha/9788498790474/')
     return HtmlResponse(url=url, body=body.encode(), encoding='utf-8')
 
 
+def celesa_row(**source_values):
+    return {
+        'isbn13': ISBN,
+        'publisher': 'Trotta',
+        'erp_import': 'qa-trotta-celesa',
+        'source_metadata': {
+            'EAN': '978-84-9879-047-4',
+            'EDITORIAL': ' TROTTA ',
+            'FECHA_EDICION': '10-03-2003',
+            **source_values,
+        },
+    }
+
+
 def attach(spider):
     spider.crawler = SimpleNamespace(stats=Mock())
     return spider
@@ -70,6 +84,46 @@ class TrottaParserTests(unittest.TestCase):
         self.assertEqual(parse_book(response(first), ISBN)['publication_date'], '2025-03-01')
         unknown = first.replace('marzo 2025', 'primavera 2025')
         self.assertIsNone(parse_book(response(unknown), ISBN)['publication_date'])
+
+    def test_missing_date_uses_celesa_and_keeps_provenance(self):
+        data = parse_book(response(), ISBN)
+        self.assertIsNone(data['publication_date'])
+
+        apply_supplier_date(data, celesa_row())
+
+        self.assertEqual(data['publication_date'], '2003-03-10')
+        self.assertEqual(data['publication_date_precision'], 'day')
+        self.assertEqual(data['publication_date_source'], 'Celesa: FECHA_EDICION')
+        self.assertEqual(data['publication_date_source_import'], 'qa-trotta-celesa')
+        api = FakeAPI()
+        write_onix(api, data)
+        publication = next(value for value in api.data['book_values'] if value['value_group'] == 'date')
+        self.assertEqual(publication['normalized_date'], '2003-03-10')
+
+    def test_editorial_date_takes_precedence_over_celesa(self):
+        first_edition = HTML.replace('3ª edición, 7 reimpresión', '1ª edición')
+        data = parse_book(response(first_edition), ISBN)
+
+        apply_supplier_date(data, celesa_row())
+
+        self.assertEqual(data['publication_date'], '2025-03-01')
+        self.assertEqual(data['publication_date_precision'], 'month')
+        self.assertNotIn('publication_date_source', data)
+
+    def test_missing_date_rejects_unmatched_or_invalid_celesa_data(self):
+        other_isbn = '9788413642574'
+        for case, row in (
+            ('otro EAN', celesa_row(EAN=other_isbn)),
+            ('otro ISBN extraído', {**celesa_row(EAN=other_isbn), 'isbn13': other_isbn}),
+            ('otra editorial', celesa_row(EDITORIAL='ABADA')),
+            ('fecha imposible', celesa_row(FECHA_EDICION='31-02-2003')),
+            ('año de relleno', celesa_row(FECHA_EDICION='01-01-0101')),
+        ):
+            with self.subTest(case=case):
+                data = parse_book(response(), ISBN)
+                apply_supplier_date(data, row)
+                self.assertIsNone(data['publication_date'])
+                self.assertNotIn('publication_date_source', data)
 
     def test_rustica_is_paperback(self):
         self.assertEqual(parse_book(response(HTML.replace('Tapa dura', 'Rústica')), ISBN)['product_form'], 'BC')

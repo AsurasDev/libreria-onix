@@ -233,9 +233,12 @@ las bibliotecas de autor), páginas, encuadernación (tapa dura, cartoné o tela
 portada ampliada, sinopsis y, de la ficha de cada autor, biografía y retrato. Las
 personas de «Edición de» no se cargan: el escritor ONIX solo admite A01 y B06.
 
-La fecha de la ficha es la de la impresión vigente. Solo se usa cuando la ficha dice
-«1ª edición» sin reimpresiones (precisión mes); en reediciones y reimpresiones queda
-vacía para revisión, como en Acantilado.
+La fecha de la ficha es la de la impresión vigente. Se usa cuando la ficha dice
+«1ª edición» sin reimpresiones, con precisión de mes. Si el extractor deja la
+fecha vacía, el worker usa `FECHA_EDICION` de Celesa cuando el EAN coincide con
+el ISBN solicitado y el extraído, y la editorial de origen coincide con la del
+pendiente. Conserva una fecha válida desde 1900 con precisión de día y registra
+la procedencia y la importación de Celesa.
 
 Trotta es exclusiva de Filosófica. El catálogo ONIX de Directus es compartido; la
 librería la decide la carga de Celesa en ERPNext. La editorial `TROTTA` debe tener
