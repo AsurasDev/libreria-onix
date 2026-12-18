@@ -133,7 +133,9 @@ respuesta.
 
 ### Activar la suscripción de Akeneo a Medusa a través de n8n
 
-La activación y el aprovisionamiento en producción corresponden a la persona operadora.
+El agente `integraciones` puede configurar y activar `medusathema` en
+producción dentro del alcance de [AGENTS.md](../AGENTS.md#restricciones).
+El aprovisionamiento de la bandeja corresponde a la persona operadora.
 Si la conexión ya estaba activa con la firma validada en Medusa, pausa la
 suscripción antes del cambio y prueba de nuevo tras actualizar n8n y Medusa.
 Cada versión nueva requiere que el otro servicio esté preparado para usar el
@@ -151,8 +153,9 @@ token de la integración.
 3. En Akeneo Connect, usa la conexión dedicada **Medusa Thema**, de tipo
    **Destino**, con un usuario separado de lectura. En **Subscripciones a
    eventos**, guarda la URL de n8n con la ruta `/webhook/akeneo-medusa-events-v1`.
-   Deja apagadas la activación y la opción **Use UUID**. Copia la clave de firma
-   de la suscripción a `AKENEO_NATIVE_WEBHOOK_SECRET` en n8n. Aplica los
+   Deja apagadas la activación y la opción **Use UUID**. Transfiere la clave de
+   firma de la suscripción a `AKENEO_NATIVE_WEBHOOK_SECRET` en n8n por
+   `stdin`, conforme al alcance de producción de `integraciones`. Aplica los
    cambios de variables y comprueba la salud de ambos servicios.
 4. Pulsa **Prueba** en Akeneo. n8n verifica la firma del cuerpo vacío y llama a
    la API de Medusa con el token dedicado. Habilita la suscripción tras comprobar
