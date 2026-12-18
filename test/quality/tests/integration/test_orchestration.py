@@ -16,12 +16,15 @@ MEDUSA_DB = 'host=medusa-db dbname=quality user=quality password=quality'
 AKENEO_INBOX_LOCK = "hashtext('medusa'), hashtext('akeneo-product-update-inbox')"
 
 
-def akeneo_signed_delivery(secret, body, expected, *, signed_body=None):
-    timestamp = str(int(time.time()))
+def akeneo_signed_delivery(secret, body, expected, *, signed_body=None, direct_to_medusa=False, timestamp=None):
+    timestamp = str(int(time.time()) if timestamp is None else timestamp)
     exact_body = body if signed_body is None else signed_body
     signature = hmac.new(secret.encode(), timestamp.encode() + b'.' + exact_body, hashlib.sha256).hexdigest()
-    return API('http://n8n:5678').request('/webhook/akeneo-medusa-events-v1', method='POST',
-                                        expected=expected, data=body, headers={
+    if direct_to_medusa:
+        url, path = 'http://medusa:9000', '/admin/akeneo/webhook'
+    else:
+        url, path = 'http://n8n:5678', '/webhook/akeneo-medusa-events-v1'
+    return API(url).request(path, method='POST', expected=expected, data=body, headers={
         'Content-Type': 'application/json',
         'X-Akeneo-Request-Timestamp': timestamp,
         'X-Akeneo-Request-Signature': signature,
@@ -189,6 +192,25 @@ def verify_thema_restart(directus, akeneo, onix_sync, medusa, sentinel, wait_for
             # product event emitted by the Akeneo process later in this case.
             akeneo_signed_delivery(native_secret + '-invalid', b'', 401)
             assert akeneo_signed_delivery(native_secret, b'', 200).json() == {'ok': True}
+            rejected_id = str(uuid4())
+            rejected = json.dumps({'events': [{
+                'action': 'product.updated', 'event_id': rejected_id,
+                'data': {'resource': {'identifier': isbn}},
+            }]}).encode()
+            invalid_signature = akeneo_signed_delivery(native_secret + '-invalid', rejected, 401)
+            assert invalid_signature.json() == {'message': 'Firma de Akeneo inválida.'}
+            expired_signature = akeneo_signed_delivery(native_secret, rejected, 401, timestamp=int(time.time()) - 600)
+            assert expired_signature.json() == invalid_signature.json()
+
+            # The native key grants access to n8n only. Medusa accepts a separate credential.
+            direct_signature = akeneo_signed_delivery(native_secret, rejected, 401, direct_to_medusa=True)
+            assert direct_signature.json() == {'message': 'Unauthorized webhook'}
+            wrong_token = API('http://medusa:9000', token=native_secret).request(
+                '/admin/akeneo/webhook', method='POST', expected=401, data=rejected,
+                headers={'Content-Type': 'application/json'},
+            )
+            assert wrong_token.json() == direct_signature.json()
+            assert all(row[0] != rejected_id for row in akeneo_receipts(isbn))
 
         def queue_ready(health):
             assert health['thema_sync']['ready'] is True

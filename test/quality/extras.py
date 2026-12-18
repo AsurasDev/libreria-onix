@@ -30,6 +30,7 @@ N8N_STDIN_IMPORT=('run','--rm','-T','--no-deps','--user=node','--entrypoint=node
 THEMA_RESTART_CASE = ('test/quality/tests/integration/test_orchestration.py::'
                       'test_directus_hook_reaches_n8n_and_akeneo_without_manual_destination_sync')
 NATIVE_AKENEO_WEBHOOK_QA_SECRET = 'quality-native-akeneo-local-only'
+AKENEO_MEDUSA_INGEST_QA_TOKEN = 'quality-akeneo-medusa-ingest-local-only'
 AKENEO_MEDUSA_QA_WEBHOOK = 'http://n8n:5678/webhook/akeneo-medusa-events-v1'
 AKENEO_MEDUSA_WORKFLOW_ID = 'LibreriaAkeneoMedusaEvents'
 ERP_INVENTORY_QA_TOKEN = 'quality-erp-inventory-relay-local-only'
@@ -409,7 +410,12 @@ def prepare_orchestration(compose, include_used=True, *, state=None, native_aken
         'EXECUTIONS_DATA_SAVE_ON_SUCCESS': 'all',
     }
     if native_akeneo:
-        environment['MEDUSA_BASE_URL'] = 'http://medusa:9000'
+        environment.update({
+            'MEDUSA_BASE_URL': 'http://medusa:9000',
+            'AKENEO_NATIVE_WEBHOOK_SECRET': NATIVE_AKENEO_WEBHOOK_QA_SECRET,
+            'AKENEO_MEDUSA_INGEST_TOKEN': AKENEO_MEDUSA_INGEST_QA_TOKEN,
+            'NODE_FUNCTION_ALLOW_BUILTIN': 'crypto',
+        })
     overlay.write_text(json.dumps({'services': {'n8n': {'environment': environment}}}))
     compose('run','--rm','-T','--no-deps','tools','node','scripts/provision-thema-sync-queue.mjs')
     compose('stop','n8n')

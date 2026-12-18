@@ -27,13 +27,45 @@
     },
     {
       "parameters": {
+        "jsCode": "const response = (statusCode) => [{ json: { statusCode } }];\nconst secret = $env.AKENEO_NATIVE_WEBHOOK_SECRET;\nif (!secret || !$env.AKENEO_MEDUSA_INGEST_TOKEN || !$env.MEDUSA_BASE_URL) return response(503);\n\nconst item = $input.first();\nconst headers = item.json.headers ?? {};\nconst signature = headers['x-akeneo-request-signature'];\nconst timestamp = headers['x-akeneo-request-timestamp'];\nconst encoding = headers['content-encoding'];\nif (typeof signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signature) ||\n    typeof timestamp !== 'string' || !/^\\d{1,12}$/.test(timestamp) ||\n    Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300 ||\n    (encoding !== undefined && encoding !== 'identity')) return response(401);\n\nconst binary = item.binary?.data;\nif (!binary) return response(401);\nconst body = binary.id\n  ? await this.helpers.getBinaryDataBuffer(0, 'data')\n  : Buffer.from(binary.data, 'base64');\nconst { createHmac, timingSafeEqual } = require('crypto');\nconst expected = createHmac('sha256', secret).update(`${timestamp}.`).update(body).digest();\nif (!timingSafeEqual(expected, Buffer.from(signature, 'hex'))) return response(401);\n\nreturn [{ json: { statusCode: 200 }, binary: item.binary }];"
+      },
+      "id": "b6000000-0000-4000-8000-000000000005",
+      "name": "Verificar firma de Akeneo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "id": "akeneo-signature-verified",
+              "leftValue": "={{ $json.statusCode === 200 }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b6000000-0000-4000-8000-000000000006",
+      "name": "¿Firma válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "={{ $env.MEDUSA_BASE_URL.replace(/\\/+$/, '') + '/admin/akeneo/webhook' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "X-Akeneo-Request-Signature", "value": "={{ $json.headers['x-akeneo-request-signature'] ?? '' }}" },
-            { "name": "X-Akeneo-Request-Timestamp", "value": "={{ $json.headers['x-akeneo-request-timestamp'] ?? '' }}" }
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $env.AKENEO_MEDUSA_INGEST_TOKEN }}" }
           ]
         },
         "sendBody": true,
@@ -50,20 +82,22 @@
       "name": "Enviar a Medusa",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
-      "position": [220, 0],
+      "position": [660, -100],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ $json.statusCode === 200 && $json.body?.ok === true ? { ok: true } : ([200, 202].includes($json.statusCode) && Number.isSafeInteger($json.body?.accepted) && Number.isSafeInteger($json.body?.duplicates) ? { accepted: $json.body.accepted, duplicates: $json.body.duplicates } : { message: 'Medusa no confirmó el evento de Akeneo.' }) }}",
-        "options": { "responseCode": "={{ $json.statusCode }}" }
+        "responseBody": "={{ $json.statusCode === 200 && $json.body?.ok === true\n  ? { ok: true }\n  : ($json.statusCode === 200 && $json.body?.accepted === 0 && $json.body?.duplicates === 0) ||\n    ($json.statusCode === 202 && Number.isSafeInteger($json.body?.accepted) && $json.body.accepted >= 0 && Number.isSafeInteger($json.body?.duplicates) && $json.body.duplicates >= 0 && $json.body.accepted + $json.body.duplicates > 0)\n  ? { accepted: $json.body.accepted, duplicates: $json.body.duplicates }\n  : { message: 'Medusa no confirmó el evento de Akeneo.' } }}",
+        "options": {
+          "responseCode": "={{ ($json.statusCode === 200 && ($json.body?.ok === true || ($json.body?.accepted === 0 && $json.body?.duplicates === 0))) ||\n  ($json.statusCode === 202 && Number.isSafeInteger($json.body?.accepted) && $json.body.accepted >= 0 && Number.isSafeInteger($json.body?.duplicates) && $json.body.duplicates >= 0 && $json.body.accepted + $json.body.duplicates > 0) ||\n  (Number.isInteger($json.statusCode) && $json.statusCode >= 400 && $json.statusCode < 600)\n  ? $json.statusCode : 502 }}"
+        }
       },
       "id": "b6000000-0000-4000-8000-000000000003",
       "name": "Devolver estado de Medusa",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
-      "position": [440, -80]
+      "position": [880, -180]
     },
     {
       "parameters": {
@@ -75,12 +109,36 @@
       "name": "Responder si Medusa no está disponible",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
-      "position": [440, 100]
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.statusCode === 401 ? { message: 'Firma de Akeneo inválida.' } : { message: 'Verificación de Akeneo no disponible.' } }}",
+        "options": { "responseCode": "={{ $json.statusCode === 401 ? 401 : 503 }}" }
+      },
+      "id": "b6000000-0000-4000-8000-000000000007",
+      "name": "Responder sin enviar a Medusa",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [660, 140]
     }
   ],
   "connections": {
     "Recibir eventos de Akeneo": {
-      "main": [[{ "node": "Enviar a Medusa", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Verificar firma de Akeneo", "type": "main", "index": 0 }]]
+    },
+    "Verificar firma de Akeneo": {
+      "main": [
+        [{ "node": "¿Firma válida?", "type": "main", "index": 0 }],
+        [{ "node": "Responder sin enviar a Medusa", "type": "main", "index": 0 }]
+      ]
+    },
+    "¿Firma válida?": {
+      "main": [
+        [{ "node": "Enviar a Medusa", "type": "main", "index": 0 }],
+        [{ "node": "Responder sin enviar a Medusa", "type": "main", "index": 0 }]
+      ]
     },
     "Enviar a Medusa": {
       "main": [

@@ -1,7 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import type { IInventoryService } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { verifyAkeneoWebhookSignature, verifyNativeAkeneoWebhookSignature } from "./verify-signature"
+import { verifyAkeneoMedusaIngestToken, verifyAkeneoWebhookSignature } from "./verify-signature"
 import {
   AkeneoCategoryResource,
   AkeneoEventOutcome,
@@ -32,13 +32,12 @@ async function reconcileExistingInventoryBook(
   }
 }
 
-// Receptor de webhooks de Akeneo Connect (contracts/akeneo-webhook.md).
+// Receptor de avisos de Akeneo Connect entregados por n8n y del contrato histórico.
 // Cada evento del lote se procesa y confirma de forma independiente (FR-012): un fallo en
 // un evento no revierte ni bloquea la aplicación de los demás eventos del mismo lote.
 
-// Akeneo llama esta ruta sin JWT de admin: la autenticación es la firma HMAC del
-// payload (verify-signature.ts, contracts/akeneo-webhook.md § Autenticación). Sin esta
-// exención, el middleware admin de Medusa responde 401 antes de verificar la firma.
+// El flujo n8n y el emisor histórico usan autenticación propia de esta ruta.
+// Medusa comprueba sus credenciales antes de que puedan procesar un evento.
 export const AUTHENTICATE = false
 
 async function applyEvent(
@@ -132,14 +131,13 @@ function readNativeProductUpdates(body: Buffer) {
 
 async function receiveNativeWebhook(req: MedusaRequest, res: MedusaResponse) {
   const body = Buffer.from(req.rawBody ?? "")
-  if (!verifyNativeAkeneoWebhookSignature(
-    body, req.headers["x-akeneo-request-signature"], req.headers["x-akeneo-request-timestamp"],
-  )) {
-    res.status(401).json({ message: "Invalid signature" })
+  if (!body.length && (Number(req.headers["content-length"]) > 0 ||
+      (req.rawBody == null && req.headers["transfer-encoding"] !== undefined))) {
+    res.status(422).json({ message: "Invalid Akeneo event batch" })
     return
   }
 
-  // Akeneo Test signs an empty body with the same timestamp-based scheme.
+  // n8n forwards Akeneo's authenticated connectivity test with an empty body.
   if (!body.length) {
     res.status(200).json({ ok: true })
     return
@@ -174,18 +172,27 @@ async function receiveNativeWebhook(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
+  const authorization = req.headers.authorization
+  const legacySignature = req.headers["x-akeneo-webhook-signature"]
   if (req.headers["x-akeneo-request-signature"] !== undefined ||
-      req.headers["x-akeneo-request-timestamp"] !== undefined) {
+      req.headers["x-akeneo-request-timestamp"] !== undefined ||
+      (authorization !== undefined && legacySignature !== undefined)) {
+    res.status(401).json({ message: "Unauthorized webhook" })
+    return
+  }
+  if (legacySignature === undefined) {
+    if (!verifyAkeneoMedusaIngestToken(authorization)) {
+      res.status(401).json({ message: "Unauthorized webhook" })
+      return
+    }
     await receiveNativeWebhook(req, res)
     return
   }
 
   const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
 
-  const rawBody = JSON.stringify(req.body)
-  const signature = req.headers["x-akeneo-webhook-signature"] as string | undefined
-
-  if (!verifyAkeneoWebhookSignature(rawBody, signature)) {
+  const rawBody = JSON.stringify(req.body) ?? ""
+  if (typeof legacySignature !== "string" || !verifyAkeneoWebhookSignature(rawBody, legacySignature)) {
     logger.warn("[akeneo-sync] Rejected webhook with invalid signature.")
     res.status(401).json({ message: "Invalid signature" })
     return

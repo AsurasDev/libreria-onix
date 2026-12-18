@@ -17,10 +17,11 @@ jest.mock("../../../src/workflows/akeneo-sync/product-update-inbox", () => ({
 }))
 
 const environment = { ...process.env }
+const ingestToken = "qa-akeneo-ingest-token"
 beforeEach(() => {
   jest.resetAllMocks()
   process.env.AKENEO_WEBHOOK_SECRET = "qa-secret"
-  process.env.AKENEO_NATIVE_WEBHOOK_SECRET = "qa-native-secret"
+  process.env.AKENEO_MEDUSA_INGEST_TOKEN = ingestToken
 })
 afterEach(() => { process.env = { ...environment } })
 
@@ -31,7 +32,7 @@ function fixture(body: unknown) {
   const logger = { warn: jest.fn(), error: jest.fn() }
   const scope = { resolve: (key: string) => key === Modules.INVENTORY ? { listInventoryItems }
     : key === ContainerRegistrationKeys.LOGGER ? logger : undefined }
-  const req = { body, headers: { "x-akeneo-webhook-signature": createHmac("sha256", "qa-secret").update(JSON.stringify(body)).digest("hex") }, scope } as unknown as MedusaRequest
+  const req = { body, headers: { "x-akeneo-webhook-signature": createHmac("sha256", "qa-secret").update(JSON.stringify(body) ?? "").digest("hex") }, scope } as unknown as MedusaRequest
   const response = { status: jest.fn().mockReturnThis(), json: jest.fn() }
   return { req, res: response as unknown as MedusaResponse, response, logger, listInventoryItems, run }
 }
@@ -41,7 +42,7 @@ test("HMAC validation refuses missing credentials, truncated signatures and vali
   const signature = createHmac("sha256", "qa-secret").update(body).digest("hex")
   expect(verifyAkeneoWebhookSignature(body, signature)).toBe(true)
   expect(verifyAkeneoWebhookSignature(body, signature.toUpperCase())).toBe(true)
-  for (const invalid of [undefined, "", "00", "z".repeat(64), signature + "zz", signature + " ", signature.slice(2)]) {
+  for (const invalid of [undefined, "", "00", "z".repeat(64), signature + "zz", signature + " ", signature + "\n", signature.slice(2)]) {
     expect(verifyAkeneoWebhookSignature(body, invalid)).toBe(false)
   }
   expect(verifyAkeneoWebhookSignature(body + " ", signature)).toBe(false)
@@ -56,7 +57,7 @@ test("webhook authentication precedes all event processing and empty batches are
   await POST(state.req, state.res)
   expect(state.response.status).toHaveBeenCalledWith(401)
   expect(state.listInventoryItems).not.toHaveBeenCalled()
-  for (const body of [{}, { events: [] }, { events: "not-an-array" }]) {
+  for (const body of [undefined, {}, { events: [] }, { events: "not-an-array" }]) {
     const invalid = fixture(body)
     await POST(invalid.req, invalid.res)
     expect(invalid.response.status).toHaveBeenCalledWith(422)
@@ -108,17 +109,16 @@ const isbn = "9788410178229"
 const eventId = "3bb8b401-6107-4b20-8045-4f80a066af23"
 const productUpdated = { event_id: eventId, action: "product.updated", data: { resource: { identifier: isbn } } }
 
-function nativeFixture(body: string, timestamp = String(Math.floor(Date.now() / 1000))) {
+function relayFixture(body: string) {
   const state = fixture({})
   state.req.rawBody = Buffer.from(body)
-  state.req.headers["x-akeneo-request-timestamp"] = timestamp
-  state.req.headers["x-akeneo-request-signature"] = createHmac("sha256", "qa-native-secret")
-    .update(timestamp + "." + body).digest("hex")
+  delete state.req.headers["x-akeneo-webhook-signature"]
+  state.req.headers.authorization = `Bearer ${ingestToken}`
   return state
 }
 
-test("native Akeneo signed connectivity probe performs no writes", async () => {
-  const state = nativeFixture("")
+test("the authenticated connectivity probe from n8n performs no writes", async () => {
+  const state = relayFixture("")
   delete state.req.rawBody
   await POST(state.req, state.res)
   expect(state.response.status).toHaveBeenCalledWith(200)
@@ -126,11 +126,11 @@ test("native Akeneo signed connectivity probe performs no writes", async () => {
   expect(signalAkeneoProductUpdates).not.toHaveBeenCalled()
 })
 
-test("native Akeneo verifies the exact bytes and waits for persistence before acknowledging", async () => {
+test("the n8n relay uses native event bytes and waits for persistence before acknowledging", async () => {
   const withoutIdentifier = {
     ...productUpdated, event_id: "dfcc61cd-54b3-4a3f-b5e6-c1c7f99025ff", data: { resource: { identifier: null } },
   }
-  const state = nativeFixture(JSON.stringify({ events: [withoutIdentifier, productUpdated] }, null, 2))
+  const state = relayFixture(JSON.stringify({ events: [withoutIdentifier, productUpdated] }, null, 2))
   const receipt = { accepted: 1, duplicates: 0 }
   let persist!: (value: typeof receipt) => void
   jest.mocked(enqueueAkeneoProductUpdates).mockImplementation(() => new Promise(resolve => { persist = resolve }))
@@ -147,30 +147,69 @@ test("native Akeneo verifies the exact bytes and waits for persistence before ac
   expect(signalAkeneoProductUpdates).toHaveBeenCalledWith(state.req.scope)
 })
 
-test("native Akeneo rejects tampered or expired signatures even when the legacy header is valid", async () => {
+test("the relay rejects absent or invalid credentials and has no fallback to the legacy secret", async () => {
   const body = JSON.stringify({ events: [productUpdated] })
-  const expired = nativeFixture(body, String(Math.floor(Date.now() / 1000) - 301))
-  const tampered = nativeFixture(body)
-  tampered.req.rawBody = Buffer.from(body + " ")
-  const missing = nativeFixture(body)
-  delete missing.req.headers["x-akeneo-request-signature"]
-  const differentSecret = nativeFixture(body)
-  for (const invalid of [expired, tampered, missing]) {
-    await POST(invalid.req, invalid.res)
-    expect(invalid.response.status).toHaveBeenCalledWith(401)
+  for (const authorization of [undefined, "Bearer qa-secret", `Basic ${ingestToken}`, `Bearer ${ingestToken}\n`]) {
+    const state = relayFixture(body)
+    if (authorization) state.req.headers.authorization = authorization
+    else delete state.req.headers.authorization
+    await POST(state.req, state.res)
+    expect(state.response.status).toHaveBeenCalledWith(401)
   }
-  delete process.env.AKENEO_NATIVE_WEBHOOK_SECRET
-  await POST(differentSecret.req, differentSecret.res)
-  expect(differentSecret.response.status).toHaveBeenCalledWith(401)
+  delete process.env.AKENEO_MEDUSA_INGEST_TOKEN
+  const unconfigured = relayFixture(body)
+  await POST(unconfigured.req, unconfigured.res)
+  expect(unconfigured.response.status).toHaveBeenCalledWith(401)
+  expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
+})
+
+test("the API rejects direct native headers and ambiguous relay or legacy authentication", async () => {
+  const body = JSON.stringify({ events: [productUpdated] })
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const nativeHeaders = {
+    "x-akeneo-request-timestamp": timestamp,
+    "x-akeneo-request-signature": createHmac("sha256", "qa-native-secret").update(`${timestamp}.${body}`).digest("hex"),
+  }
+  process.env.AKENEO_NATIVE_WEBHOOK_SECRET = "qa-native-secret"
+  const direct = relayFixture(body)
+  delete direct.req.headers.authorization
+  Object.assign(direct.req.headers, nativeHeaders)
+  const mixed = relayFixture(body)
+  Object.assign(mixed.req.headers, nativeHeaders)
+  const legacy = fixture({ events: [] })
+  legacy.req.headers.authorization = `Bearer ${ingestToken}`
+
+  for (const state of [direct, mixed, legacy]) {
+    await POST(state.req, state.res)
+    expect(state.response.status).toHaveBeenCalledWith(401)
+  }
+  expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
+})
+
+test("the relay token authorizes native product events only", async () => {
+  const state = relayFixture(JSON.stringify({ events: [
+    { event_id: "legacy", event_type: "category.created", data: { resource: { code: "test" } } },
+  ] }))
+  await POST(state.req, state.res)
+  expect(state.response.status).toHaveBeenCalledWith(422)
+  expect(syncCategory).not.toHaveBeenCalled()
+  expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
+})
+
+test("a request with a declared body cannot be acknowledged as the empty probe if the bytes are missing", async () => {
+  const state = relayFixture("")
+  state.req.headers["content-length"] = "2"
+  await POST(state.req, state.res)
+  expect(state.response.status).toHaveBeenCalledWith(422)
   expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
 })
 
 test("native events require a product identifier and ignore unrelated actions and non-book products", async () => {
-  const missing = nativeFixture(JSON.stringify({ events: [{ ...productUpdated, data: { resource: {} } }] }))
+  const missing = relayFixture(JSON.stringify({ events: [{ ...productUpdated, data: { resource: {} } }] }))
   await POST(missing.req, missing.res)
   expect(missing.response.status).toHaveBeenCalledWith(422)
 
-  const ignored = nativeFixture(JSON.stringify({ events: [
+  const ignored = relayFixture(JSON.stringify({ events: [
     { action: "product.deleted" },
     { ...productUpdated, data: { resource: { identifier: "catalog-item" } } },
   ] }))
@@ -179,8 +218,8 @@ test("native events require a product identifier and ignore unrelated actions an
   expect(enqueueAkeneoProductUpdates).not.toHaveBeenCalled()
 })
 
-test("native Akeneo returns 503 if the receipt cannot be stored", async () => {
-  const state = nativeFixture(JSON.stringify({ events: [productUpdated] }))
+test("the relay returns 503 if the receipt cannot be stored", async () => {
+  const state = relayFixture(JSON.stringify({ events: [productUpdated] }))
   jest.mocked(enqueueAkeneoProductUpdates).mockRejectedValue(new Error("database unavailable"))
   await POST(state.req, state.res)
   expect(state.response.status).toHaveBeenCalledWith(503)
