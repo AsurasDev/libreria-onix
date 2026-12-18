@@ -23,6 +23,7 @@ beforeEach(() => {
   jest.resetAllMocks()
   delete process.env.BOOKSTORE_ID
   delete process.env.AKENEO_NATIVE_WEBHOOK_SECRET
+  delete process.env.AKENEO_MEDUSA_INGEST_TOKEN
 })
 afterEach(() => { process.env = { ...environment } })
 
@@ -261,19 +262,18 @@ test("lock acquisition retry leaves catalog reads and writes untouched", async (
 })
 
 test("subscriber and scheduled job provide independent wakeups; event-bus failure leaves cron fallback", async () => {
-  const { container, eventBus, claim, logger, hasTable } = fixture()
-  process.env.AKENEO_NATIVE_WEBHOOK_SECRET = "local-qa-fixture"
+  const { container, eventBus, claim, settlement, logger, hasTable } = fixture()
+  claim.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [work("already-persisted")] })
   expect(subscriberConfig.event).toBe(AKENEO_PRODUCT_UPDATE_QUEUED)
   expect(jobConfig.schedule).toBe("* * * * *")
   await signalDrain({ container, event: { name: AKENEO_PRODUCT_UPDATE_QUEUED, data: {} }, pluginOptions: {} })
   await scheduledDrain(container)
-  expect(claim).toHaveBeenCalledTimes(2)
+  expect(settlement).toHaveBeenCalledWith(expect.objectContaining({ status: "no_inventory" }))
+  expect(claim).toHaveBeenCalledTimes(3)
   hasTable.mockResolvedValueOnce(false)
   await scheduledDrain(container)
-  delete process.env.AKENEO_NATIVE_WEBHOOK_SECRET
-  await scheduledDrain(container)
   expect(hasTable).toHaveBeenCalledTimes(2)
-  expect(claim).toHaveBeenCalledTimes(2)
+  expect(claim).toHaveBeenCalledTimes(3)
   signalAkeneoProductUpdates(container)
   expect(eventBus.emit).toHaveBeenCalledWith({ name: AKENEO_PRODUCT_UPDATE_QUEUED, data: {} })
   eventBus.emit.mockRejectedValueOnce(new Error("async unavailable"))

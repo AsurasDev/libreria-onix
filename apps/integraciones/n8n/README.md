@@ -15,7 +15,7 @@ El modelo de datos y los sincronizadores están en
 | `workflows/01-onix-a-akeneo.json` | Webhook `POST /webhook/onix-directus-akeneo-v1` | Valida la firma, encola inmediatamente en `onix-sync` y responde `202`; no contiene temporizadores ni espera cada sincronización completa |
 | `workflows/02-akeneo-a-medusa.json` | Desactivado | Marcador del flujo retirado; solo tiene disparador manual y no hace llamadas HTTP |
 | `workflows/04-thema-clasificacion.json` | Webhook `POST /webhook/onix-thema-v1` y disparador manual «Lote manual» | Un agente con Claude propone materias Thema a partir de la sinopsis y `onix-sync` las valida y escribe en Directus |
-| `workflows/06-akeneo-medusa-events.json` | Webhook `POST /webhook/akeneo-medusa-events-v1` | Reenvía la notificación firmada y devuelve el estado HTTP del receptor de Medusa |
+| `workflows/06-akeneo-medusa-events.json` | Webhook `POST /webhook/akeneo-medusa-events-v1` | Valida la firma de Akeneo y llama a la API de Medusa con una credencial propia |
 | `workflows/07-erpnext-book-inventory.json` | Webhook `POST /webhook/erpnext-book-inventory-v1` | Entrega a Medusa los precios y saldos de Literaria y Filosófica enviados por ERPNext |
 
 ### Flujo 07: precios e inventario de Literaria y Filosófica
@@ -27,14 +27,16 @@ confirma el artículo después de recibir el resultado de todos sus snapshots.
 
 ### Flujo 06: eventos de Akeneo a Medusa
 
-El arranque seguro importa y publica el flujo con
-`AKENEO_MEDUSA_WORKFLOW_ENABLED=true` y `MEDUSA_BASE_URL`. Configura la
-suscripción de Akeneo para apuntar al webhook de n8n con **Use UUID** apagado.
-n8n reenvía el cuerpo original y las cabeceras de firma y fecha a
-`/admin/akeneo/webhook`. Medusa valida la firma con
-`AKENEO_NATIVE_WEBHOOK_SECRET` y responde HTTP 200 a la prueba firmada.
-Para una actualización de producto devuelve HTTP 202 después de guardar el
-evento por ISBN. [Guía de activación](../../../docs/operacion.md#activar-la-suscripción-de-akeneo-a-medusa-a-través-de-n8n).
+El arranque seguro publica el flujo con `AKENEO_MEDUSA_WORKFLOW_ENABLED=true`.
+Akeneo llama al webhook de n8n con **Use UUID** apagado. n8n valida el cuerpo
+original y la fecha de la firma con `AKENEO_NATIVE_WEBHOOK_SECRET`, configurada
+en el servicio n8n. Solo los avisos válidos llegan a `/admin/akeneo/webhook`
+en `MEDUSA_BASE_URL`, con un Bearer dedicado `AKENEO_MEDUSA_INGEST_TOKEN`
+configurado en ambos servicios. Una prueba firmada válida recibe HTTP 200.
+Un cambio de producto recibe HTTP 202 después de que Medusa guarde el evento
+por ISBN. El flujo usa `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` para leer la
+configuración. Si falta la clave de firma o el token, el webhook responde
+HTTP 503 y los demás flujos siguen activos. [Guía de activación](../../../docs/operacion.md#activar-la-suscripción-de-akeneo-a-medusa-a-través-de-n8n).
 
 ### Flujo 04: clasificación Thema con IA
 

@@ -115,7 +115,14 @@ def test_native_orchestration_imports_and_publishes_the_versioned_akeneo_relay(t
     assert calls[imported] == (*extras.N8N_STDIN_IMPORT, 'import:workflow')
     assert imported < published < started
     overlay = json.loads((tmp_path/'durable-thema-compose.json').read_text())
-    assert overlay['services']['n8n']['environment']['MEDUSA_BASE_URL'] == 'http://medusa:9000'
+    assert overlay == {'services': {'n8n': {'environment': {
+        'ONIX_DURABLE_THEMA': 'true',
+        'EXECUTIONS_DATA_SAVE_ON_SUCCESS': 'all',
+        'MEDUSA_BASE_URL': 'http://medusa:9000',
+        'AKENEO_NATIVE_WEBHOOK_SECRET': extras.NATIVE_AKENEO_WEBHOOK_QA_SECRET,
+        'AKENEO_MEDUSA_INGEST_TOKEN': extras.AKENEO_MEDUSA_INGEST_QA_TOKEN,
+        'NODE_FUNCTION_ALLOW_BUILTIN': 'crypto',
+    }}}}
     assert scenarios == [{'native_akeneo': True}]
 
 
@@ -378,7 +385,7 @@ def test_native_restart_handoff_reports_failure_and_never_restarts_without_accep
     assert (tmp_path/'native-followup-ready').read_text() == 'falló'
 
 
-def test_native_overlay_sets_only_the_qa_medusa_secret_and_is_idempotent(tmp_path, monkeypatch):
+def test_native_overlay_sets_only_the_ingest_token_on_medusa_and_is_idempotent(tmp_path, monkeypatch):
     from quality import run as qa
 
     monkeypatch.setitem(sys.modules, 'extras', extras)
@@ -389,7 +396,7 @@ def test_native_overlay_sets_only_the_qa_medusa_secret_and_is_idempotent(tmp_pat
     overlay = tmp_path/'akeneo-native-compose.json'
     assert qa.COMPOSE == ['docker', 'compose', '-f', 'base.yaml', '-f', str(overlay)]
     assert json.loads(overlay.read_text()) == {'services': {'medusa': {'environment': {
-        'AKENEO_NATIVE_WEBHOOK_SECRET': extras.NATIVE_AKENEO_WEBHOOK_QA_SECRET,
+        'AKENEO_MEDUSA_INGEST_TOKEN': extras.AKENEO_MEDUSA_INGEST_QA_TOKEN,
     }}}}
 
 

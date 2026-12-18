@@ -1,17 +1,15 @@
 import crypto from "crypto"
 
 const SIGNATURE = /^[a-f0-9]{64}$/i
-const MAX_CLOCK_SKEW_SECONDS = 300
 
-// Verifica la firma HMAC-SHA256 del webhook de Akeneo (contracts/akeneo-webhook.md
-// § Autenticación). AKENEO_WEBHOOK_SECRET se lee de variables de entorno (Constitución § X).
+// Verifica la firma HMAC-SHA256 del emisor histórico.
 
 export function verifyAkeneoWebhookSignature(
   rawBody: string,
   signatureHeader: string | undefined
 ): boolean {
   const secret = process.env.AKENEO_WEBHOOK_SECRET
-  if (!secret || !signatureHeader || !SIGNATURE.test(signatureHeader)) {
+  if (!secret || signatureHeader?.length !== 64 || !SIGNATURE.test(signatureHeader)) {
     return false
   }
 
@@ -30,21 +28,14 @@ export function verifyAkeneoWebhookSignature(
   return crypto.timingSafeEqual(expectedBuffer, receivedBuffer)
 }
 
-export function verifyNativeAkeneoWebhookSignature(
-  body: Buffer,
-  signature: unknown,
-  timestamp: unknown,
-  now = Date.now()
-): boolean {
-  const secret = process.env.AKENEO_NATIVE_WEBHOOK_SECRET
-  if (!secret || typeof signature !== "string" || !SIGNATURE.test(signature) ||
-      typeof timestamp !== "string" || !/^\d{1,12}$/.test(timestamp)) {
-    return false
-  }
-  if (Math.abs(Math.floor(now / 1000) - Number(timestamp)) > MAX_CLOCK_SKEW_SECONDS) {
-    return false
-  }
+export function verifyAkeneoMedusaIngestToken(authorization: unknown): boolean {
+  const expectedToken = process.env.AKENEO_MEDUSA_INGEST_TOKEN
+  if (!expectedToken || typeof authorization !== "string") return false
 
-  const expected = crypto.createHmac("sha256", secret).update(`${timestamp}.`).update(body).digest()
-  return crypto.timingSafeEqual(expected, Buffer.from(signature, "hex"))
+  const match = /^Bearer +([A-Za-z0-9._~+/-]+=*)$/i.exec(authorization)
+  if (!match || match[0] !== authorization) return false
+
+  const expected = crypto.createHash("sha256").update(expectedToken).digest()
+  const received = crypto.createHash("sha256").update(match[1]).digest()
+  return crypto.timingSafeEqual(expected, received)
 }

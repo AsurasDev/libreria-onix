@@ -285,7 +285,17 @@ test('Akeneo relay imports and activates one stable identity without credentials
   }
 });
 
-test('Akeneo relay rejects invalid configuration before modifying workflow state', async () => {
+test('Akeneo relay can be published while its runtime credentials are pending', async () => {
+  const run = await boot({ env: {
+    AKENEO_MEDUSA_WORKFLOW_ENABLED: 'true',
+    MEDUSA_BASE_URL: 'http://medusa:9000',
+  } });
+  assert.equal(run.error, undefined);
+  assert.equal(run.result.akeneoMedusaWorkflowId, akeneoMedusaId);
+  assert(run.commands.some(args => args.includes('--id=LibreriaOnixDirectusAkeneo') && args.includes('--active=true')));
+});
+
+test('Akeneo relay rejects invalid startup configuration before modifying workflow state', async () => {
   for (const [options, expected] of [
     [{ env: { AKENEO_MEDUSA_WORKFLOW_ENABLED: 'true' } }, /requiere MEDUSA_BASE_URL/],
     [{ akeneoMedusaArtifact: { id: 'wrong-id', name: akeneoMedusaName } }, /no coincide/],

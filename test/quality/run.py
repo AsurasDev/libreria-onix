@@ -104,11 +104,11 @@ def configure_thema_qa():
 
 
 def configure_akeneo_native_qa():
-    from extras import NATIVE_AKENEO_WEBHOOK_QA_SECRET
+    from extras import AKENEO_MEDUSA_INGEST_QA_TOKEN
 
     overlay = STATE/'akeneo-native-compose.json'
     overlay.write_text(json.dumps({'services': {'medusa': {'environment': {
-        'AKENEO_NATIVE_WEBHOOK_SECRET': NATIVE_AKENEO_WEBHOOK_QA_SECRET,
+        'AKENEO_MEDUSA_INGEST_TOKEN': AKENEO_MEDUSA_INGEST_QA_TOKEN,
     }}}}))
     if str(overlay) not in COMPOSE:
         COMPOSE.extend(['-f', str(overlay)])

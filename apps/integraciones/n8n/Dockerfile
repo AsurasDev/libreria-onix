@@ -6,6 +6,8 @@
 # que el entrypoint usa la herramienta de descenso de privilegios disponible.
 FROM docker.io/n8nio/n8n:2.35.3@sha256:31375a4f730081a139bba2d379bf2efaa8e662cc9e131d12bb5e15859d4f0282
 
+ENV NODE_FUNCTION_ALLOW_BUILTIN=crypto
+
 USER root
 COPY entrypoint.sh /usr/local/bin/railway-entrypoint.sh
 COPY safe-start.mjs /usr/local/bin/n8n-safe-start.mjs
