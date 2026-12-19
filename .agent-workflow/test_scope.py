@@ -218,6 +218,7 @@ SERVICES = {
 }
 VISUAL_BASELINES = 'test/quality/baselines/'
 VISUAL_PAGE = 'test/quality/tests/visual/test_pages.py::test_visual_page'
+VISUAL_FILOSOFICA_PAGE = 'test/quality/tests/visual/test_pages.py::test_visual_filosofica_page'
 VISUAL_PAGES = ('home-/', 'catalog-/coleccion/todos', 'search-/busqueda?q=Atlas', 'cart-/bolsa', 'product-None')
 # Literaria keeps its original references at the root of the folder; every other
 # store keeps its own references in a subfolder named after it.
@@ -269,7 +270,8 @@ CASES = {
     'used-event': (INTEGRATION + 'test_secondhand.py::test_two_used_copies_do_not_replace_literaria',),
     'thema-event': (THEMA,),
     # An approved reference only counts once every visual page is compared against it.
-    'visual': tuple(f'{VISUAL_PAGE}[chromium-{page}-{size}]'
+    'visual': tuple(f'{test}[chromium-{page}-{size}]'
+                    for test in (VISUAL_PAGE, VISUAL_FILOSOFICA_PAGE)
                     for page in VISUAL_PAGES for size in ('desktop', 'mobile')),
 }
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.

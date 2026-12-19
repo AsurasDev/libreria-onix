@@ -91,12 +91,12 @@ Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro e
 
 ## Referencias visuales
 
-Se comparan píxeles en Linux/Chromium fijado, escritorio 1280×900 y móvil 390×844: principal, catálogo, búsqueda, ficha y bolsa. Se esperan fuentes e imágenes, se reduce movimiento, se fija el reloj de los SVG animados y se oculta el cursor decorativo. La tolerancia técnica está en `test/quality/visual.py`; se guarda imagen actual y diff cuando falla.
+Se comparan píxeles en Linux/Chromium fijado, escritorio 1280×900 y móvil 390×844: principal, catálogo, búsqueda, ficha y bolsa, en Literaria y en Filosófica. El contenedor `storefront` sirve Literaria en el puerto 8000 (TLS en 8443) y Filosófica en el 8001 contra el mismo catálogo de QA; las capturas y referencias de Filosófica van en `filosofica/`. Se esperan fuentes e imágenes, se reduce movimiento, se fija el reloj de los SVG animados y se oculta el cursor decorativo. La tolerancia técnica está en `test/quality/visual.py`; se guarda imagen actual y diff cuando falla.
 
 `visual-requirements.json` versiona la matriz superficie × estado × viewport:
 los estados sembrados de principal y catálogo, búsqueda con resultados y
 sugerencias, bolsa anónima vacía y ficha disponible, cada uno en escritorio y
-móvil. El denominador son esas diez celdas, no el número de capturas encontradas.
+móvil, para cada tienda. El denominador son esas veinte celdas, no el número de capturas encontradas.
 Cada celda exige su caso JUnit de comparación aprobado, una captura actual y
 una baseline PNG inventariadas exactamente, dimensiones declaradas y hashes
 iguales a la evidencia generada por esa ejecución. `make visual-coverage` aplica
@@ -286,7 +286,7 @@ Validación inicial y mediciones locales: [VALIDATION.md](VALIDATION.md).
 
 ## Actualización visual sobre QA existente
 
-`make qa-baselines` utiliza el entorno ya preparado y requiere sus fixtures; no destruye volúmenes ni vuelve a sembrar datos. Preparar QA, si fuera necesario, es un paso separado. Para conservar informes por ejecución, usar `QUALITY_REPORT_DIR=.local-quality/<ejecucion>/generated make qa-baselines` y después otra carpeta con `make qa-visual`. Revisar las diez capturas antes de guardar referencias en Git.
+`make qa-baselines` utiliza el entorno ya preparado y requiere sus fixtures; no destruye volúmenes ni vuelve a sembrar datos. Preparar QA, si fuera necesario, es un paso separado. Para conservar informes por ejecución, usar `QUALITY_REPORT_DIR=.local-quality/<ejecucion>/generated make qa-baselines` y después otra carpeta con `make qa-visual`. Revisar las capturas antes de guardar referencias en Git y descartar las de una tienda cuyo frontend no cambia (`git checkout -- <png>`): `make qa-visual` confirma después que siguen coincidiendo.
 
 ## JSON privados al preparar n8n
 

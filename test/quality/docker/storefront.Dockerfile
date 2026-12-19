@@ -22,9 +22,11 @@ RUN case "$STOREFRONT_CHECKS" in \
       (cd frontends/$app && ../../node_modules/.bin/tsc --noEmit && node --test tests/unit/*.test.mjs) || exit 1; \
     done
 RUN npm run build --workspace=@dtc/storefront
+# Filosófica is served on 8001 for its visual references (tests/visual/test_pages.py).
+RUN NEXT_PUBLIC_BASE_URL=http://storefront:8001 npm run build --workspace=@dtc/storefront-filosofica
 FROM node:22.22.2-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app ./
-EXPOSE 8000
-CMD ["npm", "run", "start", "--workspace=@dtc/storefront"]
+EXPOSE 8000 8001
+CMD ["sh", "-c", "PORT=8001 npm run start --workspace=@dtc/storefront-filosofica & exec npm run start --workspace=@dtc/storefront"]
