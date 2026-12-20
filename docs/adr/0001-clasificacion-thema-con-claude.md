@@ -28,7 +28,7 @@
   - Directus avisa al flujo 04 de n8n cuando se crea o cambia un `text_contents`. Solo la sinopsis de tipo 03 llega a clasificarse.
   - Además hay un lote manual para los libros sin materia principal.
 - **Agente:** un nodo AI Agent de n8n.
-  - Modelo: Anthropic Claude, `claude-sonnet-5-5`.
+  - Modelo Anthropic Claude Haiku 5.5 (`claude-haiku-5-5`) para reducir el costo por llamada. El agente usa las herramientas con Thinking Mode desactivado.
   - Herramientas HTTP de `onix-sync`: `thema/children`, `thema/search` y `thema/validate`.
   - Salida estructurada: una materia principal (93) y como máximo un calificador por esquema (94–99).
 - **`onix-sync` decide y escribe:**

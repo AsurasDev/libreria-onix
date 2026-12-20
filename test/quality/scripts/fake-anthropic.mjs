@@ -94,8 +94,11 @@ createServer(async (request, response) => {
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
   const input = JSON.parse(Buffer.concat(chunks));
-  if (input.model !== 'claude-sonnet-5' || input.thinking?.type !== 'disabled') {
-    return invalidRequest(response, 'Se esperaba Claude Sonnet 5 con thinking.type=disabled.');
+  if (input.model !== 'claude-haiku-5-5' || input.thinking?.type !== 'disabled') {
+    return invalidRequest(response, 'Se esperaba Claude Haiku 5.5 con thinking.type=disabled.');
+  }
+  if (['temperature', 'top_p', 'top_k'].some((field) => Object.hasOwn(input, field))) {
+    return invalidRequest(response, 'Claude Haiku 5.5 requiere omitir los parámetros de muestreo.');
   }
   if (input.tool_choice && input.tool_choice.type !== 'auto') {
     return invalidRequest(response, 'Se esperaba selección automática de herramientas.');
