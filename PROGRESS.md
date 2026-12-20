@@ -1,5 +1,16 @@
 # PROGRESS
 
+## Páginas interiores de Filosófica con el diseño — 20 de diciembre de 2026
+
+Rama `feat/filosofica-diseno-paginas-interiores` desde `main` (`8e7a8ca`). Aplica la lista «Filosófica — cambios para que la web refleje el diseño» (comparación del canvas de Design con filosofica.com.co).
+
+- **Hecho:** tokens de Filosófica (DM Serif Display, Source Serif 4, IBM Plex Mono, papel `#E2DCCF`, ocre `#C2914F`) en todo el documento con `html[data-bookstore="filosofica"]`, sin negrita sintética; pie en tinta; 404 con la cabecera de la tienda y los textos del diseño («Esta página *no* existe.», «Volver al inicio →» primero); cuenta con «Mi cuenta» e «Ingresa *a tu cuenta*»; una fila del inicio por colección con al menos un título (`MIN_ROW_BOOKS = 1`); ficha con miga por colección, filas Envío/Pago/Devoluciones y «Temas» sin códigos Thema crudos; listados con etiqueta de origen y filtro «Género» por colección de filosofía (nunca Crónica o Ficción); autor con biografía corta y el resto plegado; búsqueda sin autores sin títulos, con prioridad al nombre, «Prueba con» y el tamaño del catálogo siempre visible.
+- **Decisiones mantenidas:** trato de tú (no voseo); inicio de sesión obligatorio antes del checkout; columnas y datos reales del pie (docs/design/filosofica/README.md).
+- **No hecho y por qué:** paginación numerada (cambia la restauración de scroll y estado de #8/#9; necesita decisión); corazón sobre la portada de la ficha (`SaveButton` arrastra `server-only` en la prueba compartida de Segundazo); línea de términos en el diálogo y en Cuenta (no existen páginas de términos ni privacidad); datos del catálogo (país y años de autores, ciudad y año de editoriales, sellos literarios en /editorial, conteos de autores).
+- **Verificación:** `npm run typecheck`, `npm run lint` y `npm test` de Filosófica (533/533) y `make verify-quick` con código 0. `make qa-pr-check` no se pudo ejecutar: el proxy del entorno bloquea Docker Hub (`node:22-alpine`). Sin revisión visual: no hubo pila local con datos.
+
+Siguiente paso exacto: ejecutar `make qa-pr-check BASE=origin/main` en una máquina con Docker y acceso a Docker Hub; si cambian las referencias visuales de Filosófica, regenerarlas con `make qa-baselines` y pedir la aprobación de la persona propietaria; después `make pr PR_ARGS="--draft --fill --base main"`.
+
 ## Resúmenes DORA por semana y mes
 
 - Se incorpora una fila por período en GitHub Projects con PR fusionados, incidentes registrados y promedios de tiempo hasta merge y recuperación. La automatización actualiza el borrador existente de cada período.

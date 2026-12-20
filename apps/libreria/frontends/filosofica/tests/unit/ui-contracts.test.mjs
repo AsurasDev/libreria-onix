@@ -68,9 +68,12 @@ test('F09: the catalog filter bar only offers known genres, publishers and forma
   const unknownOnly = await render([productToBook(product(1)), productToBook(product(2))])
   assert.ok(!unknownOnly.includes('Género'), 'no genre filter without genres')
   assert.ok(!unknownOnly.includes('>—<'))
-  const mixed = await render([productToBook(product(1)), productToBook(product(2, { genre: 'Ficción', publisher: 'Anagrama', format: 'Rústica' }))])
+  // Filosófica: the genre chips are the philosophy collections; a raw ONIX genre is never offered.
+  const mixed = await render([productToBook(product(1)),
+    { ...productToBook(product(2, { genre: 'Ficción', publisher: 'Anagrama', format: 'Rústica' })), collection: 'estetica' }])
   assert.match(mixed, /Género/)
-  assert.match(mixed, />Ficción</)
+  assert.match(mixed, />Estética</)
+  assert.ok(!mixed.includes('>Ficción<'))
   assert.ok(!mixed.includes('>—<'))
 })
 
@@ -110,9 +113,23 @@ test('F08: 404/error screens are branded Spanish pages with catalog and search a
   assert.match(html, /<h1[^>]*><em>Página no encontrada<\/em>/)
   assert.match(html, /href="\/coleccion\/todos"/)
   assert.match(html, /href="\/busqueda"/)
-  assert.match(html, /class="nav"/, 'standalone variant brings its own brand bar')
+  assert.match(html, /class="nav fi fi-nav"/, 'standalone variant brings the store header')
+  assert.ok(html.includes('nav__brand-blk') && html.includes('href="/account"'), 'same header as the rest of the store: logo, Cuenta and Bolsa')
+  assert.ok(!html.includes('class="count"'), 'without bag data the standalone header shows no count')
+  assert.ok(!html.includes('nav__search'), 'no separate search link in the header')
+  assert.match(html, /href="\/" class="bus-empty__btn bus-empty__btn--primary">Volver al inicio →/)
   const inShell = await renderHtml(h(StatusPage, { eyebrow: 'Error', title: 'Algo salió mal', message: 'x' }))
-  assert.ok(!inShell.includes('class="nav"'), 'inside the Shell the brand bar is not duplicated')
+  assert.ok(!inShell.includes('class="nav'), 'inside the Shell the brand bar is not duplicated')
+})
+
+test('404 uses the design copy: «Esta página no existe.» with «no» in italics', async () => {
+  for (const file of ['app/not-found.tsx', 'app/[countryCode]/(main)/not-found.tsx']) {
+    const { default: NotFound } = load(file)
+    const html = await renderHtml(h(NotFound))
+    assert.match(html, /<h1[^>]*>Esta página <em>no<\/em> existe<span class="dot">\.<\/span><\/h1>/, file)
+    assert.ok(html.includes('Puede que la URL esté mal escrita'), file)
+    assert.ok(html.includes('>404<'), file)
+  }
 })
 
 test('F08: no page repeats the brand in its title (the root template appends it)', async () => {

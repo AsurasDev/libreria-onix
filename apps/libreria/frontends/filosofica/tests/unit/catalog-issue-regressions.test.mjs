@@ -49,7 +49,9 @@ test('#9: SearchView result tabs expose a labelled group with aria-pressed', asy
 
 test('#9: catalog view buttons and genre chips expose their pressed state', async () => {
   const { default: CollectionView } = load('modules/literaria/templates/collection/CollectionView.tsx')
-  const books = [bookProduct(1, { genre: 'Ficción', publisher: 'A' }), bookProduct(2, { genre: 'Poesía', publisher: 'B' })].map(p => productToBook(p))
+  // Filosófica: the genre chips are the philosophy collections, not the raw ONIX genre.
+  const books = [bookProduct(1, { genre: 'Ficción', publisher: 'A' }), bookProduct(2, { genre: 'Poesía', publisher: 'B' })]
+    .map(p => productToBook(p)).map((b, i) => ({ ...b, collection: ['antigua', 'etica'][i], origin: 'local' }))
   const html = await renderHtml(h(CollectionView, {
     collection: { slug: 'todos', name: ['Todos'], short: 'Todos los libros', count: 2, bg: '', fg: '', className: '' },
     collectionIndex: -1, books, authorCount: 0, publisherCount: 2, blurb: '', isCatalog: true,
@@ -59,7 +61,10 @@ test('#9: catalog view buttons and genre chips expose their pressed state', asyn
   assert.match(html, /aria-pressed="false"[^>]*>≡ Lista/)
   assert.match(html, /role="group" aria-labelledby="col-filters-genre"/)
   assert.match(html, /aria-pressed="true"[^>]*>Todos</)
-  assert.match(html, /aria-pressed="false"[^>]*>Ficción</)
+  assert.match(html, /aria-pressed="false"[^>]*>Filosofía antigua</)
+  assert.match(html, /aria-pressed="false"[^>]*>Ética y política</)
+  assert.ok(!/>Ficción</.test(html) && !/>Poesía</.test(html), 'non-philosophy genres are not offered')
+  assert.match(html, /origin-tag/, 'cards carry their origin tag')
 })
 
 const options = { genres: ['Ficción'], publishers: ['Editorial Pasaje', 'Editorial de Pruebas'], formats: ['Libro impreso'], filterable: true }

@@ -1,7 +1,8 @@
 import Link from "next/link"
 
 type Props = {
-  cartCount: number
+  /** null: page without bag data (standalone 404); the count is not shown. */
+  cartCount: number | null
   /** First name of the signed-in reader; null shows the generic "Cuenta". */
   accountName?: string | null
 }
@@ -36,9 +37,16 @@ const Nav = ({ cartCount, accountName = null }: Props) => {
         >
           {label}
         </Link>
-        <Link href="/bolsa" className="nav__cart" aria-label={bagLabel(cartCount)} data-cursor="Ver bolsa">
+        <Link
+          href="/bolsa"
+          className="nav__cart"
+          aria-label={cartCount === null ? "Ver bolsa" : bagLabel(cartCount)}
+          data-cursor="Ver bolsa"
+        >
           <span aria-hidden="true">Bolsa</span>
-          <span className="count" aria-hidden="true">{cartCount}</span>
+          {cartCount === null ? null : (
+            <span className="count" aria-hidden="true">{cartCount}</span>
+          )}
         </Link>
       </div>
     </nav>

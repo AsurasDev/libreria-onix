@@ -114,14 +114,22 @@ const SearchView = ({
 
   const authorResults = useMemo(() => {
     if (!term) return [] as { a: Author; s: number }[]
-    return AUTHORS.map((a) => ({
+    // Only authors with titles in the catalog: a result must lead somewhere.
+    // Without the catalog (it failed to load) no author is hidden.
+    const withTitles = BOOKS.length
+      ? AUTHORS.filter((a) => (authorTitleCounts.get(a.name) ?? 0) > 0)
+      : AUTHORS
+    // When the term names an author, a mention in someone else's biography
+    // («Nietzsche» in Jung's) is noise: the name matches decide alone.
+    const byName = withTitles.filter((a) => score(a.name, term) > 0)
+    return (byName.length ? byName : withTitles).map((a) => ({
       a,
       s:
         score(a.name, term) * 1.2 +
         score(a.country, term) * 0.5 +
         score(a.bio, term) * 0.4,
     })).filter((x) => x.s > 0)
-  }, [AUTHORS, term])
+  }, [AUTHORS, BOOKS, term, authorTitleCounts])
 
   const publisherResults = useMemo(() => {
     if (!term) return [] as { p: Publisher; s: number }[]
@@ -218,12 +226,11 @@ const SearchView = ({
             <span className="footer-find__eyebrow-mark">↘</span>
             <span>Resultados de búsqueda</span>
             <span className="footer-find__eyebrow-spacer" aria-hidden="true" />
-            {!term && (
-              <span className="footer-find__eyebrow-hint">
-                {BOOKS.length} títulos · {AUTHORS.length} autores ·{" "}
-                {PUBLISHERS.length} editoriales
-              </span>
-            )}
+            {/* El tamaño del catálogo acompaña también a una búsqueda en curso, como en el diseño. */}
+            <span className="footer-find__eyebrow-hint">
+              {BOOKS.length} títulos · {AUTHORS.length} autores ·{" "}
+              {PUBLISHERS.length} editoriales
+            </span>
           </div>
           <form
             className="footer-find__form"

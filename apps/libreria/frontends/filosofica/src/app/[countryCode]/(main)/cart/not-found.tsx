@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <StatusPage
-      eyebrow="Error 404"
+      eyebrow="404"
       title="No encontramos tu bolsa"
       message="Vuelve al catálogo e inténtalo de nuevo."
     />

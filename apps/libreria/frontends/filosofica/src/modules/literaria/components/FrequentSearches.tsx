@@ -18,7 +18,7 @@ export default function FrequentSearches({onSearch}:{onSearch:(term:string)=>voi
     return ()=>{observer.disconnect();controller.abort()}
   },[])
   return <div ref={ref} className="footer-find__chips">
-    <span className="footer-find__chips-label">Búsquedas frecuentes</span>
+    <span className="footer-find__chips-label">Prueba con</span>
     {data?.source==="suggested" && !!data.terms.length && <span className="footer-find__chips-label">Sugerencias del catálogo</span>}
     {data?.terms.map(term=><button key={term} type="button" onClick={()=>onSearch(term)}>{term}</button>)}
   </div>

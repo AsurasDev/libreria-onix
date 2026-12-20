@@ -591,3 +591,52 @@
 }
 .mn-saved__cta:hover,
 .mn-saved__cta:focus-visible { background: var(--ink); color: var(--paper); }
+
+/* ============================================
+   Páginas interiores con el sistema de Filosófica
+   (canvas «Filosófica — Inicio»: producto, colecciones, autor, editorial,
+   bolsa, cuenta, búsqueda y 404). Los tokens de .fi pasan a toda la tienda;
+   los componentes heredados de Literaria los leen por variable.
+   ============================================ */
+html[data-bookstore="filosofica"] {
+  --bg: #E2DCCF;
+  --fg: #1E1A16;
+  --fg-soft: #3D372F;
+  --fg-muted: #6E665A;
+  --accent: #C2914F;
+  --alt: #6B6458;
+  --gold: #C2914F;
+  --paper: #E2DCCF;
+  --ink: #1B1814;
+  --font-display: var(--font-dm-serif), "DM Serif Display", Georgia, serif;
+  --font-serif: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  /* DM Serif Display solo tiene peso 400: sin negrita sintética en los títulos
+     que Literaria declara a 700–800. */
+  font-synthesis-weight: none;
+}
+/* El interletrado negativo de la grotesca aprieta demasiado una serifa de display. */
+html[data-bookstore="filosofica"] :is(h1, h2, h3, .footer__mega) { letter-spacing: -0.01em; }
+
+/* Pie en tinta, como en el diseño. */
+.fi-footer {
+  --bg: var(--ink);
+  --fg: #E8DFCF;
+  --fg-soft: #D3C9B7;
+  --fg-muted: #A89C8B;
+  background: var(--ink);
+  color: var(--fg);
+}
+.fi-footer .footer__bottom { border-color: color-mix(in oklab, var(--fg) 18%, transparent); }
+
+/* Autor: biografía corta arriba; el resto, plegado. */
+.profile-hero__more { margin-top: 12px; }
+.profile-hero__more summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.profile-hero__more[open] summary { margin-bottom: 12px; }

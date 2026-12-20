@@ -8,7 +8,7 @@ const book = (over = {}) => ({
   id: 'prod_1', slug: '9788433980830', title: 'Las gratitudes', author: 'Delphine de Vigan', publisher: 'Anagrama',
   year: 2019, country: 'FR', pages: 176, genre: 'Ficción', collection: 'ficcion', price: 79430, stock: 0,
   allowBackorder: true, supplyOrigin: 'import', leadDays: 15, color: '#111', fg: '#fff', isbn: '9788433980830',
-  format: 'Rústica', lang: 'Español', weight: 210, variantId: 'variant_1', subjects: ['FA'], ...over,
+  format: 'Rústica', lang: 'Español', weight: 210, variantId: 'variant_1', subjects: ['Novela contemporánea', 'FA'], ...over,
 })
 
 const { isbnQuery, isbnScore, normIsbn } = createLoader(nextMocks)('modules/literaria/lib/util.ts')
@@ -78,6 +78,19 @@ test('F09: a fully known book keeps its specs, links and genre collection', asyn
   assert.match(html, /210(<!-- -->)? g/)
   assert.match(html, /href="\/coleccion\/ficcion"/)
   assert.match(html, /href="\/autor\/delphine-de-vigan"/)
+  assert.ok(html.includes('Novela contemporánea'), 'a subject written in words is listed')
+  assert.ok(!html.includes('>FA<'), 'a bare Thema code is not shown to readers')
+})
+
+test('Filosófica PDP: breadcrumb goes through the collection, shipping and payment rows', async () => {
+  const html = await productPage(book())
+  assert.match(html, /<div class="pdp__crumbs"><a href="\/">Inicio<\/a><span>·<\/span><a href="\/coleccion\/ficcion">/)
+  assert.ok(!/pdp__crumbs">[^]*?Catálogo[^]*?pdp__crumbs-current/.test(html), 'with a collection the crumb skips «Catálogo»')
+  for (const row of ['<strong>Envío</strong>', '<strong>Pago</strong>', '<strong>Devoluciones</strong>']) assert.ok(html.includes(row), row)
+  assert.ok(!html.includes('<strong>Oficinas</strong>'))
+  const { readableSubjects } = createLoader(nextMocks)('modules/filosofica/lib/subjects.ts')
+  assert.deepEqual(readableSubjects(['1QBAG', '2AHA', 'QDHA', ' ', 'Filosofía griega']), ['Filosofía griega'])
+  assert.deepEqual(readableSubjects(), [])
 })
 
 test('F09: unknown genre, origin, weight, themes and people are omitted, with no empty links', async () => {

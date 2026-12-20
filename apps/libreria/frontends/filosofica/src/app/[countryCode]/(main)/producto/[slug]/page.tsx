@@ -4,6 +4,7 @@ import BookVideos from "@modules/literaria/components/BookVideos"
 import ImportPriceReference from "@modules/literaria/components/ImportPriceReference"
 import BookDescription from "@modules/literaria/components/BookDescription"
 import CoverArtwork from "@modules/literaria/components/CoverArtwork"
+import { readableSubjects } from "@modules/filosofica/lib/subjects"
 import { Metadata } from "next"
 import { notFound, permanentRedirect } from "next/navigation"
 import { headers } from "next/headers"
@@ -86,6 +87,7 @@ export default async function ProductPage(props: Props) {
   const publisherSlug = slugify(book.publisher)
   // A genre is only a destination when it maps to a real collection of the catalog.
   const genreHref = book.genre && book.collection ? `/coleccion/${book.collection}` : null
+  const subjects = readableSubjects(book.subjects)
 
   return (
     <div className="page-pdp">
@@ -103,14 +105,12 @@ export default async function ProductPage(props: Props) {
         <div className="pdp__crumbs">
           <Link href={`/`}>Inicio</Link>
           <span>·</span>
-          <Link href={`/coleccion/todos`}>Catálogo</Link>
-          <span>·</span>
           {genreHref ? (
-            <>
-              <Link href={genreHref}>{book.genre}</Link>
-              <span>·</span>
-            </>
-          ) : null}
+            <Link href={genreHref}>{book.genre}</Link>
+          ) : (
+            <Link href={`/coleccion/todos`}>Catálogo</Link>
+          )}
+          <span>·</span>
           <span className="pdp__crumbs-current">{book.title}</span>
         </div>
 
@@ -196,7 +196,10 @@ export default async function ProductPage(props: Props) {
 
             <div className="pdp__bullets">
               <div>
-                <strong>Oficinas</strong> Calle 130C # 59D 75 Torre 2 Apto 208 · Atención con cita previa
+                <strong>Envío</strong> A toda Colombia · gratis desde {fmtCOP(150000)}
+              </div>
+              <div>
+                <strong>Pago</strong> PSE, Nequi o tarjeta
               </div>
               <div>
                 <strong>Devoluciones</strong> 15 días si el libro no te enamora
@@ -278,11 +281,11 @@ export default async function ProductPage(props: Props) {
               </dd>
             </div>
           ) : null}
-          {book.subjects && book.subjects.length > 0 ? (
+          {subjects.length > 0 ? (
             <div className="specs__row">
               <dt>Temas</dt>
               <dd className="specs__subjects">
-                {book.subjects.map((subject) => (
+                {subjects.map((subject) => (
                   <span key={subject}>{subject}</span>
                 ))}
               </dd>

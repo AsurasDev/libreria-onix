@@ -37,8 +37,8 @@ export const HOME_ROW_COLLECTIONS: readonly string[] = Object.freeze([
   "ensayo",
 ])
 
-/** A collection row needs at least this many books to be shown. */
-export const MIN_ROW_BOOKS = 2
+/** A collection row needs at least this many books to be shown: every home collection with titles has its row, as in the design. */
+export const MIN_ROW_BOOKS = 1
 /** Top 10 length. */
 export const TOP_SIZE = 10
 /** Hover wait before an author or publisher becomes the selection. */

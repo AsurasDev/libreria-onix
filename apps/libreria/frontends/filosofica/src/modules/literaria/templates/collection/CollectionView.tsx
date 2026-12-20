@@ -33,6 +33,8 @@ import { WISHLIST_MODEL } from "@lib/wishlist-config"
 import { toWishBook } from "../../lib/wishlist-store"
 import SaveButton from "../../components/SaveButton"
 import InterestButton from "../../components/InterestButton"
+import OriginTag from "../../components/OriginTag"
+import { collectionDefinition } from "../../data/books"
 
 const PAGE_SIZE = 8
 
@@ -64,6 +66,10 @@ type Props = {
   /** Catálogo completo (slug "todos"): muestra la barra de filtros */
   isCatalog?: boolean
 }
+
+/** Name of the book's philosophy collection; empty when it has none. */
+export const genreOf = (book: Pick<Book, "collection">): string =>
+  (book.collection && collectionDefinition(book.collection)?.short) || ""
 
 const Card = ({ book, index }: { book: Book; index: number }) => {
   const wish = toWishBook(book)
@@ -101,6 +107,7 @@ const Card = ({ book, index }: { book: Book; index: number }) => {
         <span>{book.author}</span>
         <span>{fmtCOP(book.price)}</span>
       </div>
+      <OriginTag origin={book.origin} importStage={book.importStage} leadDays={book.leadDays} compact />
       <SaveButton book={wish} variant="card" />
       {WISHLIST_MODEL === "A" && <InterestButton book={wish} variant="card" />}
     </article>
@@ -120,7 +127,9 @@ const FilterBar = ({
 }) => {
   // Unknown (empty) values are never offered as filters.
   const known = (pick: (b: Book) => string) => knownValues(allBooks, pick)
-  const genres = [ALL, ...known((b) => b.genre)]
+  // Filosófica: «Género» lists the philosophy collections, never the raw ONIX
+  // genre (Crónica, Ficción…), which is not part of this store.
+  const genres = [ALL, ...known(genreOf)]
   const publishers = [ALL, ...known((b) => b.publisher)].sort((a, b) =>
     a === ALL ? -1 : b === ALL ? 1 : a.localeCompare(b)
   )
@@ -232,7 +241,7 @@ const CollectionView = ({
     if (!isCatalog) return books
     return books.filter(
       (b) =>
-        (filters.genre === ALL || b.genre === filters.genre) &&
+        (filters.genre === ALL || genreOf(b) === filters.genre) &&
         (filters.publisher === ALL || b.publisher === filters.publisher) &&
         (filters.format === ALL || b.format === filters.format)
     )
@@ -262,7 +271,7 @@ const CollectionView = ({
 
   const options = useMemo(
     () => ({
-      genres: knownValues(books, (b) => b.genre),
+      genres: knownValues(books, genreOf),
       publishers: knownValues(books, (b) => b.publisher),
       formats: knownValues(books, (b) => b.format),
       filterable: isCatalog,
@@ -486,8 +495,8 @@ const CollectionView = ({
       {sorted.length === 0 && (books.length > 0 || isCatalog) && (
         <div className="col-empty">
           <p>
-            Nada por acá con esos filtros. <br />
-            Probá soltando alguno.
+            Nada por aquí con esos filtros. <br />
+            Prueba quitando alguno.
           </p>
           <button
             type="button"

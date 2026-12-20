@@ -56,7 +56,7 @@ test('#56: the home defaults match the approved tweaks and map to the design cla
     ['mn-cats-text', 'mn-top-solid', 'mn-hover-zoom'],
   )
   assert.deepEqual([...cfg.HOME_ROW_COLLECTIONS], ['contemporanea', 'moderna', 'antigua', 'etica', 'latinoamericana', 'ensayo'])
-  assert.equal(cfg.MIN_ROW_BOOKS, 2)
+  assert.equal(cfg.MIN_ROW_BOOKS, 1)
   assert.equal(cfg.TOP_SIZE, 10)
   assert.equal(cfg.PICK_HOVER_DELAY_MS, 140)
   assert.equal(cfg.ROW_PAGE_RATIO, 0.85)

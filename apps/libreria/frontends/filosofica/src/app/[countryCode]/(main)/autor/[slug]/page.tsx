@@ -3,6 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import BookRow from "@modules/literaria/components/BookRow"
 import ImageSlot from "@modules/literaria/components/ImageSlot"
+import { splitBio } from "@modules/filosofica/lib/short-bio"
 import {
   listAllBooks,
   listBooksByAuthor,
@@ -33,6 +34,7 @@ export default async function AuthorPage(props: Props) {
   const titleCount = (name: string) =>
     allBooks.filter((b) => b.author === name).length
 
+  const bio = splitBio(author.bio ?? "")
   const [firstName, ...restParts] = author.name.split(" ")
   const restName = restParts.join(" ")
   const life = [
@@ -73,7 +75,13 @@ export default async function AuthorPage(props: Props) {
           <h1>
             {firstName} <em>{restName}</em>
           </h1>
-          {author.bio ? <p className="profile-hero__bio">{author.bio}</p> : null}
+          {bio.lead ? <p className="profile-hero__bio">{bio.lead}</p> : null}
+          {bio.rest ? (
+            <details className="profile-hero__more">
+              <summary>Leer biografía completa</summary>
+              <p className="profile-hero__bio">{bio.rest}</p>
+            </details>
+          ) : null}
           <div className="profile-stats">
             <div className="profile-stats__cell">
               <strong>{books.length}</strong>

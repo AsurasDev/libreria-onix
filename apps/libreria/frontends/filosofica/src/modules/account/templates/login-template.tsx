@@ -1,4 +1,3 @@
-import { storeName } from "@lib/store-brand"
 import GoogleButton from "@modules/account/components/google-button"
 import { loginErrorMessage } from "@lib/data/login-errors"
 
@@ -8,8 +7,8 @@ const LoginTemplate = ({ checkout = false, error }: { checkout?: boolean; error?
   return (
   <section className="account-auth">
     <div className="account-auth__intro">
-      <div className="account-auth__eyebrow">Tu cuenta · {storeName}</div>
-      <h1 className="account-auth__title">Qué bueno <em>verte</em>.</h1>
+      <div className="account-auth__eyebrow">Mi cuenta</div>
+      <h1 className="account-auth__title">Ingresa <em>a tu cuenta</em>.</h1>
       <p className="account-auth__sub">
         {checkout
           ? "Para comprar necesitas una cuenta. Inicia sesión o crea tu cuenta con Google; conservaremos los libros de tu bolsa para continuar con el pedido."

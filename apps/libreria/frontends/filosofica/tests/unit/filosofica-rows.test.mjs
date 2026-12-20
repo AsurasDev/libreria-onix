@@ -63,7 +63,7 @@ test('#59: getDemandCounts merges every batch and treats a failed batch as no de
   assert.deepEqual(await getDemandCounts([]), {})
 })
 
-test('#59: one row per home collection with at least two books, in the design order', () => {
+test('#59: one row per home collection with titles, in the design order', () => {
   const { homeRows } = load('modules/filosofica/lib/rows.ts')
   const books = [
     book('1', { collection: 'antigua' }), book('2', { collection: 'antigua' }),
@@ -77,6 +77,7 @@ test('#59: one row per home collection with at least two books, in the design or
   assert.deepEqual(rows.map(r => [r.slug, r.title, r.href, r.books.map(b => b.id)]), [
     ['contemporanea', 'Pensamiento contemporáneo', '/coleccion/contemporanea', ['3', '4', '5']],
     ['antigua', 'Filosofía antigua', '/coleccion/antigua', ['1', '2']],
+    ['etica', 'Ética y política', '/coleccion/etica', ['6']],
     ['ensayo', 'Ensayo', '/coleccion/ensayo', ['9', '10']],
   ])
   // Estética and Novedades have no row; unknown slugs are ignored.
@@ -258,8 +259,8 @@ test('#59: the default view shows the ranked Top 10 with giant numbers and one r
   assert.match(html, /<span class="vt-top__n" aria-hidden="true">3<\/span><article data-card="c"/)
   assert.match(html, /aria-label="Filosofía antigua"/)
   assert.match(html, /href="\/coleccion\/antigua"/)
-  // Moderna has a single book: no row.
-  assert.doesNotMatch(html, /Filosofía moderna/)
+  // A single book is enough for a row (Pensamiento latinoamericano has one today).
+  assert.match(html, /aria-label="Filosofía moderna"/)
   const noTop = await renderHtml(h(HomeRows, { books, demand: {}, countryCode: 'co', showTop10: false }))
   assert.doesNotMatch(noTop, /Top 10/)
   const empty = await renderHtml(h(HomeRows, { books: [], demand: {}, countryCode: 'co' }))

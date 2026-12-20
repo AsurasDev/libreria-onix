@@ -1,7 +1,7 @@
 import { Metadata } from "next"
 import StatusPage from "@modules/literaria/components/StatusPage"
 
-// The root layout's title template already appends "· Literaria".
+// The root layout's title template already appends "· Filosófica".
 export const metadata: Metadata = {
   title: "Página no encontrada",
   description: "Esta página no existe.",
@@ -11,9 +11,9 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <StatusPage
-      eyebrow="Error 404"
-      title="Página no encontrada"
-      message="La página que buscas no existe o fue movida. Puedes recorrer el catálogo o buscar el libro que tenías en mente."
+      eyebrow="404"
+      title={<>Esta página <em>no</em> existe</>}
+      message="Puede que la URL esté mal escrita, que el libro haya sido descatalogado o que simplemente nunca estuvo aquí."
     />
   )
 }
