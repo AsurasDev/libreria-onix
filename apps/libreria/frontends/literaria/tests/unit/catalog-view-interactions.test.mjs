@@ -207,7 +207,8 @@ test('collection view covers empty collections, unmatched filters, sparse cards 
   } finally { x.restore() }
 })
 
-test('catalog search lists matching authors and collections and filters by country, collection and price', () => {
+// Literaria's catalog bar; the other stores keep their own copy of CollectionView.
+if (process.cwd().endsWith('/literaria')) test('catalog search lists matching authors and collections and filters by country, collection and price', () => {
   const filters = { genre: 'Todos', publisher: 'Todos', format: 'Todos', country: 'Colombia', collection: 'planeta', text: 'ana pais', maxPrice: 1015 }
   const x = collectionSetup({ filters, restored: true })
   try {

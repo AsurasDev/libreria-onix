@@ -48,11 +48,13 @@ test('populated bag totals quantities, renders delivery and links handled and fa
   assert.match(html, /href="\/libro\/el-libro"/)
   assert.match(html, /href="\/coleccion\/todos"/)
   assert.match(html, /Tapa dura/)
-  // Bibliographic data replaces the variant title (an ISBN) when the product carries it.
-  assert.match(html, /por Mónica Ojeda · Tapa blanda · 280 pp/)
-  assert.doesNotMatch(html, /9780000000001/)
-  assert.doesNotMatch(html, /Variante única/)
-  assert.doesNotMatch(html, /IVA/)
+  if (hasLineDelivery) {
+    // Literaria: bibliographic data replaces the variant title (an ISBN) and the summary has no VAT row.
+    assert.match(html, /por Mónica Ojeda · Tapa blanda · 280 pp/)
+    assert.doesNotMatch(html, /9780000000001/)
+    assert.doesNotMatch(html, /Variante única/)
+    assert.doesNotMatch(html, /IVA/)
+  } else assert.match(html, /Variante única/)
   if (hasLineDelivery) assert.match(html, /Entrega Bogotá/)
   else assert.doesNotMatch(html, /Entrega Bogotá/)
   assert.match(html, /data-qty="1" data-line="line_c"/)
