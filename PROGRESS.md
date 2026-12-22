@@ -1,5 +1,21 @@
 # PROGRESS
 
+## Literaria: ajustes de diseño sin contenido — 21 de diciembre de 2026
+
+Rama `feat/literaria-ajustes-diseno` desde `develop` (`4b2d38a`). Ajustes de interfaz para que la tienda refleje el diseño validado contra el artefacto de Claude Design «Literaria — Librería independiente». Solo frontend de Literaria; las otras tiendas reutilizan las pruebas compartidas y conservan su comportamiento (expectativas nuevas condicionadas a `/literaria`).
+
+- **Menú:** sin sesión no muestra el contador de Guardados; con sesión muestra el nombre del lector en lugar de «Cuenta» (máx. 14 caracteres).
+- **Catálogo completo:** buscador propio (`?buscar=`), filtros de país del autor (`?pais=`), colección (`?coleccion=`) y precio máximo con barra deslizable (`?precio=`, el tope = sin límite), etiqueta de origen en las tarjetas y, al buscar, autores y colecciones que coinciden antes de los libros. Carga continua sin cambios (decisión del usuario: sin paginación numerada).
+- **Ficha:** «✓ Añadido a tu bolsa» se mantiene 4 s; cita destacada desde `/store/featured-books` cuando el libro la tiene (Suspense, no bloquea); en el modelo C el botón «Me interesa que lo traigan» ya no aparece en la ficha (decisión del usuario: el interés solo se ofrece con la pregunta al guardar un importado).
+- **Diálogos de guardado e interés:** portada con sello ♥/✓, botón de Google con su logo, sin «Ahora no» (se cierra con ×), contador de lectores también en el login de interés, la casilla de aviso pasa a la confirmación (empieza activada) y un paso nuevo `saved` cierra «Solo guardarlo» y el guardado completado tras iniciar sesión.
+- **Bolsa:** cada línea muestra «por Autor · Formato · N pp» desde los metadatos del producto (`lib/line-meta.ts`) y el resumen ya no lista el IVA 0 %.
+- **404:** número 404 decorativo y barra propia con Autores, Editoriales y Cuenta en el 404 raíz. Se conservan los tres botones (contrato F08: catálogo y búsqueda).
+- **No hechos (contenido o backend):** pie en cuatro columnas (faltan contacto, ayuda y redes reales), boletín (el formulario existente no envía a ningún servicio), aviso de términos y privacidad (no existen esas páginas). Ya cubiertos por el código y dependientes de datos: Lectura del mes, mosaico de colecciones, país/peso/origen/género en la ficha, datos de autor y editorial, chips de búsqueda, checkout en pasos y Mi cuenta.
+- **Validación:** `npm run test:unit` en literaria (452), filosofica (524) y segundazo (402) aprobado; `tsc` y `eslint src` sin errores; `make verify-quick BASE=origin/develop` aprobado (código 0); `make coverage-unit` para filosofica, inventario y literaria aprobado (literaria 96,84 % líneas, 92,97 % ramas).
+- **Bloqueo:** `make qa-pr-check BASE=origin/develop` → `PR bloqueado` en `docker build` porque la sesión no tiene acceso a `registry-1.docker.io` (HTTP 403 del proxy). El plan es `integration` (rutas checkout, local-inventory, store-api; visual de `/bolsa`). No se creó el PR.
+
+Siguiente paso exacto: en una máquina con Docker, `make qa-pr-check BASE=origin/develop`; si la visual de `/bolsa` cambia, `make qa-baselines`, inspeccionar y guardar en el commit; después `make pr PR_ARGS="--draft --fill --base develop"`.
+
 ### Fecha de Celesa para Trotta — 17 de diciembre
 
 El commit `17fd071` extiende a Trotta el respaldo de `FECHA_EDICION` de Celesa cuando falta la fecha editorial y coinciden el ISBN del pendiente, el ISBN extraído, el EAN de Celesa y la editorial normalizada. Conserva la fecha editorial existente y registra la procedencia y la importación al usar el respaldo. [Seguimiento #121](https://github.com/AsurasDev/libreria-onix/issues/121).
