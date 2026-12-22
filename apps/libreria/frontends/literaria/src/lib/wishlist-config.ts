@@ -5,8 +5,9 @@ export type WishlistModel = "C" | "A"
 export type InterestCountDisplay = "always" | "hover" | "never"
 
 /**
- * Model C (default): "Me interesa" lives on the product page and in the account,
- * never on cards. Model A also shows it on every imported book card.
+ * Model C (default): "Me interesa" is offered by the question shown after saving an
+ * imported book, and managed from the account. Model A also shows the button on the
+ * product page and on every imported book card.
  */
 export const WISHLIST_MODEL: WishlistModel = process.env.NEXT_PUBLIC_WISHLIST_MODEL === "A" ? "A" : "C"
 /** Segundazo sells used copies: there is nothing to import, so no interest list. */

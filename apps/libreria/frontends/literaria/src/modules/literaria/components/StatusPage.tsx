@@ -8,6 +8,8 @@ type Props = {
   eyebrow: string
   title: string
   message: string
+  /** Large decorative status code behind the headline, e.g. "404". */
+  code?: string
   /** Extra primary action (e.g. a retry button); catalog and search are always offered. */
   action?: ReactNode
   /**
@@ -18,18 +20,24 @@ type Props = {
 }
 
 /** Editorial 404 / error screen shared by every boundary. */
-const StatusPage = ({ eyebrow, title, message, action, standalone = false }: Props) => (
+const StatusPage = ({ eyebrow, title, message, code, action, standalone = false }: Props) => (
   <>
     {standalone ? (
       <nav className="nav" aria-label="Principal">
         <Link href="/" className="nav__brand">
           {storeName}<span>.</span>
         </Link>
+        {/* Same destinations as the store's bar; counts need the session, which this page has not. */}
+        <div className="nav__links">
+          <Link href="/autor">Autores</Link>
+          <Link href="/editorial">Editoriales</Link>
+        </div>
         <div className="nav__actions">
           <Link href="/busqueda" className="nav__search">
             <span aria-hidden="true">⌕</span>
             <span className="nav__search-label">Buscar</span>
           </Link>
+          <Link href="/account" className="nav__account">Cuenta</Link>
           <Link href="/bolsa" className="nav__cart">
             <span>Bolsa</span>
           </Link>
@@ -37,7 +45,8 @@ const StatusPage = ({ eyebrow, title, message, action, standalone = false }: Pro
       </nav>
     ) : null}
     <div className="page-busqueda status-page">
-      <section className="bus-empty">
+      <section className={`bus-empty${code ? " status-page__hero" : ""}`}>
+        {code ? <div className="status-page__code" aria-hidden="true">{code}</div> : null}
         <div className="section__label">{eyebrow}</div>
         <h1 className="bus-empty__big">
           <em>{title}</em>

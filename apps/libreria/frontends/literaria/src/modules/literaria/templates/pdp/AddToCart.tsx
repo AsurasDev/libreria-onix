@@ -5,6 +5,7 @@ import ImportPriceReference from "../../components/ImportPriceReference"
 import SaveButton from "../../components/SaveButton"
 import OriginTag from "../../components/OriginTag"
 import InterestButton from "../../components/InterestButton"
+import { WISHLIST_MODEL } from "@lib/wishlist-config"
 import { toWishBook } from "../../lib/wishlist-store"
 import { addToCart } from "@lib/data/cart"
 import type { Book } from "../../data/books"
@@ -23,7 +24,8 @@ const AddToCart = ({ book: initialBook, countryCode }: Props) => {
   const [isPending, startTransition] = useTransition()
   useEffect(() => {
     if (!added || isPending) return
-    const timer = setTimeout(() => setAdded(false), 1600)
+    // Long enough to read: the nav badge alone is easy to miss.
+    const timer = setTimeout(() => setAdded(false), 4000)
     return () => clearTimeout(timer)
   }, [added, isPending])
   // Stable identity: the wishlist buttons register the book and request its count once.
@@ -119,7 +121,8 @@ const AddToCart = ({ book: initialBook, countryCode }: Props) => {
     <div className="pdp__wish">
       <SaveButton book={wish} variant="lg" />
       <OriginTag origin={initialBook.origin} importStage={initialBook.importStage} leadDays={initialBook.leadDays} />
-      <InterestButton book={wish} variant="lg" />
+      {/* Model C offers import interest only through the question shown after saving. */}
+      {WISHLIST_MODEL === "A" && <InterestButton book={wish} variant="lg" />}
     </div>
     </>
   )

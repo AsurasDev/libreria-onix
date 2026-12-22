@@ -162,6 +162,8 @@ export type WishModalState =
   | { step: "question"; book: WishBook }
   | { step: "auth"; list: WishlistType; book: WishBook }
   | { step: "confirm"; book: WishBook }
+  /** Closes a save that needed a decision: "Solo guardarlo", or a save completed after signing in. */
+  | { step: "saved"; book: WishBook }
 
 type ToastInput = Omit<ToastItem, "id">
 
@@ -366,9 +368,8 @@ export function WishlistProvider({ customer, ids, children }: {
   }, [showError])
 
   const justSaved = useCallback(() => {
-    setModal(null)
-    showToast(SAVED_TOAST)
-  }, [setModal, showToast])
+    setModal(modalRef.current ? { step: "saved", book: modalRef.current.book } : null)
+  }, [setModal])
 
   // Back from Google: ?wl=saved|interest|error&wl_pid=… tells what the replay did.
   useEffect(() => {
@@ -387,7 +388,7 @@ export function WishlistProvider({ customer, ids, children }: {
       if (asksForInterest(book, stateRef.current)) {
         requestCounts([productId])
         openModal({ step: "question", book })
-      } else showToast(SAVED_TOAST)
+      } else openModal({ step: "saved", book })
     } else if (result === "interest" && productId && stateRef.current.interest.has(productId)) {
       requestCounts([productId])
       openModal({ step: "confirm", book })

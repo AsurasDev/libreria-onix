@@ -173,13 +173,12 @@ test('count requests are split at one hundred and are not scheduled twice', asyn
 
 test('signed-in replay confirms saved and interest results while signed-out replay only cleans the URL', () => {
   for (const [result, ids, step] of [
-    ['saved', { saved: ['p1'], interest: [] }, null],
+    ['saved', { saved: ['p1'], interest: [] }, 'saved'],
     ['interest', { saved: [], interest: [{ product_id: 'p1', notify: true }] }, 'confirm'],
   ]) {
     const x = setup({ ids, search: `?wl=${result}&wl_pid=p1` })
     try {
-      if (step) assert.ok(x.stateWrites.some(([, value]) => value?.step === step))
-      else assert.ok(x.stateWrites.some(([index, value]) => index === 2 && value.some(item => item.message.includes('Guardado'))))
+      assert.ok(x.stateWrites.some(([, value]) => value?.step === step))
       assert.equal(x.replacements[0][0], '/producto/libro#detalle')
     } finally { x.restoreGlobals() }
   }

@@ -19,7 +19,7 @@ const Nav = ({ cartCount, onSearch }: Props) => {
   // handlers: keep it disabled until then instead of silently dropping taps.
   const [interactive, setInteractive] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
-  const { signedIn, state } = useWishlist()
+  const { signedIn, state, customerName } = useWishlist()
   const savedCount = state.saved.size
 
   // Narrow screens: Autores and Editoriales live in a disclosure menu.
@@ -56,11 +56,12 @@ const Nav = ({ cartCount, onSearch }: Props) => {
         <Link
           href={signedIn ? "/account/saved" : "/account"}
           className="nav__saved"
-          aria-label={`Guardados, ${savedCount} ${savedCount === 1 ? "libro" : "libros"}`}
+          aria-label={signedIn ? `Guardados, ${savedCount} ${savedCount === 1 ? "libro" : "libros"}` : "Guardados"}
           data-cursor="Guardados"
         >
           <span aria-hidden="true">♡ Guardados</span>
-          <span className="nav__saved-count" aria-hidden="true">{savedCount}</span>
+          {/* Without a session there is no list yet: a "0" would read as an empty one. */}
+          {signedIn && <span className="nav__saved-count" aria-hidden="true">{savedCount}</span>}
         </Link>
         <button
           type="button"
@@ -86,8 +87,13 @@ const Nav = ({ cartCount, onSearch }: Props) => {
           <span aria-hidden="true">⌕</span>
           <span className="nav__search-label">Buscar</span>
         </button>
-        <Link href={`/account`} className="nav__account" data-cursor="Tu cuenta">
-          Cuenta
+        <Link
+          href={`/account`}
+          className="nav__account"
+          data-cursor="Tu cuenta"
+          aria-label={signedIn && customerName ? `Tu cuenta, ${customerName}` : undefined}
+        >
+          {signedIn && customerName ? customerName : "Cuenta"}
         </Link>
         <Link
           href={`/bolsa`}

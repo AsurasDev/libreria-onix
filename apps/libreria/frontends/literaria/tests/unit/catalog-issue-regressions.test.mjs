@@ -65,7 +65,7 @@ test('#9: catalog view buttons and genre chips expose their pressed state', asyn
 const options = { genres: ['Ficción'], publishers: ['Editorial Pasaje', 'Editorial de Pruebas'], formats: ['Libro impreso'], filterable: true }
 
 test('#8: catalog state round-trips through the URL and keeps unrelated parameters', () => {
-  const chosen = { filters: { genre: 'Ficción', publisher: 'Editorial de Pruebas', format: 'Todos' }, sort: 'title', view: 'list' }
+  const chosen = { filters: { genre: 'Ficción', publisher: 'Editorial de Pruebas', format: 'Todos', country: 'Todos', collection: 'Todos', text: '', maxPrice: 0 }, sort: 'title', view: 'list' }
   const search = state.writeCatalogSearch('?utm_source=boletin&q=ajeno', chosen)
   const params = new URLSearchParams(search)
   assert.equal(params.get('utm_source'), 'boletin')
@@ -76,6 +76,27 @@ test('#8: catalog state round-trips through the URL and keeps unrelated paramete
   // Back to defaults removes only our keys.
   assert.equal(state.writeCatalogSearch(search, state.CATALOG_DEFAULTS), '?utm_source=boletin&q=ajeno')
   assert.equal(state.writeCatalogSearch('', state.CATALOG_DEFAULTS), '')
+})
+
+test('catalog search text, country, collection and price limit round-trip and are validated', () => {
+  const opts = { ...options, countries: ['Chile', 'México'], collections: ['ficcion'] }
+  const chosen = { filters: { genre: 'Todos', publisher: 'Todos', format: 'Todos', country: 'México', collection: 'ficcion', text: 'Bolaño detectives', maxPrice: 60000 }, sort: 'curated', view: 'grid' }
+  const search = state.writeCatalogSearch('?q=ajeno', chosen)
+  const params = new URLSearchParams(search)
+  assert.equal(params.get('q'), 'ajeno', 'the catalog text uses its own key')
+  assert.equal(params.get('buscar'), 'Bolaño detectives')
+  assert.equal(params.get('pais'), 'México')
+  assert.equal(params.get('coleccion'), 'ficcion')
+  assert.equal(params.get('precio'), '60000')
+  assert.deepEqual(state.readCatalogState(search, opts), chosen)
+  const bad = state.readCatalogState('?pais=Atlántida&coleccion=nada&precio=-5&buscar=' + '%20'.repeat(10), opts)
+  assert.deepEqual(bad.filters, state.CATALOG_DEFAULTS.filters)
+  assert.equal(state.readCatalogState('?precio=99999999', opts).filters.maxPrice, 0, 'out of range')
+  assert.equal(state.readCatalogState('?precio=12.5', opts).filters.maxPrice, 0, 'not an integer')
+  assert.equal(state.readCatalogState('?buscar=' + 'a'.repeat(150), opts).filters.text.length, state.MAX_SEARCH_TEXT)
+  assert.equal(state.readCatalogState('?buscar=%20%20Ana%20%20Gil%20', opts).filters.text, 'Ana Gil')
+  // Older option sets without countries or collections never accept those values.
+  assert.equal(state.readCatalogState('?pais=Chile', options).filters.country, 'Todos')
 })
 
 test('#8: invalid, unknown or oversized URL values fall back to defaults', () => {

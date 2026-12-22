@@ -12,6 +12,7 @@ export default function NotFound() {
   return (
     <StatusPage
       eyebrow="Error 404"
+      code="404"
       title="Página no encontrada"
       message="La página que buscas no existe o fue movida. Puedes recorrer el catálogo o buscar el libro que tenías en mente."
     />

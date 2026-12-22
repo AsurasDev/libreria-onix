@@ -82,7 +82,7 @@ test('successful feedback schedules one bounded reset and cleans its timer', () 
   try {
     const x = setup({ states: [base.variantId, 2, true, null] })
     const cleanup = x.effects[0]()
-    assert.equal(timers[0][1], 1600)
+    assert.equal(timers[0][1], 4000)
     timers[0][0]()
     assert.ok(x.writes.some(([index, value]) => index === 2 && value === false))
     cleanup()

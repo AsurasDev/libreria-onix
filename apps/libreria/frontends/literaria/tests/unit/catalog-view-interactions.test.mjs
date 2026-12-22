@@ -121,7 +121,7 @@ test('search view renders singular, sparse parties, empty examples and both load
   } finally { x.restore() }
 })
 
-const collectionSetup = ({ sort = 'curated', view = 'grid', filters = { genre: 'Todos', publisher: 'Todos', format: 'Todos' }, restored = false, pendingScroll = null, storageThrows = false,
+const collectionSetup = ({ sort = 'curated', view = 'grid', filters = { genre: 'Todos', publisher: 'Todos', format: 'Todos', country: 'Todos', collection: 'Todos', text: '', maxPrice: 0 }, restored = false, pendingScroll = null, storageThrows = false,
   collectionBooks = books, catalog = true, intersects = true, collection = { slug: 'todos', short: 'Todos los libros' } } = {}) => {
   const writes = [], effects = [], layouts = [], calls = [], refs = [{ current: {} }, { current: 8 }]
   const values = [sort, view, filters, 8, restored, pendingScroll]
@@ -187,7 +187,7 @@ test('collection view covers empty collections, unmatched filters, sparse cards 
   } finally { x.restore() }
 
   const sparse = [{ ...books[0], author: '', publisher: '', year: 0, genre: '', format: '' }]
-  x = collectionSetup({ collectionBooks: sparse, filters: { genre: 'missing', publisher: 'Todos', format: 'Todos' }, intersects: false })
+  x = collectionSetup({ collectionBooks: sparse, filters: { genre: 'missing', publisher: 'Todos', format: 'Todos', country: 'Todos', collection: 'Todos', text: '', maxPrice: 0 }, intersects: false })
   try {
     const effects = [...x.layouts, ...x.effects]
     effects.forEach(effect => effect())
@@ -204,5 +204,30 @@ test('collection view covers empty collections, unmatched filters, sparse cards 
     const nodes = []; walk(x.tree, node => nodes.push(node))
     assert.ok(nodes.some(node => node.props.className === 'card'))
     assert.ok(nodes.some(node => node.props.className === 'col-pager__end'))
+  } finally { x.restore() }
+})
+
+test('catalog search lists matching authors and collections and filters by country, collection and price', () => {
+  const filters = { genre: 'Todos', publisher: 'Todos', format: 'Todos', country: 'Colombia', collection: 'planeta', text: 'ana pais', maxPrice: 1015 }
+  const x = collectionSetup({ filters, restored: true })
+  try {
+    const nodes = []; walk(x.tree, node => nodes.push(node))
+    const titles = nodes.filter(node => node.props.className === 'card__title card__link').map(node => node.props.children)
+    // Ana País writes the odd titles (Colombia); the price limit keeps 1001…1015.
+    assert.deepEqual(titles, ['Libro común 1', 'Libro común 3', 'Libro común 5', 'Libro común 7', 'Libro común 9', 'Libro común 11', 'Libro común 13', 'Libro común 15'].slice(0, 8))
+    const authorLinks = nodes.filter(node => node.type === 'a' && String(node.props.href).startsWith('/autor/'))
+    assert.deepEqual(authorLinks.map(node => node.props.href), ['/autor/ana-pais'])
+    assert.ok(nodes.some(node => node.props.className === 'col-filters__search'))
+    assert.ok(nodes.some(node => node.props['aria-label'] === 'Filtrar por país del autor'))
+    assert.ok(nodes.some(node => node.props['aria-label'] === 'Filtrar por colección'))
+    const range = nodes.find(node => node.props.type === 'range')
+    assert.equal(range.props.value, 1015)
+    range.props.onChange({ target: { value: String(range.props.max) } })
+    assert.ok(x.writes.some(([index, value]) => index === 2 && value.maxPrice === 0), 'the top of the range means no limit')
+    const clear = nodes.find(node => node.props['aria-label'] === 'Borrar búsqueda')
+    clear.props.onClick()
+    assert.ok(x.writes.some(([index, value]) => index === 2 && value.text === ''))
+    const tags = nodes.filter(node => typeof node.props.className === 'string' && node.props.className.startsWith('origin-tag'))
+    assert.equal(tags.length, 0, 'books without a known origin show no tag')
   } finally { x.restore() }
 })
