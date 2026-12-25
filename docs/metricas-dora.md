@@ -1,6 +1,6 @@
 # Métricas DORA
 
-Las cuatro métricas DORA se registran como campos del GitHub Project «Librerías Leviathan» (https://github.com/users/AsurasDev/projects/2) y se ven en sus gráficas de Insights. Las calcula `.agent-workflow/dora.py`, que se ejecuta desde `.github/workflows/dora.yml` con `PROJECT_TOKEN`.
+Los datos de entrega e incidentes se registran como campos del GitHub Project «Librerías Leviathan» (https://github.com/users/AsurasDev/projects/2) y se ven en sus gráficas de Insights. Las calcula `.agent-workflow/dora.py`, que se ejecuta desde `.github/workflows/dora.yml` con `PROJECT_TOKEN`.
 
 ## Qué se cuenta
 
@@ -22,22 +22,34 @@ El workflow los crea la primera vez que se ejecuta.
 
 ## Cuándo se actualiza
 
-- Al fusionar un PR en `main`.
+- Con cada push a `main`, el workflow revisa los commits que llegaron a la rama y registra solo los PR fusionados en ese push.
 - Al abrir, etiquetar con `incident`, cerrar o reabrir una issue de incidente.
-- A mano: Actions → `dora` → **Run workflow** recalcula todos los PR fusionados y todos los incidentes. Úsalo la primera vez y si se pierde algún dato.
+- El smoke que detecta un fallo en producción registra el incidente en DORA con el número de issue.
+- A mano: Actions → `dora` → **Run workflow**. Sin indicar un número de issue, recalcula los PR fusionados e incidentes históricos.
 
-## Gráficas en Insights
+## Gráficas y vistas en GitHub Projects
 
-Créalas una vez en https://github.com/users/AsurasDev/projects/2/insights con **New chart**. Cada gráfica tiene su propio filtro, que se escribe en la barra de arriba de la gráfica.
+Las vistas **DORA · Semanal** y **DORA · Mensual** tienen una fila por período con PR fusionados, promedio de horas hasta merge, incidentes registrados y promedio de recuperación de los incidentes cerrados. Cada resumen usa la fecha de fusión del PR o de apertura del incidente en UTC. Las celdas de tiempo quedan vacías si no hay mediciones en el período.
 
-| Métrica DORA | Filtro | Diseño | Eje X | Agrupar | Eje Y |
-|---|---|---|---|---|---|
-| Frecuencia de despliegue | `DORA:Despliegue` | Columnas | `Semana` | — | Número de elementos |
-| Lead time para cambios | `DORA:Despliegue` | Línea | `Semana` | — | Promedio de `Lead time (h)` |
-| Tasa de fallo de cambios | `DORA:Despliegue,Incidente` | Columnas apiladas | `Semana` | `DORA` | Número de elementos |
-| Tiempo de recuperación | `DORA:Incidente is:closed` | Columnas | `Semana` | — | Promedio de `Recuperación (h)` |
+El job `summaries` actualiza un borrador por período después de registrar entregas o incidentes. Estos resúmenes usan los registros del repositorio y no calculan tasas de producción sin datos que vinculen los despliegues y los incidentes.
 
-Insights no puede dividir, así que la tasa de fallo se lee en la gráfica apilada: incidentes de la semana entre despliegues de la semana.
+En [Insights](https://github.com/users/AsurasDev/projects/2/insights), configura estas gráficas con los campos existentes.
+
+| Gráfica | Filtro | Eje X | Valor |
+|---|---|---|---|
+| Entregas a main por semana | `DORA:Despliegue` | `Semana` | Número de PR fusionados |
+| Tiempo medio hasta merge | `DORA:Despliegue` | `Semana` | Promedio de `Lead time (h)` |
+| Incidentes abiertos | `DORA:Incidente is:open` | `Semana` | Número de issues |
+| Incidentes cerrados | `DORA:Incidente is:closed` | `Semana` | Número de issues |
+| Tiempo medio de recuperación | `DORA:Incidente is:closed` | `Semana` | Promedio de `Recuperación (h)` |
+
+En una vista de tabla, filtra `DORA:Despliegue`, muestra el PR, `Semana` y `Lead time (h)`, y ordena las horas de mayor a menor para encontrar qué PR explican los picos. Si no hay issues etiquetadas, el dato es **0 incidentes registrados**.
+
+## Validación en producción por servicio
+
+Cada ejecución automática de [smoke](https://github.com/AsurasDev/libreria-onix/actions/workflows/smoke.yml) muestra el SHA, el estado de Railway y el resultado del smoke para backend, Literaria, Filosófica y Segundazo. Los incidentes de smoke incluyen el SHA y enlaces al despliegue y la ejecución.
+
+Un merge registrado mide actividad de entrega. Para calcular una tasa real de fallos se necesitan despliegues de producción como denominador e incidentes asociados a esos despliegues como numerador.
 
 ## Límites conocidos
 

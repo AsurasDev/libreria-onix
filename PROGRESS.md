@@ -453,6 +453,25 @@ Se creó el worktree `.local-quality/celesa-intake-policy`, rama `codex/celesa-i
 Validación focal de la política: 110 pruebas aprobadas. Primera ejecución rápida falló en tres expectativas antiguas que no incluían la nueva ruta; se actualizaron para exigir también la integración nueva, conservando los recorridos previos. Repetición de `make verify-quick BASE=origin/develop` aprobada con código 0. Docker accesible, sin gate ajeno activo al inicio, 29 GiB libres; no se reinició ni limpió Docker.
 
 Siguiente paso: recoger verify-quick, guardar política en commit, ejecutar qa-pr-check y abrir PR con make pr. Tras los tres checks sobre el SHA exacto, fusionar a develop y continuar la funcionalidad sobre esa base.
+## Resúmenes DORA por semana y mes
+
+- Se incorpora una fila por período en GitHub Projects con PR fusionados, incidentes registrados y promedios de tiempo hasta merge y recuperación. La automatización actualiza el borrador existente de cada período.
+- Tras fusionar el cambio, ejecutar DORA manualmente para actualizar el histórico y verificar el agrupamiento semanal y mensual.
+
+## Tablero DORA y smoke por servicio
+
+- Se documentaron las vistas de entrega a main, tiempo hasta merge, incidentes y recuperación en GitHub Projects.
+- El smoke automático prepara un resumen por servicio a partir de los estados de Railway para el SHA desplegado. Tras fusionarlo en main, habilitar `SMOKE_ENVIRONMENTS` y verificar el primer evento terminal de Railway.
+
+## Registro automático de DORA desde main
+
+- El workflow detecta los PR fusionados mediante pushes a `main`. El script recorre los commits nuevos por primer padre y verifica con GitHub que cada PR se fusionó en esa rama con el SHA correspondiente.
+- Cuando se incorpore el ajuste, ejecutar una vez `dora` manualmente para recuperar los merges omitidos por el bloqueo de `pull_request_target` y confirmar los registros en GitHub Projects.
+
+## CI limitado a smoke y DORA — fase 1
+
+- Se retiran `Quality`, `verify-full`, `project-status` y la aprobación automática de referencias de `.github/workflows/`. Las definiciones se conservan como fixtures para las pruebas del harness. Los comandos de verificación local siguen disponibles.
+- La fase 2 queda pendiente de configurar `SMOKE_ENVIRONMENTS` y recuperar el registro de merges de DORA afectado por la política de GitHub para `pull_request_target`.
 
 ## Referencias visuales del inicio de Literaria — 1 de diciembre de 2026
 

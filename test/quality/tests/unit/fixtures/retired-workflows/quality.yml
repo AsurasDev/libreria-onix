@@ -1,7 +1,8 @@
 name: Quality
 'on':
   pull_request:
-    branches-ignore: [main, develop]
+  push:
+    branches: [main]
 permissions:
   contents: read
 concurrency:
@@ -99,9 +100,6 @@ jobs:
         run: |
           corepack enable
           python3 .agent-workflow/selected_checks.py --base "$BASE_SHA" --install
-          # This job runs on a fresh runner; downloaded coverage does not install
-          # Python packages needed by the ERP component checks.
-          python3 -m pip install -r test/unit-coverage/requirements.txt
       - name: Prepare disk for service integration
         if: needs.unit-coverage.outputs.mode == 'integration' || needs.unit-coverage.outputs.mode == 'full'
         env:

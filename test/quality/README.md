@@ -27,9 +27,9 @@ Para revisar la bolsa manualmente, usar `https://localhost:18443` (certificado l
 
 Después de cambiar código de aplicación, ejecutar `qa-up` para reconstruirlo antes de `qa-test`. Docker reutiliza las capas de dependencias. `qa`, `qa-full`, `qa-ci` y `qa-baselines` vacían solamente las bases de datos de esta suite para obtener el mismo catálogo inicial. `qa-test` no reconstruye ni reinicia bases de datos, para facilitar iteraciones.
 
-La primera construcción descarga imágenes grandes y tarda más que las siguientes; reservar al menos **15 GB libres de disco** y **8 GB de memoria para Docker** para core. La cadena ampliada necesita más memoria/disco; se recomienda un motor con 12 GB y 25 GB libres. No ejecutar a la vez otro stack completo de ERP/PIM en un motor pequeño. Los informes conservan la duración real de cada prueba; no se promete un tiempo de CI que no haya sido medido en el runner.
+La primera construcción descarga imágenes grandes y tarda más que las siguientes; reservar al menos **15 GB libres de disco** y **8 GB de memoria para Docker** para core. La cadena ampliada necesita más memoria/disco; se recomienda un motor con 12 GB y 25 GB libres. No ejecutar a la vez otro stack completo de ERP/PIM en un motor pequeño. Los informes conservan la duración real de cada prueba.
 
-En GitHub se usa el runner hospedado estándar. `test/quality/scripts/prepare-ci.sh` libera SDKs preinstalados que no usa esta suite y exige 25 GiB libres antes de construir. Entre grupos de imágenes descarta únicamente la caché del builder Buildx ya exportada a GitHub; conserva las imágenes cargadas que ejecutan las pruebas. El script rechaza máquinas locales y runners propios: no forma parte de `make qa-ci` local.
+`test/quality/scripts/prepare-ci.sh` libera SDKs en runners hospedados de GitHub y exige 25 GiB libres antes de construir. Entre grupos de imágenes descarta únicamente la caché de Buildx ya exportada y conserva las imágenes que usan las pruebas. `make qa-ci` local se ejecuta de forma independiente.
 
 ## Elegir dos o varias aplicaciones
 
@@ -61,7 +61,7 @@ Los libros de prueba incluyen los cuatro archivos distintos que exige actualment
 
 El adaptador ERPNext y su aplicación se construyen directamente desde `apps/inventario/`, el proyecto real del monorepo. Ya no existe un snapshot duplicado bajo `test/quality/services/`. Los cambios en ERPNext o en el proveedor Mercado Pago amplían el gate a `full`. No se toma una copia de la base de datos productiva. `test/quality/docker/erpnext-entrypoint.sh` adapta únicamente los montajes `sites/logs` que Docker hereda de la imagen base. Las unitarias incluyen también el proveedor Mercado Pago y las reglas puras de ERPNext local.
 
-El backend de pruebas conserva un adaptador del migrador Medusa 2.15.3 para la emulación AMD64 en equipos ARM: ejecuta las mismas migraciones SQL sin el bloqueo asesor adicional entre procesos. Solo actúa cuando `QUALITY_QEMU_MIGRATION=1` (valor local por defecto); `QUALITY_QEMU_MIGRATION=0 make qa-ci` mantiene el bloqueo normal. La workflow de GitHub fija `0` en su runner AMD64. Estas pruebas locales no certifican concurrencia entre migradores y el adaptador no se incorpora a la imagen productiva.
+El backend de pruebas conserva un adaptador del migrador Medusa 2.15.3 para la emulación AMD64 en equipos ARM: ejecuta las mismas migraciones SQL sin el bloqueo asesor adicional entre procesos. Solo actúa cuando `QUALITY_QEMU_MIGRATION=1` (valor local por defecto); `QUALITY_QEMU_MIGRATION=0 make qa-ci` mantiene el bloqueo normal. Estas pruebas locales no certifican concurrencia entre migradores y el adaptador no se incorpora a la imagen productiva.
 
 ## E2E y contratos
 
@@ -87,7 +87,7 @@ Un escenario solo está cubierto si su caso JUnit aprobado aparece en un artefac
 
 `make e2e-coverage` exige `cubiertos * 100 >= 90 * total` con aritmética entera y el 100 % de los journeys críticos. La evidencia se vincula a `HEAD`, hash de fuentes y SHA-256, y el resumen queda en `.local-quality/e2e-coverage/summary.json`. El alcance es Chromium y las variantes versionadas; no afirma cobertura de Firefox/Safari, login externo con Google, cobros reales ni equivalencia visual por píxeles.
 
-Google OAuth y Mercado Pago son proveedores externos: **no se realiza un cobro externo ni un login real en CI**. Tanto el recorrido core como el completo verifican la creación y lectura de un pedido. La compra integrada utiliza un cliente ficticio registrado y `pp_system_default`, el proveedor de prueba local de Medusa. La autenticación del comprador de pruebas se limita al entorno aislado. No se afirma que esta prueba valide la autorización de Google ni el procesamiento real de Mercado Pago. El video se verifica como recurso y carga diferida; no se reproduce un proveedor remoto en el gate.
+La suite usa un entorno aislado para evitar cobros externos de Mercado Pago e inicios de sesión reales en Google OAuth. Tanto el recorrido core como el completo verifican la creación y lectura de un pedido. La compra integrada utiliza un cliente ficticio registrado y `pp_system_default`, el proveedor de prueba local de Medusa. La autenticación del comprador de pruebas se limita al entorno aislado. No se afirma que esta prueba valide la autorización de Google ni el procesamiento real de Mercado Pago. El video se verifica como recurso y carga diferida; no se reproduce un proveedor remoto en el gate.
 
 ## Referencias visuales
 
@@ -139,9 +139,9 @@ documentación. El gate ejecuta las vistas visuales.
 Tras revisar las capturas, la persona propietaria del repositorio añade la
 etiqueta `referencias-aprobadas` y comenta exactamente
 `/referencias-aprobadas <SHA completo del PR>` en la conversación de GitHub.
-Volver a ejecutar los jobs fallidos de **Quality** comprueba el estado actual de
-GitHub antes de aprobar `verify-pr`. Un commit nuevo exige un comentario nuevo,
-aunque la etiqueta siga presente.
+Mantener el PR en borrador hasta que ambas señales estén presentes para el SHA
+validado localmente. Un commit nuevo exige un comentario nuevo, aunque la
+etiqueta siga presente.
 
 ## Rendimiento
 
@@ -169,12 +169,12 @@ Se guardan muestras y métricas en `.local-quality/reports/performance`. Estas p
 
 La política de la rama base distingue revisión documental, componentes aislados e integración. Las tiendas, Medusa y n8n disponen de contratos Pact junto a sus componentes. El alcance inicial, los comandos y el soporte de worktrees se describen en [Selección de pruebas por impacto y contratos Pact](../../docs/testing-impact-pact.md).
 
-## PR: comando, hook y CI
+## PR: validación local y fusión en GitHub
 
 
 ### Cambios documentales sin pruebas de aplicación
 
-La política `.agent-workflow/test_scope.py` distingue los cambios exclusivamente escritos de los cambios que requieren pruebas. Se aplica a `verify-quick`, `verify-pr`, `qa-pr-check`, el hook y los tres checks de CI. Los comandos explícitos `make qa` y `make qa-ci` siguen ejecutando las suites solicitadas.
+La política `.agent-workflow/test_scope.py` distingue los cambios exclusivamente escritos de los cambios que requieren pruebas. Se aplica a `verify-quick`, `verify-pr`, `qa-pr-check` y al hook. Los comandos explícitos `make qa` y `make qa-ci` siguen ejecutando las suites solicitadas.
 
 | Material escrito | Rutas admitidas |
 |---|---|
@@ -195,9 +195,9 @@ El recibo documental conserva la huella y la caducidad habituales, con `path: re
 
 ```sh
 make qa-hooks
-# Con las fuentes y referencias aprobadas ya guardadas en commits:
-make qa-pr-check
-make pr PR_ARGS="--draft --fill"
+# Ejemplo para un PR a develop con los cambios guardados en commits
+make qa-pr-check BASE=origin/develop
+make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"
 ```
 
 El comando `pr` ejecuta las validaciones antes de llamar a `gh pr create`. El hook `pre-push` aplica el mismo gate al único repositorio, desde la raíz. Como un push no dice a qué rama irá su PR, el hook valida contra `git config qa.base` si está definido y, si no, contra la rama de integración de la que sale la rama: de `origin/develop` y `origin/main`, la que tenga menos commits por delante (si empatan, `develop`). El plan sigue saliendo de la política de confianza de esa base, e `make pr` usa siempre su `BASE` explícito. `AGENTS.md` exige este flujo al pedir un PR al agente.
@@ -208,19 +208,18 @@ La excepción documental del recibo cubre `AGENTS.md` de la raíz, `PROGRESS.md`
 
 El hook no reemplaza otros hooks existentes: el instalador se detiene si encuentra un `core.hooksPath` diferente para poder integrarlos. La creación del PR exige un árbol de trabajo limpio en el monorepo.
 
-### Fusión e integración en GitHub
+### Fusión en GitHub
 
-1. Publicar la rama del monorepo en `libreria-onix`. Todos los proyectos son directorios normales: no se inicializan submódulos ni se clonan otros repositorios.
-2. `.github/workflows/quality.yml` conserva la validación automática para PR a ramas distintas de `main` y `develop`. Las suites locales no necesitan credenciales productivas.
-3. Los rulesets de `main` y `develop` exigen un PR. La automatización local fusiona los PR internos listos con el SHA exacto y la cuenta enlazada a Railway.
-4. Ejecuta el gate local antes de abrir el PR y conserva el borrador hasta que el cambio esté listo, incluidas las aprobaciones de referencias visuales que correspondan. Consulta [AGENTS.md](../../AGENTS.md).
-5. Para una ejecución global manual, usar **Actions → verify-full → Run workflow** o `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. El comando recalcula la cobertura global y ejecuta la suite Docker completa.
+1. Abre el PR en borrador usando la rama destino como base tanto del gate como del PR.
+2. Verifica que la cabecera del PR coincide con el SHA validado localmente. Para cambios de referencias visuales, comprueba además la aprobación humana sobre ese mismo SHA.
+3. Marca el PR como listo cuando se pueda entregar. La automatización local fusiona los PR de ramas del mismo repositorio hacia `main` o `develop`, con coincidencia de SHA y bajo las protecciones de GitHub. Ninguna de esas ramas exige checks remotos para fusionar. Los PR de forks siguen el proceso de revisión manual.
+4. Verifica en GitHub el estado y el commit de fusión. Si necesitas publicar cambios en un PR todavía abierto, devuélvelo a borrador y verifica el nuevo SHA antes de marcarlo listo.
 
-Los repositorios privados necesitan un plan GitHub compatible con protección de ramas; una respuesta 403 que solicita GitHub Pro impide activar el requisito y no se considera protección habilitada. No se cambia la visibilidad para evitar esa limitación.
+Para una ejecución global, usa `make verify-full` en local con las dependencias instaladas y PostgreSQL de QA disponible. Recalcula la cobertura global y ejecuta la suite Docker completa.
 
 La instalación local configura el hook. El ruleset de GitHub mantiene la protección remota y el wrapper verifica el recibo antes de crear el PR.
 
-Referencias: [Playwright Python en Docker](https://playwright.dev/python/docs/docker), [plugin pytest y trazas](https://playwright.dev/python/docs/test-runners), [checks obligatorios de GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+[Playwright Python en Docker](https://playwright.dev/python/docs/docker) · [Plugin pytest y trazas](https://playwright.dev/python/docs/test-runners).
 
 ## Mutación local del harness
 
@@ -282,7 +281,7 @@ Validación inicial y mediciones locales: [VALIDATION.md](VALIDATION.md).
 
 `make setup-local` reinicia Colima conservando datos y aplica Docker, Virtualization.Framework y Rosetta, con 4 CPU, 12 GiB de RAM y 100 GiB de disco. Requiere Colima, Docker CLI y Rosetta disponibles. El reinicio detiene temporalmente otros contenedores de Colima. Los recursos se ajustan con `COLIMA_CPU`, `COLIMA_MEMORY` y `COLIMA_DISK`.
 
-`make qa-local-full` prepara ese entorno y ejecuta el mismo gate de PR con alcance `full`, forzando una validación nueva. CI conserva `make qa-ci` sin depender de Colima.
+`make qa-local-full` prepara ese entorno y ejecuta el mismo gate de PR con alcance `full`, forzando una validación nueva.
 
 ## Actualización visual sobre QA existente
 
