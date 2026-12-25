@@ -173,7 +173,8 @@ test('count requests are split at one hundred and are not scheduled twice', asyn
 
 test('signed-in replay confirms saved and interest results while signed-out replay only cleans the URL', () => {
   for (const [result, ids, step] of [
-    ['saved', { saved: ['p1'], interest: [] }, null],
+    // Literaria closes a save made after signing in with the "saved" step; the other stores use a toast.
+    ['saved', { saved: ['p1'], interest: [] }, process.cwd().endsWith('/literaria') ? 'saved' : null],
     ['interest', { saved: [], interest: [{ product_id: 'p1', notify: true }] }, 'confirm'],
   ]) {
     const x = setup({ ids, search: `?wl=${result}&wl_pid=p1` })

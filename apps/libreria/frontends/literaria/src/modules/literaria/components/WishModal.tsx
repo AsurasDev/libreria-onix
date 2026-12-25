@@ -1,7 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useId, useRef, useState, useTransition } from "react"
+import { useEffect, useId, useRef, useTransition } from "react"
+import GoogleMark from "@modules/account/components/google-button/google-mark"
 import { INTEREST_COUNT_DISPLAY } from "@lib/wishlist-config"
 import { useModal } from "../lib/use-modal"
 import { useWishlist, type WishBook } from "../lib/wishlist-store"
@@ -9,22 +10,25 @@ import { readers } from "./InterestButton"
 
 const Title = ({ book }: { book: WishBook }) => book.title ? <em>{book.title}</em> : <>este libro</>
 
-const MiniCover = ({ book }: { book: WishBook }) => (
-  <div className="wish-modal__cover" style={{ background: book.color, color: book.fg }} aria-hidden="true">
-    {book.coverUrl
-      // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={book.coverUrl} alt="" />
-      : <span>{book.title}</span>}
+/** The book cover; after the reader acts, a seal says what happened (♥ saved, ✓ interest). */
+const MiniCover = ({ book, seal }: { book: WishBook; seal?: "saved" | "interest" }) => (
+  <div className="wish-modal__book" aria-hidden="true">
+    <div className="wish-modal__cover" style={{ background: book.color, color: book.fg }}>
+      {book.coverUrl
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={book.coverUrl} alt="" />
+        : <span>{book.title}</span>}
+    </div>
+    {seal && <span className={`wish-modal__seal wish-modal__seal--${seal}`}>{seal === "saved" ? "♥" : "✓"}</span>}
   </div>
 )
 
-/** Question (model C), sign-in gate and confirmation, in one accessible dialog. */
+/** Question (model C), sign-in gate and confirmations, in one accessible dialog. */
 const WishModal = () => {
   const { modal, modalError, closeModal, countFor, toggleInterest, justSaved, login, customerName, state, setNotify } = useWishlist()
   const ref = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
-  const [notify, setNotifyChoice] = useState(true)
   const [signingIn, startSignIn] = useTransition()
   useModal(ref, closeModal)
   // The dialog stays mounted from one step to the next: the button that had focus is gone,
@@ -61,6 +65,7 @@ const WishModal = () => {
         {modalError && <p className="wish-modal__error" role="alert">{modalError}</p>}
 
         {modal.step === "question" && <>
+          <MiniCover book={book} seal="saved" />
           <div className="wish-modal__eyebrow">♥ Guardado en tu lista</div>
           <h2 id={titleId} className="wish-modal__title">
             ¿Quieres que prioricemos traer <Title book={book} /> a stock local?
@@ -91,29 +96,28 @@ const WishModal = () => {
                   ? "Inicia sesión con Google y tu lista quedará en tu cuenta, en cualquier dispositivo."
                   : "Inicia sesión con Google para sumar tu interés. No es una compra: cuando llegue, decides si lo compras."}
               </p>
+              {modal.list === "interest" && showCount && count! > 0 && (
+                <p className="wish-modal__text">Ya hay <strong>{readers(count!)}</strong> interesados.</p>
+              )}
             </div>
           </div>
-          {modal.list === "interest" && (
-            <label className="wish-modal__check">
-              <input type="checkbox" checked={notify} onChange={(e) => setNotifyChoice(e.target.checked)} />
-              Avisarme por correo cuando llegue a stock local
-            </label>
-          )}
+          {/* The arrival notice is offered once the interest is recorded (confirmation step); it starts on. */}
           <div className="wish-modal__actions">
             <button
               type="button"
-              className="wish-modal__primary"
+              className="wish-modal__primary wish-modal__google"
               disabled={signingIn}
               aria-busy={signingIn}
-              onClick={() => startSignIn(() => login(book, modal.list, notify))}
+              onClick={() => startSignIn(() => login(book, modal.list, true))}
             >
-              {signingIn ? "Abriendo Google…" : "Continuar con Google"}
+              <GoogleMark />
+              <span>{signingIn ? "Abriendo Google…" : "Continuar con Google"}</span>
             </button>
-            <button type="button" className="wish-modal__secondary" onClick={closeModal}>Ahora no</button>
           </div>
         </>}
 
         {modal.step === "confirm" && <>
+          <MiniCover book={book} seal="interest" />
           <div className="wish-modal__eyebrow">✓ Te interesa</div>
           <h2 id={titleId} className="wish-modal__title">Listo{customerName ? `, ${customerName}` : ""}.</h2>
           <p className="wish-modal__text">
@@ -130,6 +134,18 @@ const WishModal = () => {
           <div className="wish-modal__actions">
             <button type="button" className="wish-modal__primary" onClick={closeModal}>Seguir explorando</button>
             <Link href="/account/import-interest" className="wish-modal__secondary" onClick={closeModal}>Ver mi lista →</Link>
+          </div>
+        </>}
+
+        {modal.step === "saved" && <>
+          <MiniCover book={book} seal="saved" />
+          <div className="wish-modal__eyebrow">♥ Guardado en tu lista</div>
+          <h2 id={titleId} className="wish-modal__title">
+            Listo{customerName ? `, ${customerName}` : ""}. <Title book={book} /> quedó en tus guardados.
+          </h2>
+          <div className="wish-modal__actions">
+            <button type="button" className="wish-modal__primary" onClick={closeModal}>Seguir explorando</button>
+            <Link href="/account/saved" className="wish-modal__secondary" onClick={closeModal}>Ver guardados →</Link>
           </div>
         </>}
       </div>

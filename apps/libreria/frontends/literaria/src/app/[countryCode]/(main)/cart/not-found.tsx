@@ -10,6 +10,7 @@ export default function NotFound() {
   return (
     <StatusPage
       eyebrow="Error 404"
+      code="404"
       title="No encontramos tu bolsa"
       message="Vuelve al catálogo e inténtalo de nuevo."
     />

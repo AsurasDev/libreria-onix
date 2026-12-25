@@ -14,11 +14,14 @@ import {
   type MouseEvent,
 } from "react"
 import BookRow from "../../components/BookRow"
-import type { Book, Collection } from "../../data/books"
-import { fmtCOP, padNum } from "../../lib/util"
+import { collectionDefinition, collectionLabel as slugLabel, type Book, type Collection } from "../../data/books"
+import { fmtCOP, padNum, slugify } from "../../lib/util"
+import { normalizeSearch } from "../../lib/frequent-searches"
+import OriginTag from "../../components/OriginTag"
 import {
   CATALOG_ALL,
   CATALOG_DEFAULTS,
+  MAX_SEARCH_TEXT,
   catalogSnapshotKey,
   parseCatalogSnapshot,
   readCatalogState,
@@ -53,6 +56,38 @@ const useClientLayoutEffect =
 
 const knownValues = (books: Book[], pick: (b: Book) => string) =>
   Array.from(new Set(books.map(pick).filter(Boolean)))
+
+const collectionLabel = (slug: string) => collectionDefinition(slug)?.short ?? slugLabel(slug)
+
+/** Whole-catalog search: title, author, publisher and ISBN, accent- and case-insensitive. */
+export const matchesText = (book: Book, term: string) =>
+  !term || [book.title, book.author, book.publisher, book.isbn].some((value) => value && normalizeSearch(value).includes(term))
+
+/** Same filters the bar offers; `text` is already normalized. */
+export const applyCatalogFilters = (books: Book[], filters: Filters, term: string) =>
+  books.filter(
+    (b) =>
+      (filters.genre === ALL || b.genre === filters.genre) &&
+      (filters.publisher === ALL || b.publisher === filters.publisher) &&
+      (filters.format === ALL || b.format === filters.format) &&
+      (filters.country === ALL || b.country === filters.country) &&
+      (filters.collection === ALL || b.collection === filters.collection) &&
+      (!filters.maxPrice || b.price <= filters.maxPrice) &&
+      matchesText(b, term)
+  )
+
+const isActive = (filters: Filters) =>
+  filters.genre !== ALL || filters.publisher !== ALL || filters.format !== ALL ||
+  filters.country !== ALL || filters.collection !== ALL || filters.maxPrice > 0 || filters.text !== ""
+
+const priceBounds = (books: Book[]) => {
+  const prices = books.map((b) => b.price).filter((n) => n > 0)
+  if (!prices.length) return null
+  const step = 1000
+  const min = Math.floor(Math.min(...prices) / step) * step
+  const max = Math.ceil(Math.max(...prices) / step) * step
+  return min < max ? { min, max, step } : null
+}
 
 type Props = {
   collection: Collection
@@ -101,6 +136,7 @@ const Card = ({ book, index }: { book: Book; index: number }) => {
         <span>{book.author}</span>
         <span>{fmtCOP(book.price)}</span>
       </div>
+      <OriginTag origin={book.origin} importStage={book.importStage} leadDays={book.leadDays} compact />
       <SaveButton book={wish} variant="card" />
       {WISHLIST_MODEL === "A" && <InterestButton book={wish} variant="card" />}
     </article>
@@ -125,13 +161,32 @@ const FilterBar = ({
     a === ALL ? -1 : b === ALL ? 1 : a.localeCompare(b)
   )
   const formats = [ALL, ...known((b) => b.format)]
+  const byName = (a: string, b: string) => (a === ALL ? -1 : b === ALL ? 1 : a.localeCompare(b))
+  const countries = [ALL, ...known((b) => b.country)].sort(byName)
+  const collections = [ALL, ...known((b) => b.collection)]
+  const bounds = priceBounds(allBooks)
   const set = (k: keyof Filters) => (v: string) =>
     setFilters({ ...filters, [k]: v })
-  const active =
-    filters.genre !== ALL || filters.publisher !== ALL || filters.format !== ALL
+  const active = isActive(filters)
+  const shownMax = filters.maxPrice && bounds ? Math.min(filters.maxPrice, bounds.max) : bounds?.max ?? 0
 
   return (
     <div className="col-filters">
+      <div className="col-filters__search">
+        <span aria-hidden="true">⌕</span>
+        <input
+          type="search"
+          value={filters.text}
+          maxLength={MAX_SEARCH_TEXT}
+          onChange={(e) => setFilters({ ...filters, text: e.target.value.slice(0, MAX_SEARCH_TEXT) })}
+          placeholder="Buscar por título, autor, editorial…"
+          aria-label="Buscar en el catálogo"
+          data-cursor="Buscar"
+        />
+        {filters.text && (
+          <button type="button" onClick={() => setFilters({ ...filters, text: "" })} aria-label="Borrar búsqueda">×</button>
+        )}
+      </div>
       {genres.length > 1 && (
       <div className="col-filters__row">
         <span className="col-filters__label" id="col-filters-genre">Género</span>
@@ -180,6 +235,49 @@ const FilterBar = ({
             <option key={f} value={f}>{f}</option>
           ))}
         </select></>)}
+        {countries.length > 1 && (<>
+        <span className="col-filters__label">País</span>
+        <select
+          value={filters.country}
+          onChange={(e) => set("country")(e.target.value)}
+          aria-label="Filtrar por país del autor"
+          data-cursor="País"
+        >
+          {countries.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select></>)}
+        {collections.length > 1 && (<>
+        <span className="col-filters__label">Colección</span>
+        <select
+          value={filters.collection}
+          onChange={(e) => set("collection")(e.target.value)}
+          aria-label="Filtrar por colección"
+          data-cursor="Colección"
+        >
+          {collections.map((c) => (
+            <option key={c} value={c}>{c === ALL ? ALL : collectionLabel(c)}</option>
+          ))}
+        </select></>)}
+        {bounds && (
+          <label className="col-filters__price">
+            <span className="col-filters__label">Precio máximo</span>
+            <input
+              type="range"
+              min={bounds.min}
+              max={bounds.max}
+              step={bounds.step}
+              value={shownMax}
+              onChange={(e) => {
+                const value = Number(e.target.value)
+                setFilters({ ...filters, maxPrice: value >= bounds.max ? 0 : value })
+              }}
+              aria-valuetext={filters.maxPrice ? `Hasta ${fmtCOP(shownMax)}` : "Sin límite"}
+              data-cursor="Precio"
+            />
+            <span className="col-filters__price-value">{filters.maxPrice ? `≤ ${fmtCOP(shownMax)}` : "Sin límite"}</span>
+          </label>
+        )}
         {active && (
           <button
             type="button"
@@ -228,15 +326,20 @@ const CollectionView = ({
     setLimit(PAGE_SIZE)
   }
 
+  const term = useMemo(() => (filters.text ? normalizeSearch(filters.text) : ""), [filters.text])
   const filtered = useMemo(() => {
     if (!isCatalog) return books
-    return books.filter(
-      (b) =>
-        (filters.genre === ALL || b.genre === filters.genre) &&
-        (filters.publisher === ALL || b.publisher === filters.publisher) &&
-        (filters.format === ALL || b.format === filters.format)
-    )
-  }, [books, filters, isCatalog])
+    return applyCatalogFilters(books, filters, term)
+  }, [books, filters, isCatalog, term])
+
+  // A search also lists the authors and collections it names, before the books.
+  const related = useMemo(() => {
+    if (!isCatalog || !term) return { authors: [] as string[], collections: [] as string[] }
+    const authors = knownValues(books, (b) => b.author).filter((a) => normalizeSearch(a).includes(term)).slice(0, 8)
+    const collections = knownValues(books, (b) => b.collection)
+      .filter((slug) => normalizeSearch(collectionLabel(slug)).includes(term))
+    return { authors, collections }
+  }, [books, isCatalog, term])
 
   const sorted = useMemo(() => {
     const arr = [...filtered]
@@ -265,6 +368,8 @@ const CollectionView = ({
       genres: knownValues(books, (b) => b.genre),
       publishers: knownValues(books, (b) => b.publisher),
       formats: knownValues(books, (b) => b.format),
+      countries: knownValues(books, (b) => b.country),
+      collections: knownValues(books, (b) => b.collection),
       filterable: isCatalog,
     }),
     [books, isCatalog]
@@ -467,6 +572,31 @@ const CollectionView = ({
           </button>
         </div>
       </div>
+      )}
+
+      {(related.authors.length > 0 || related.collections.length > 0) && (
+        <div className="col-related" aria-label="También coinciden">
+          {related.authors.length > 0 && (
+            <div className="col-related__group">
+              <span className="col-filters__label">Autores · {related.authors.length}</span>
+              <ul>
+                {related.authors.map((name) => (
+                  <li key={name}><Link href={`/autor/${slugify(name)}`} data-cursor={name}>{name} →</Link></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {related.collections.length > 0 && (
+            <div className="col-related__group">
+              <span className="col-filters__label">Colecciones · {related.collections.length}</span>
+              <ul>
+                {related.collections.map((slug) => (
+                  <li key={slug}><Link href={`/coleccion/${slug}`} data-cursor="Explorar">{collectionLabel(slug)} →</Link></li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       )}
 
       {view === "grid" ? (

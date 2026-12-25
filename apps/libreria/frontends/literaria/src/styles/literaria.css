@@ -187,6 +187,11 @@ button {
   letter-spacing: 0.06em;
   color: var(--fg);
   transition: color var(--t-fast) var(--ease);
+  /* With a session it shows the reader's first name: long names must not push the bag out. */
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nav__account:hover { color: var(--accent); }
 

@@ -236,7 +236,10 @@
   padding: clamp(60px, 12vh, 120px) var(--pad-x);
   text-align: center;
 }
-.pdp__quote p {
+.pdp__quote blockquote { margin: 0; }
+.pdp__quote blockquote p { margin: 0 auto 0.4em; }
+.pdp__quote p,
+.pdp__quote blockquote {
   font-family: var(--font-serif);
   font-style: italic;
   font-size: clamp(32px, 4.5vw, 64px);
@@ -1373,6 +1376,21 @@
   font-weight: 400;
 }
 .bus-empty__big .dot { color: var(--accent); }
+.status-page__hero { position: relative; overflow: hidden; }
+.status-page__hero > :not(.status-page__code) { position: relative; z-index: 1; }
+.status-page__code {
+  position: absolute;
+  right: calc(var(--pad-x) * -0.5);
+  bottom: -0.18em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(180px, 34vw, 520px);
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  color: color-mix(in oklab, var(--fg) 7%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
 .bus-empty__copy {
   font-family: var(--font-serif);
   font-size: clamp(18px, 1.6vw, 24px);
@@ -1563,6 +1581,55 @@
   letter-spacing: 0.08em;
   cursor: pointer;
 }
+.col-filters__search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in oklab, var(--fg) 25%, transparent);
+  padding-bottom: 10px;
+  color: var(--fg-muted);
+}
+.col-filters__search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: var(--fg);
+  font-family: var(--font-serif);
+  font-size: clamp(18px, 1.6vw, 22px);
+  padding: 4px 0;
+}
+.col-filters__search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.col-filters__search input::-webkit-search-cancel-button { display: none; }
+.col-filters__search button {
+  appearance: none; background: transparent; border: 0; color: var(--fg-muted);
+  font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 8px;
+}
+.col-filters__search button:hover { color: var(--accent); }
+.col-filters__price { display: inline-flex; align-items: center; gap: 10px; }
+.col-filters__price input[type="range"] { width: clamp(120px, 14vw, 180px); accent-color: var(--accent); }
+.col-filters__price-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-soft);
+  min-width: 11ch;
+}
+.col-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 48px;
+  padding: 24px var(--pad-x) 0;
+}
+.col-related__group { display: grid; gap: 10px; align-content: start; }
+.col-related__group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.col-related__group a {
+  font-family: var(--font-display);
+  font-size: clamp(18px, 1.6vw, 22px);
+  color: var(--fg);
+  text-decoration: none;
+}
+.col-related__group a:hover { color: var(--accent); }
+.card .origin-tag { justify-self: start; margin-top: -6px; }
 .col-filters__count {
   margin-left: auto;
   font-family: var(--font-mono);
@@ -2645,6 +2712,19 @@ a.order-line:hover .order-line__title { color: var(--accent); }
 .wish-modal__gate { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 14px; }
 .wish-modal__cover { aspect-ratio: 2 / 3; display: grid; place-items: center; overflow: hidden; font: 700 10px/1.1 var(--font-display); padding: 6px; text-align: center; }
 .wish-modal__cover img { width: 100%; height: 100%; object-fit: cover; }
+.wish-modal__book { position: relative; width: 72px; margin-bottom: 18px; }
+.wish-modal__gate .wish-modal__book { margin-bottom: 0; }
+.wish-modal__seal {
+  position: absolute; right: -10px; bottom: -10px;
+  width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 14px; line-height: 1;
+  background: var(--accent); color: var(--bg);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.wish-modal__seal--interest { background: var(--fg); }
+.wish-modal__google { gap: 10px; }
+.wish-modal__google svg { flex: none; background: #fff; border-radius: 50%; padding: 2px; box-sizing: content-box; }
 .wish-modal__check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; margin: 0 0 18px; cursor: pointer; }
 .wish-modal__check input { margin-top: 3px; accent-color: var(--accent); }
 .wish-modal__actions { display: flex; flex-wrap: wrap; gap: 12px; }

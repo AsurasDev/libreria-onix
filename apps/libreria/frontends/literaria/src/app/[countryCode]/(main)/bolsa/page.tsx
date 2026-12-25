@@ -1,4 +1,5 @@
 import { lineDelivery } from "@modules/literaria/lib/line-delivery"
+import { bookLineMeta } from "@modules/literaria/lib/line-meta"
 import { storeName } from "@lib/store-brand"
 import { cartBookPath } from "@modules/literaria/lib/book-url"
 import CoverArtwork from "@modules/literaria/components/CoverArtwork"
@@ -120,11 +121,7 @@ export default async function BolsaPage(props: Props) {
                   </Link>
                   <div className="bag-item__body">
                     <Link href={href}>{item.product_title || item.title}</Link>
-                    <span>
-                      {item.variant_title
-                        ? `${item.variant_title}`
-                        : "Variante única"}
-                    </span>
+                    {bookLineMeta(item) ? <span>{bookLineMeta(item)}</span> : null}
                     <p>{lineDelivery(item, cart?.shipping_address?.city)}</p>
                     <BagItemRemove lineId={item.id} />
                   </div>
@@ -147,10 +144,6 @@ export default async function BolsaPage(props: Props) {
           <div className="summary__row">
             <span>Envío</span>
             <span>se calcula al pagar</span>
-          </div>
-          <div className="summary__row">
-            <span>IVA (libros 0%)</span>
-            <span>{fmtCOP(0)}</span>
           </div>
           <div className="summary__row total">
             <span>Subtotal</span>

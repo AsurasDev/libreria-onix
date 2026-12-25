@@ -8,7 +8,8 @@ import { notFound, permanentRedirect } from "next/navigation"
 import { headers } from "next/headers"
 import { getSiteURL } from "@lib/util/env"
 import Link from "next/link"
-import { Fragment } from "react"
+import { Fragment, Suspense } from "react"
+import { getFeaturedBooks } from "@modules/literaria/lib/featured-books"
 import BookRow from "@modules/literaria/components/BookRow"
 import AddToCart from "@modules/literaria/templates/pdp/AddToCart"
 import {
@@ -46,6 +47,18 @@ const renderTitle = (title: string) => {
     ) : (
       <Fragment key={i}>{w} </Fragment>
     )
+  )
+}
+
+/** Highlighted quote: the editorial quotes curated for featured books, when this book has one. */
+const Quote = async ({ productId }: { productId: string }) => {
+  const featured = await getFeaturedBooks()
+  const quote = featured.find((item) => item.product_id === productId)?.quotes[0]
+  if (!quote) return null
+  return (
+    <section className="pdp__quote" aria-label="Cita destacada">
+      <blockquote dangerouslySetInnerHTML={{ __html: quote.content }} />
+    </section>
   )
 }
 
@@ -191,6 +204,7 @@ export default async function ProductPage(props: Props) {
         </div>
       </section>
 
+      <Suspense fallback={null}><Quote productId={book.id} /></Suspense>
       <div className="pdp__videos"><BookVideos productId={book.id} /></div>
       <section className="pdp__specs">
         <div className="section__label">Ficha técnica / 02</div>

@@ -12,11 +12,12 @@ const base = {
   conditionDescription: '', imageUrls: [], coverUrl: '/cover.jpg', color: '#fff', fg: '#000',
 }
 
-function setup(book, { legacy = false, related = [] } = {}) {
+function setup(book, { legacy = false, related = [], featured = [] } = {}) {
   const redirects = [], missing = []
   const module = createLoader({
     '@lib/store-brand': { storeName: 'Literaria' }, '@lib/util/env': { getSiteURL: () => 'https://books.test/' },
     '@modules/literaria/lib/related-books': { getRelatedBooks: async () => related },
+    '@modules/literaria/lib/featured-books': { getFeaturedBooks: async () => featured },
     '@modules/literaria/components/BookVideos': { __esModule: true, default: ({ productId }) => h('i', { 'data-videos': productId }) },
     '@modules/literaria/components/ImportPriceReference': { __esModule: true, default: () => null },
     '@modules/literaria/components/BookDescription': { __esModule: true, default: ({ text }) => h('p', null, text) },
@@ -71,3 +72,14 @@ test('complete product renders genre, authors, in-stock offer and related recomm
   assert.match(html, /data-related="related"/)
 })
 
+
+test('product page shows the curated quote only for a book that has one', async () => {
+  let x = setup(base, { featured: [{ product_id: 'other', quotes: [{ id: 'q0', content: '<p>Ajena</p>' }] }] })
+  let html = await renderHtml(await x.module.default({ params: Promise.resolve({ countryCode: 'co', slug: 'libro' }) }))
+  assert.doesNotMatch(html, /pdp__quote/)
+  x = setup(base, { featured: [{ product_id: base.id, quotes: [{ id: 'q1', content: '<p>Una cita que importa</p>' }, { id: 'q2', content: '<p>Segunda</p>' }] }] })
+  html = await renderHtml(await x.module.default({ params: Promise.resolve({ countryCode: 'co', slug: 'libro' }) }))
+  assert.match(html, /class="pdp__quote"[^>]*aria-label="Cita destacada"/)
+  assert.match(html, /Una cita que importa/)
+  assert.doesNotMatch(html, /Segunda/)
+})

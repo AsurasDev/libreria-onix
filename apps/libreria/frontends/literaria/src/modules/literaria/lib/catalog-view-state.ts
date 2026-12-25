@@ -24,7 +24,19 @@ export type CatalogView = (typeof CATALOG_VIEWS)[number]
 
 export const CATALOG_ALL = "Todos"
 
-export type CatalogFilters = { genre: string; publisher: string; format: string }
+export type CatalogFilters = {
+  genre: string
+  publisher: string
+  format: string
+  /** Author's country. */
+  country: string
+  /** Collection slug. */
+  collection: string
+  /** Free text over title, author and publisher ("" = none). */
+  text: string
+  /** Highest price in COP (0 = no limit). */
+  maxPrice: number
+}
 
 export type CatalogViewState = {
   filters: CatalogFilters
@@ -33,7 +45,10 @@ export type CatalogViewState = {
 }
 
 export const CATALOG_DEFAULTS: CatalogViewState = {
-  filters: { genre: CATALOG_ALL, publisher: CATALOG_ALL, format: CATALOG_ALL },
+  filters: {
+    genre: CATALOG_ALL, publisher: CATALOG_ALL, format: CATALOG_ALL,
+    country: CATALOG_ALL, collection: CATALOG_ALL, text: "", maxPrice: 0,
+  },
   sort: "curated",
   view: "grid",
 }
@@ -42,6 +57,10 @@ export const CATALOG_PARAMS = {
   genre: "genero",
   publisher: "editorial",
   format: "formato",
+  country: "pais",
+  collection: "coleccion",
+  text: "buscar",
+  maxPrice: "precio",
   sort: "orden",
   view: "vista",
 } as const
@@ -50,11 +69,16 @@ export type CatalogOptions = {
   genres: readonly string[]
   publishers: readonly string[]
   formats: readonly string[]
+  countries?: readonly string[]
+  /** Collection slugs present in the catalog. */
+  collections?: readonly string[]
   /** Filters only exist on the full catalog. */
   filterable: boolean
 }
 
 const MAX_PARAM_LENGTH = 200
+export const MAX_SEARCH_TEXT = 80
+const MAX_PRICE_LIMIT = 10_000_000
 
 const pickParam = (params: URLSearchParams, key: string) => {
   const value = params.get(key)
@@ -67,6 +91,16 @@ const oneOf = <T extends string>(value: string | null, allowed: readonly T[], fa
 const knownOption = (value: string | null, allowed: readonly string[]) =>
   value !== null && value !== CATALOG_ALL && allowed.includes(value) ? value : CATALOG_ALL
 
+/** Search text as typed, bounded; whitespace-only means no search. */
+export const cleanSearchText = (value: string | null) =>
+  value === null ? "" : value.replace(/\s+/g, " ").trim().slice(0, MAX_SEARCH_TEXT)
+
+const priceLimit = (value: string | null) => {
+  if (value === null || !/^\d{1,8}$/.test(value)) return 0
+  const n = Number(value)
+  return n > 0 && n <= MAX_PRICE_LIMIT ? n : 0
+}
+
 /** Reads and validates the catalog state from a location search string. */
 export const readCatalogState = (
   search: string,
@@ -78,6 +112,10 @@ export const readCatalogState = (
         genre: knownOption(pickParam(params, CATALOG_PARAMS.genre), options.genres),
         publisher: knownOption(pickParam(params, CATALOG_PARAMS.publisher), options.publishers),
         format: knownOption(pickParam(params, CATALOG_PARAMS.format), options.formats),
+        country: knownOption(pickParam(params, CATALOG_PARAMS.country), options.countries ?? []),
+        collection: knownOption(pickParam(params, CATALOG_PARAMS.collection), options.collections ?? []),
+        text: cleanSearchText(pickParam(params, CATALOG_PARAMS.text)),
+        maxPrice: priceLimit(pickParam(params, CATALOG_PARAMS.maxPrice)),
       }
     : { ...CATALOG_DEFAULTS.filters }
   return {
@@ -100,6 +138,10 @@ export const writeCatalogSearch = (search: string, state: CatalogViewState): str
   put(CATALOG_PARAMS.genre, state.filters.genre, CATALOG_ALL)
   put(CATALOG_PARAMS.publisher, state.filters.publisher, CATALOG_ALL)
   put(CATALOG_PARAMS.format, state.filters.format, CATALOG_ALL)
+  put(CATALOG_PARAMS.country, state.filters.country ?? CATALOG_ALL, CATALOG_ALL)
+  put(CATALOG_PARAMS.collection, state.filters.collection ?? CATALOG_ALL, CATALOG_ALL)
+  put(CATALOG_PARAMS.text, cleanSearchText(state.filters.text ?? ""), "")
+  put(CATALOG_PARAMS.maxPrice, String(state.filters.maxPrice || 0), "0")
   put(CATALOG_PARAMS.sort, state.sort, CATALOG_DEFAULTS.sort)
   put(CATALOG_PARAMS.view, state.view, CATALOG_DEFAULTS.view)
   const next = params.toString()

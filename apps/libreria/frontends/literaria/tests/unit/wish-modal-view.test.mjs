@@ -4,6 +4,8 @@ import React from 'react'
 const { createLoader, renderHtml } = await import(`file://${process.cwd()}/tests/support/load.mjs`)
 const h = React.createElement
 const applicable = !process.cwd().endsWith('/segundazo')
+// Literaria moved the arrival notice to the confirmation and added the "saved" step.
+const literaria = process.cwd().endsWith('/literaria')
 
 const book = { id: 'p1', title: 'El libro', color: '#123', fg: '#fff', coverUrl: 'cover.jpg', origin: 'import', importStage: 'camino', interestAllowed: true }
 
@@ -83,7 +85,7 @@ if (applicable) test('auth gate covers saved and interest copy, cover fallbacks,
   assert.match(html, /src="cover.jpg"/)
   assert.match(html, /Guarda <em>El libro<\/em> para después/)
   assert.doesNotMatch(html, /Avisarme por correo/)
-  let primary = visit(tree, node => node.type === 'button' && node.props.className === 'wish-modal__primary')[0]
+  let primary = visit(tree, node => node.type === 'button' && String(node.props.className).includes('wish-modal__primary'))[0]
   primary.props.onClick()
   await Promise.all(x.transitions)
   assert.ok(x.calls.some(call => call[0] === 'login' && call[2] === 'saved' && call[3] === true))
@@ -92,12 +94,40 @@ if (applicable) test('auth gate covers saved and interest copy, cover fallbacks,
   tree = x.Modal()
   html = await renderHtml(tree)
   assert.match(html, /Cuéntanos que te interesa/)
-  assert.match(html, /Avisarme por correo/)
   assert.match(html, /Abriendo Google/)
   assert.match(html, /disabled=""/)
-  const checkbox = visit(tree, node => node.type === 'input')[0]
-  checkbox.props.onChange({ target: { checked: false } })
-  assert.deepEqual(x.stateWrites, [false])
+  if (!literaria) {
+    assert.match(html, /Avisarme por correo/)
+    const checkbox = visit(tree, node => node.type === 'input')[0]
+    checkbox.props.onChange({ target: { checked: false } })
+    assert.deepEqual(x.stateWrites, [false])
+    return
+  }
+  // The arrival notice is chosen on the confirmation, once the interest exists.
+  assert.doesNotMatch(html, /Avisarme por correo/)
+  assert.match(html, /Ya hay <strong>3 lectores<\/strong> interesados/)
+  assert.doesNotMatch(html, /Ahora no/)
+  assert.equal(visit(tree, node => node.type === 'input').length, 0)
+  primary = visit(tree, node => node.type === 'button' && String(node.props.className).includes('wish-modal__primary'))[0]
+  primary.props.onClick()
+  await Promise.all(x.transitions)
+  assert.ok(x.calls.some(call => call[0] === 'login' && call[2] === 'interest' && call[3] === true))
+
+  x = setup({ modal: { step: 'auth', list: 'interest', book }, count: 0 })
+  assert.doesNotMatch(await renderHtml(x.Modal()), /Ya hay/)
+})
+
+if (literaria) test('saved step confirms the save with a seal and a link to the list', async () => {
+  let x = setup({ modal: { step: 'saved', book } })
+  const tree = x.Modal()
+  const html = (await renderHtml(tree)).replaceAll('<!-- -->', '')
+  assert.match(html, /Listo, Ana\. <em>El libro<\/em> quedó en tus guardados/)
+  assert.match(html, /wish-modal__seal--saved/)
+  assert.match(html, /href="\/account\/saved"/)
+  for (const node of visit(tree, node => (node.type === 'button' || node.type === 'a') && typeof node.props.onClick === 'function')) node.props.onClick()
+  assert.ok(x.calls.filter(call => call[0] === 'close').length >= 2)
+  x = setup({ modal: { step: 'saved', book }, customerName: '' })
+  assert.match((await renderHtml(x.Modal())).replaceAll('<!-- -->', ''), /Listo\. <em>El libro/)
 })
 
 if (applicable) test('confirmation renders personalized state, notification toggle and list navigation', async () => {
