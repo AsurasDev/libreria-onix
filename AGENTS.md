@@ -28,7 +28,7 @@ Monorepo de tres librerías en línea de Colombia (Literaria, Filosófica y Segu
 
 ## Arquitectura
 
-Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos, integraciones, despliegue y rutas críticas. Las decisiones de arquitectura viven en [docs/adr/](docs/adr/README.md); el mapa de servicios Railway está en `docs/railway-componentes.json`. Despliegue, smoke posterior (`/health`, `/version`) e incidentes: [docs/runbooks/production.md](docs/runbooks/production.md). Métricas DORA en el GitHub Project (despliegue = merge a `main`, incidente = issue `incident`): [docs/metricas-dora.md](docs/metricas-dora.md).
+Ver [docs/system-map.md](docs/system-map.md) para componentes, servicios, datos, integraciones, despliegue y rutas críticas. Las decisiones de arquitectura viven en [docs/adr/](docs/adr/README.md); el mapa de servicios Railway está en `docs/railway-componentes.json`. Despliegue, smoke posterior (`/health`, `/version`) e incidentes: [docs/runbooks/production.md](docs/runbooks/production.md). Métricas DORA en el GitHub Project (entrega = PR fusionado a `main`, incidente = issue `incident`): [docs/metricas-dora.md](docs/metricas-dora.md).
 
 **Regla de integración.** Todas las integraciones de negocio entre sistemas del proyecto se orquestan con flujos versionados en n8n. Aplica a webhooks, sincronizaciones y tareas programadas de intercambio de datos. Configura al emisor para llamar al flujo de n8n y al flujo para entregar el evento al servicio responsable, conservando su autenticación y el significado de su respuesta. Documenta y valida la migración a n8n cuando se modifique una integración directa existente.
 

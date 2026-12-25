@@ -32,12 +32,12 @@ Railway llama al healthcheck solo durante el despliegue: si la versión nueva no
 
 ## Flujo de publicación
 
-1. Ejecuta `make qa-pr-check` antes de crear el PR con `make pr`. La automatización local fusiona los PR internos listos con la cuenta de GitHub enlazada a Railway, sin checks remotos obligatorios.
-2. Railway inicia el despliegue cuando avanza la rama enlazada al servicio y el cambio coincide con sus rutas de despliegue. El vínculo se configura por servicio y entorno.
+1. Valida localmente la cabecera con `make qa-pr-check` y abre el PR en borrador con `make pr`. Marca el PR como listo después de comprobar el SHA validado y las aprobaciones aplicables. [Instrucciones del repositorio](../../AGENTS.md).
+2. La automatización local usa la cuenta de GitHub enlazada a Railway para fusionar los PR internos listos hacia `main` o `develop` sobre la cabecera exacta, sin requerir checks remotos. Railway construye por servicio según la rama vinculada en la configuración de cada entorno. Consulta el despliegue del servicio y su SHA para confirmar qué versión llegó al entorno.
 3. El healthcheck de Railway debe pasar antes de cambiar el tráfico; si falla, sigue activo el despliegue anterior.
 4. Tras un despliegue de `main` o `develop`, ejecuta el smoke manual con la URL y el SHA desplegado cuando necesites comprobar `/health` y `/version`. Railway publica los eventos de `libreria-medusa / production` con el SHA como referencia, así que ese entorno también usa el smoke manual.
 5. En otros entornos y ramas, el smoke automático sigue disponible para los entornos incluidos en la variable de repositorio `SMOKE_ENVIRONMENTS`. El resumen indica el resultado por servicio web.
-6. La persona observa errores, latencia y el monitor sintético (`store_synthetic_success`) durante la ventana acordada y luego ejecuta `project-status` con `smoke_passed` y `observed`.
+6. La persona observa errores, latencia y el monitor sintético (`store_synthetic_success`) durante la ventana acordada.
 
 Comprobación manual de una tienda:
 
