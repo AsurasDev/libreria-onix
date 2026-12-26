@@ -559,6 +559,31 @@ def test_akeneo_handoff_classification_does_not_admit_unreviewed_surfaces(path):
     assert policy.plan_paths(['apps/libreria/backend/' + path])['mode'] == 'blocked'
 
 
+@pytest.mark.parametrize('path', ['test/quality/multirepo.py', 'test/quality/multirepo.json'])
+def test_multirepo_sources_exercise_the_entire_assembled_system(path):
+    plan = policy.plan_paths([path])
+    assert plan['mode'] == 'integration'
+    assert plan['components'] == sorted(policy.COMPONENTS.values())
+    assert set(plan['coverage']) == {
+        'gate', 'literaria', 'filosofica', 'segundazo', 'backend', 'mercadopago',
+        'catalogo', 'inventario', 'n8n', 'monitoring', 'enriquecimiento', 'pim',
+    }
+    assert plan['pacts'] == sorted((*policy.STORES, 'n8n'))
+    assert plan['routes'] == sorted(policy.CASES)
+    assert plan['services'] == sorted({s for route in policy.CASES for s in policy.SERVICES[route]})
+    assert plan['scenarios'] == sorted({node for nodes in policy.CASES.values() for node in nodes})
+
+
+@pytest.mark.parametrize('unknown', [
+    'test/quality/multirepo.yaml', 'test/quality/multirepo/local.py',
+    'test/quality/scripts/multirepo.py', 'test/quality/multirepo.json.bak',
+])
+def test_multirepo_paths_do_not_hide_unclassified_inputs(unknown):
+    plan = policy.plan_paths(['test/quality/multirepo.py', unknown])
+    assert plan['mode'] == 'blocked'
+    assert plan['reasons'] == ['Falta clasificar: ' + unknown]
+
+
 def test_compose_change_reruns_every_route():
     plan = policy.plan_paths(['test/quality/compose.yaml'])
     assert plan['mode'] == 'integration'

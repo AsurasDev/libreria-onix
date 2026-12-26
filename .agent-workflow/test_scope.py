@@ -421,6 +421,13 @@ def plan_paths(paths, read=None):
             apps.update(('gate', 'erp', 'medusa'))
             routes.update(('erp-channel', 'celesa-intake', 'inventory-events'))
             continue
+        if path in {'test/quality/multirepo.py', 'test/quality/multirepo.json'}:
+            # Both the assembler and its manifest can change every input to QA,
+            # including the payment plugin and the copies of the telemetry agent.
+            apps.update(COMPONENTS)
+            routes.update(CASES)
+            pacts.update((*STORES, 'n8n'))
+            continue
         if path == 'test/quality/compose.yaml':
             # Defines every service of every route, so any edit reruns all of them.
             apps.add('gate')
