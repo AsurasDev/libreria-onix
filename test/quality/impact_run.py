@@ -6,6 +6,18 @@ import run as qa
 from results import require_executed
 
 
+def verify_cases(report, nodes):
+    require_executed(report)
+    actual = []
+    for case in ET.parse(report).iter('testcase'):
+        if any(case.find(tag) is not None for tag in ('skipped', 'error', 'failure')):
+            raise RuntimeError('Resultados incompletos en ' + report.name)
+        path = case.attrib['classname'].replace('.', '/') + '.py'
+        actual.append('test/quality/' + path + '::' + case.attrib['name'])
+    if sorted(actual) != sorted(nodes):
+        raise RuntimeError(f'Casos distintos del plan: {actual!r} / {nodes!r}')
+
+
 def execute(plan, verify_contracts=None):
     services = set(plan['services'])
     if not services:
@@ -34,13 +46,7 @@ def execute(plan, verify_contracts=None):
             qa.compose('run', '--rm', '-T', '--no-deps', 'runner', *nodes,
                        '--integration-path', 'impact', '--impact-services', ','.join(sorted(services)),
                        '--junitxml', '.local-quality/reports/impact.xml')
-            require_executed(report)
-            actual = []
-            for case in ET.parse(report).iter('testcase'):
-                path = case.attrib['classname'].replace('.', '/') + '.py'
-                actual.append('test/quality/' + path + '::' + case.attrib['name'])
-            if sorted(actual) != sorted(nodes):
-                raise RuntimeError(f'Casos distintos del plan: {actual!r} / {nodes!r}')
+            verify_cases(report, nodes)
         if verify_contracts:
             verify_contracts()
     finally:
