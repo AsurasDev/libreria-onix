@@ -210,7 +210,10 @@ def test_joint_documentary_receipt_and_invalidation(tmp_path, monkeypatch):
     assert plan['mode']=='review-only'
     assert plan['reasons']==['PROGRESS.md',qa.PREFIX+'backend/README.md',
                              qa.PREFIX+'frontends/literaria/README.md']
-    assert gate.joint_gate('joint-check',manifest,dest)==plan
+    with monkeypatch.context() as inherited:
+        inherited.setenv('MAKEFLAGS','REPO_ROOT='+str(work))
+        inherited.setenv('GIT_DIR',str(ROOT/'.git'))
+        assert gate.joint_gate('joint-check',manifest,dest)==plan
     assert gate.joint_gate('joint-verify',manifest,dest)==plan
     folder = dest/'.local-quality'
     seal = folder/'joint-receipt.json'

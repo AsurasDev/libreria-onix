@@ -325,6 +325,19 @@ def joint_evidence(assembly, root, plan):
 
 def joint_gate(command, manifest_path, destination):
     """Never replace the monorepo receipt with evidence from a synthetic commit."""
+    # A parent adapter or Git hook can point Make/Git at a different checkout.
+    inherited = {'MAKEFLAGS','MFLAGS','MAKEOVERRIDES','MAKEFILES','GNUMAKEFLAGS','MAKELEVEL',
+                 'REPO_ROOT','BASE','RISK','DIFF_GUARD','SMOKE','COVERAGE_APPS'}
+    saved = {k:v for k,v in os.environ.items() if k in inherited or k.startswith('GIT_')}
+    try:
+        for key in saved:
+            del os.environ[key]
+        return _joint_gate(command, manifest_path, destination)
+    finally:
+        os.environ.update(saved)
+
+
+def _joint_gate(command, manifest_path, destination):
     import multirepo
     manifest = json.loads(manifest_path.read_text())
     root = multirepo.destination_path(destination)
