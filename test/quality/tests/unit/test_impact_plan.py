@@ -885,3 +885,14 @@ def test_shared_catalog_workflow_retains_both_stores_and_all_current_native_jour
     assert set(plan['scenarios']) == (set(policy.LITERARIA_LOCAL_CASES)
         | set(policy.CASES['inventory-events']) | {policy.ERP_NATIVE, policy.ERP_VISIBILITY, policy.CELESA_INTAKE})
     assert len(plan['scenarios']) == 25
+
+
+def test_commerce_schema_covers_the_three_stores_and_native_order_lifecycle():
+    plan = policy.plan_paths(['apps/inventario/scripts/setup_commerce.py'])
+    assert plan['mode'] == 'integration'
+    routes = {'erp-channel', 'local-inventory', 'used-event', 'celesa-intake', 'erp-inventory-event'}
+    assert routes <= set(plan['routes'])
+    assert {case for route in routes for case in policy.CASES[route]} <= set(plan['scenarios'])
+    assert set(policy.STORES) <= set(plan['pacts'])
+    assert {policy.COMPONENTS[key] for key in ('erp', 'medusa', 'n8n', *policy.STORES)} <= set(plan['components'])
+    assert policy.plan_paths(['apps/inventario/scripts/setup_commerce_other.py'])['mode'] == 'blocked'
