@@ -272,6 +272,14 @@ CASES = {
     'visual': tuple(f'{VISUAL_PAGE}[chromium-{page}-{size}]'
                     for page in VISUAL_PAGES for size in ('desktop', 'mobile')),
 }
+# The assembler exercises every implemented route. literaria-local-native
+# includes the mixed order shared with the pending two-store local-inventory
+# contract. Changes to that boundary still add its strict route independently.
+MULTIREPO_ROUTES = {
+    'literaria-local-native', 'inventory-events', 'wishlist-schema', 'celesa-intake',
+    'checkout', 'store-api', 'erp-channel', 'erp-inventory-event', 'catalog',
+    'onix-event', 'akeneo-medusa-event', 'used-event', 'thema-event', 'visual',
+}
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
 # .gitignore decides which untracked files the receipt fingerprint and the hooks see.
 # baseline-approval.yml requires a human label for regenerated visual references.
@@ -425,7 +433,7 @@ def plan_paths(paths, read=None):
             # Both the assembler and its manifest can change every input to QA,
             # including the payment plugin and the copies of the telemetry agent.
             apps.update(COMPONENTS)
-            routes.update(CASES)
+            routes.update(MULTIREPO_ROUTES)
             pacts.update((*STORES, 'n8n'))
             continue
         if path == 'test/quality/compose.yaml':

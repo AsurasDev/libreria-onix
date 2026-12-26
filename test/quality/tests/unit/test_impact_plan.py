@@ -569,9 +569,55 @@ def test_multirepo_sources_exercise_the_entire_assembled_system(path):
         'catalogo', 'inventario', 'n8n', 'monitoring', 'enriquecimiento', 'pim',
     }
     assert plan['pacts'] == sorted((*policy.STORES, 'n8n'))
+    assert set(policy.CASES) == set(policy.SERVICES)
+    assert plan['routes'] == sorted(set(policy.CASES) - {'local-inventory'})
+    assert plan['services'] == ['akeneo', 'directus', 'erpnext', 'medusa', 'n8n', 'onix-sync', 'storefront']
+    assert set(policy.LITERARIA_LOCAL_CASES) <= set(plan['scenarios'])
+    assert len(plan['scenarios']) == 50
+    declared = {node for nodes in policy.CASES.values() for node in nodes}
+    assert plan['scenarios'] == sorted(declared - PENDING_TWO_STORE_CASES)
+
+
+PENDING_TWO_STORE_CASES = {
+    policy.INTEGRATION + 'test_local_inventory.py::test_local_csv_scopes_same_isbn_to_its_bookstore',
+    policy.INTEGRATION + 'test_local_supply.py::test_filosofica_local_stock_concurrency_and_isolation',
+    policy.INTEGRATION + 'test_local_journey.py::test_filosofica_local_inventory_end_to_end[chromium]',
+}
+
+
+def test_multirepo_requires_registration_when_a_pending_case_lands():
+    import ast
+    # Inspect test definitions independently of the selection. The runner still
+    # checks the exact parametrized IDs, including browser and viewport variants.
+    declared = {node for nodes in policy.CASES.values() for node in nodes}
+    local = {p.relative_to(ROOT).as_posix() for p in (ROOT / policy.INTEGRATION).glob('test_local_*.py')}
+    defined = set()
+    for path in local | {node.split('::')[0] for node in declared}:
+        for function in ast.parse((ROOT / path).read_text()).body:
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and function.name.startswith('test_'):
+                defined.add(path + '::' + function.name)
+    missing = {node for node in declared if node.split('[')[0] not in defined}
+    assert missing == PENDING_TWO_STORE_CASES
+    assert set(policy.CASES['local-inventory']) == missing | {
+        policy.INTEGRATION + 'test_local_journey.py::test_mixed_local_celesa_order_reserves_only_local_with_destination_business_dates',
+    }
+    active = policy.plan_paths(['test/quality/multirepo.py'])['scenarios']
+    assert {node for node in defined if node.split('::')[0] in local} <= {node.split('[')[0] for node in active}
+
+
+@pytest.mark.parametrize('path', [
+    'apps/inventario/bookstore_imports/bookstore_imports/local_inventory.py',
+    'apps/libreria/backend/src/workflows/inventory-book/local-availability.ts',
+    'test/quality/compose.yaml',
+])
+def test_multirepo_preserves_the_strict_two_store_contract_for_mixed_changes(path):
+    plan = policy.plan_paths(['test/quality/multirepo.py', path])
+    assert plan['mode'] == 'integration'
     assert plan['routes'] == sorted(policy.CASES)
     assert plan['services'] == sorted({s for route in policy.CASES for s in policy.SERVICES[route]})
+    assert 'filosofica-storefront' in plan['services']
     assert plan['scenarios'] == sorted({node for nodes in policy.CASES.values() for node in nodes})
+    assert len(plan['scenarios']) == 53
 
 
 @pytest.mark.parametrize('unknown', [
