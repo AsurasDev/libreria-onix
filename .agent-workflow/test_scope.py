@@ -516,6 +516,12 @@ def plan_paths(paths, read=None):
                                          'bookstore_imports/bookstore_imports/api.py'}:
             apps.update(('n8n', 'medusa'))
             routes.add('celesa-intake')
+        elif owner == 'erp' and rel == 'scripts/setup_commerce.py':
+            # Fields used by orders, reservations, deliveries and price publication.
+            apps.update(('erp', 'medusa', 'n8n', *STORES))
+            pacts.update(STORES)
+            routes.update(('erp-channel', 'local-inventory', 'used-event',
+                           'celesa-intake', 'erp-inventory-event'))
         elif owner == 'erp' and rel in {'scripts/commerce_bridge.py', 'scripts/commerce_policy.py', 'scripts/commerce_api.py',
                                           'bookstore_imports/bookstore_imports/secondhand.py',
                                           'bookstore_imports/bookstore_imports/bookstores.py',
