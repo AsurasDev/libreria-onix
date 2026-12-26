@@ -282,7 +282,15 @@ def test_mixed_local_celesa_order_reserves_only_local_with_destination_business_
         erp.json('/api/resource/Item/' + code, method='PUT', json={'custom_commerce_enabled': 1})
         state['enabled'] = True
 
+        # Exact read projection of workflow 07. Payment data must stay in
+        # Medusa, but the session identifiers must survive this list query.
+        projection = 'id,status,currency_code,*items,*items.detail,shipping_address.city,payment_collections.payment_sessions.id'
+        rows = medusa.json('/admin/orders', params={'limit': 100, 'offset': 0, 'fields': projection})['orders']
         for order in state['orders']:
+            projected = next(row for row in rows if row['id'] == order['id'])
+            assert projected['shipping_address']['city']
+            sessions = [session for group in projected['payment_collections'] for session in group['payment_sessions']]
+            assert sessions and all(session['id'] and 'data' not in session for session in sessions)
             by_variant = {i['variant_id']: i for i in order['items']}
             assert len(order['items']) == 2 and set(by_variant) == {base['id'], local_variant}, order['items']
             assert by_variant[local_variant]['unit_price'] == LOCAL_PRICE

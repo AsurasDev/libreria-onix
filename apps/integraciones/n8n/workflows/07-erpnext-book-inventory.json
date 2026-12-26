@@ -37,7 +37,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const envelope = $json.body;\nconst invalid = [{ json: {} }];\nif (!envelope || !['literaria', 'filosofica'].includes(envelope.bookstore_id) ||\n    !['standard', 'local'].includes(envelope.snapshot_kind)) return invalid;\n\nconst { bookstore_id, snapshot_kind, snapshot } = envelope;\nif (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return invalid;\n\nif (snapshot_kind === 'local') {\n  if (bookstore_id !== 'literaria' ||\n      (snapshot.bookstore_id !== undefined && snapshot.bookstore_id !== bookstore_id)) return invalid;\n} else {\n  const sku = bookstore_id === 'literaria' ? snapshot.isbn : `filosofica-${snapshot.isbn}`;\n  if (snapshot.bookstore_id !== bookstore_id || snapshot.book_condition !== 'new' ||\n      (snapshot.sku && snapshot.sku !== sku)) return invalid;\n}\n\nreturn [{ json: { bookstore_id, snapshot_kind, snapshot } }];"
+        "jsCode": "const envelope = $json.body;\nconst invalid = [{ json: {} }];\nconst split = typeof $env !== 'undefined' && $env.MEDUSA_SPLIT_STORES;\nif (split) {\n  const stores = split.split(',');\n  const routes = {\n    literaria: [3, $env.ERP_INVENTORY_MEDUSA_LITERARIA_URL],\n    filosofica: [4, $env.ERP_INVENTORY_MEDUSA_FILOSOFICA_URL],\n    'segundazo-libros': [5, $env.SEGUNDAZO_MEDUSA_URL],\n    shared: [6, $env.MEDUSA_BASE_URL]\n  };\n  const store = envelope?.bookstore_id;\n  if (!Object.hasOwn(routes, store) || envelope.split_stores !== split) return invalid;\n  const [readIndex, origin] = routes[store];\n  if (!origin || envelope.expected_origin !== origin) return invalid;\n  if (envelope.operation === 'orders') {\n    const offset = envelope.offset;\n    if (!Number.isSafeInteger(offset) || offset < 0 || offset % 100 ||\n        (store === 'shared' ? $env.MEDUSA_LEGACY_ORDERS_RETIRED === 'true' : !stores.includes(store))) return invalid;\n    const fields = 'id,status,currency_code,*items,*items.detail,shipping_address.city,payment_collections.payment_sessions.id';\n    return [{ json: { readIndex, path: '/admin/orders?limit=100&offset=' + offset + '&fields=' + fields } }];\n  }\n  if (envelope.operation === 'locations' && store !== 'shared') {\n    return [{ json: { readIndex, path: '/admin/stock-locations' } }];\n  }\n} else if (envelope?.split_stores || envelope?.expected_origin) return invalid;\nif (envelope?.operation !== undefined) return invalid;\nif (!envelope || !['literaria', 'filosofica'].includes(envelope.bookstore_id) ||\n    !['standard', 'local'].includes(envelope.snapshot_kind)) return invalid;\n\nconst { bookstore_id, snapshot_kind, snapshot } = envelope;\nif (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return invalid;\n\nif (snapshot_kind === 'local') {\n  if (bookstore_id !== 'literaria' ||\n      (snapshot.bookstore_id !== undefined && snapshot.bookstore_id !== bookstore_id)) return invalid;\n} else {\n  const sku = bookstore_id === 'literaria' ? snapshot.isbn : `filosofica-${snapshot.isbn}`;\n  if (snapshot.bookstore_id !== bookstore_id || snapshot.book_condition !== 'new' ||\n      (snapshot.sku && snapshot.sku !== sku)) return invalid;\n}\n\nreturn [{ json: { bookstore_id, snapshot_kind, snapshot } }];"
       },
       "id": "b7000000-0000-4000-8000-000000000002",
       "name": "Validar librería y snapshot",
@@ -51,8 +51,8 @@
     {
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 3,
-        "output": "={{ $json.bookstore_id === 'literaria' ? 0 : ($json.bookstore_id === 'filosofica' ? 1 : 2) }}"
+        "numberOutputs": 7,
+        "output": "={{ $json.readIndex ?? ($json.bookstore_id === 'literaria' ? 0 : ($json.bookstore_id === 'filosofica' ? 1 : 2)) }}"
       },
       "id": "b7000000-0000-4000-8000-000000000003",
       "name": "Elegir destino autorizado",
@@ -197,6 +197,158 @@
         880,
         0
       ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          },
+          "timeout": 38000
+        },
+        "method": "GET",
+        "url": "={{ $env.ERP_INVENTORY_MEDUSA_LITERARIA_URL.replace(/\\/+$/, '') + $json.path }}"
+      },
+      "id": "b7000000-0000-4000-8000-000000000009",
+      "name": "Consultar Literaria",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        660,
+        380
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ErpInventoryLiteraria07",
+          "name": "ERPNext · Medusa Literaria"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          },
+          "timeout": 38000
+        },
+        "method": "GET",
+        "url": "={{ $env.ERP_INVENTORY_MEDUSA_FILOSOFICA_URL.replace(/\\/+$/, '') + $json.path }}"
+      },
+      "id": "b7000000-0000-4000-8000-000000000010",
+      "name": "Consultar Filosófica",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        660,
+        560
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ErpInventoryFilosofica07",
+          "name": "ERPNext · Medusa Filosófica"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          },
+          "timeout": 38000
+        },
+        "method": "GET",
+        "url": "={{ $env.SEGUNDAZO_MEDUSA_URL.replace(/\\/+$/, '') + $json.path }}"
+      },
+      "id": "b7000000-0000-4000-8000-000000000011",
+      "name": "Consultar Segundazo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        660,
+        740
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SegundazoMedusaHeader",
+          "name": "Medusa Admin Segundazo"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          },
+          "timeout": 38000
+        },
+        "method": "GET",
+        "url": "={{ $env.MEDUSA_BASE_URL.replace(/\\/+$/, '') + $json.path }}"
+      },
+      "id": "b7000000-0000-4000-8000-000000000012",
+      "name": "Consultar origen anterior",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        660,
+        920
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ErpInventoryShared07",
+          "name": "ERPNext · Medusa anterior"
+        }
+      },
+      "onError": "continueErrorOutput"
     }
   ],
   "connections": {
@@ -244,6 +396,34 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Consultar Literaria",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar Filosófica",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar Segundazo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar origen anterior",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -266,6 +446,78 @@
       ]
     },
     "Conciliar en Filosófica": {
+      "main": [
+        [
+          {
+            "node": "Devolver respuesta de Medusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder si Medusa no está disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Literaria": {
+      "main": [
+        [
+          {
+            "node": "Devolver respuesta de Medusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder si Medusa no está disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Filosófica": {
+      "main": [
+        [
+          {
+            "node": "Devolver respuesta de Medusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder si Medusa no está disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Segundazo": {
+      "main": [
+        [
+          {
+            "node": "Devolver respuesta de Medusa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder si Medusa no está disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar origen anterior": {
       "main": [
         [
           {

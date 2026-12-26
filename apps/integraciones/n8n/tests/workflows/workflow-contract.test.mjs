@@ -110,7 +110,7 @@ test('flow06 reenvía el cuerpo verificado a la única ruta de Medusa con su tok
   assert.equal(relay.parameters.options.redirect.redirect.followRedirects, false);
   assert.equal(relay.parameters.options.sendCredentialsOnCrossOriginRedirect, false);
   assert.deepEqual(relay.parameters.options.response.response, { neverError: true, fullResponse: true });
-  assert.equal(relay.onError, 'continueErrorOutput');
+  assert.equal(relay.onError, 'continueRegularOutput');
   assert.deepEqual(destinations(trigger), [[verifier.name]]);
   assert.equal(verifier.type, 'n8n-nodes-base.code');
   assert.equal(verifier.onError, 'continueErrorOutput');
@@ -204,7 +204,13 @@ test('flow06 expone el estado y el recibo de Medusa sin cabeceras ni errores int
   assert.equal(failure.type, response.type);
   assert.equal(reject.type, response.type);
   assert.deepEqual(workflow.connections[relay.name].main.map(output => output.map(({ node }) => node)), [
-    [response.name], [failure.name]
+    [workflow.nodes[7].name]
+  ]);
+  assert.deepEqual(workflow.connections[workflow.nodes[7].name].main.map(output => output.map(({ node }) => node)), [
+    [workflow.nodes[8].name], [failure.name]
+  ]);
+  assert.deepEqual(workflow.connections[workflow.nodes[8].name].main.map(output => output.map(({ node }) => node)), [
+    [relay.name], [response.name]
   ]);
   const evaluate = (expression, response) => new Function('$json', `return (${expression.slice(3, -2)});`)(response);
   const body = data => evaluate(response.parameters.responseBody, data);
@@ -272,11 +278,12 @@ test('flow07 conserva el snapshot absoluto y elige un destino y credencial fijos
   });
   assert.equal(trigger.credentials.httpHeaderAuth.id, 'ErpInventoryIngress07');
   assert.equal(choose.type, 'n8n-nodes-base.switch');
-  assert.equal(choose.parameters.numberOutputs, 3);
+  assert.equal(choose.parameters.numberOutputs, 7);
   assert.equal(workflow.connections[trigger.name].main[0][0].node, validator.name);
   assert.equal(workflow.connections[validator.name].main[0][0].node, choose.name);
   assert.deepEqual(workflow.connections[choose.name].main.map(output => output[0].node), [
-    literaria.name, filosofica.name, rejected.name
+    literaria.name, filosofica.name, rejected.name,
+    'Consultar Literaria', 'Consultar Filosófica', 'Consultar Segundazo', 'Consultar origen anterior'
   ]);
   assert.equal(literaria.credentials.httpHeaderAuth.id, 'ErpInventoryLiteraria07');
   assert.equal(filosofica.credentials.httpHeaderAuth.id, 'ErpInventoryFilosofica07');
@@ -377,4 +384,119 @@ test('la imagen productiva de n8n está fijada y Railway comprueba healthz', asy
   assert.match(dockerfile, /^COPY workflows\/07-erpnext-book-inventory\.json \/opt\/libreria-onix\/07-erpnext-book-inventory\.json$/m);
   assert.equal(railway.deploy.healthcheckPath, '/healthz');
   assert.equal(railway.deploy.healthcheckTimeout, 120);
+});
+
+const splitEnv = {
+  MEDUSA_SPLIT_STORES: 'literaria,filosofica,segundazo-libros',
+  MEDUSA_BASE_URL: 'http://shared:9000',
+  ERP_INVENTORY_MEDUSA_LITERARIA_URL: 'https://lit.invalid',
+  ERP_INVENTORY_MEDUSA_FILOSOFICA_URL: 'https://fil.invalid',
+  SEGUNDAZO_MEDUSA_URL: 'https://used.invalid',
+  AKENEO_NATIVE_WEBHOOK_SECRET: 'test-fixture',
+  AKENEO_MEDUSA_INGEST_TOKEN: 'qa-shared',
+  AKENEO_MEDUSA_INGEST_TOKEN_LITERARIA: 'qa-lit',
+  AKENEO_MEDUSA_INGEST_TOKEN_FILOSOFICA: 'qa-fil',
+  AKENEO_MEDUSA_INGEST_TOKEN_SEGUNDAZO: 'qa-used'
+};
+const expression = (code, json, env) => new Function('$json', '$env', 'return (' + code.slice(3, -2) + ')')(json, env);
+
+test('06 solo distribuye bytes firmados a orígenes únicos y exige todos los recibos', async () => {
+  const { nodes } = await load('06-akeneo-medusa-events.json');
+  const [, verifier, , http, , , , aggregate] = nodes;
+  const run = new Function('$env', '$input', 'require', 'return (async () => {' + verifier.parameters.jsCode + '})()');
+  const dispatch = (env, raw = '{"events":[],"originKey":"OTHER"}', tamper = false) => {
+    const stamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', splitEnv.AKENEO_NATIVE_WEBHOOK_SECRET).update(stamp + '.' + raw).digest('hex');
+    const item = {
+      json: { headers: { 'x-akeneo-request-timestamp': stamp, 'x-akeneo-request-signature': signature } },
+      binary: { data: { data: Buffer.from(raw + (tamper ? ' ' : '')).toString('base64') } }
+    };
+    return run(env, { first: () => item }, () => ({ createHmac, timingSafeEqual }));
+  };
+  const groups = await dispatch(splitEnv);
+  assert.deepEqual(groups.map(g => g.json.store), splitEnv.MEDUSA_SPLIT_STORES.split(','));
+  assert(!JSON.stringify(groups).includes('qa-'));
+  for (const [i, host] of ['lit', 'fil', 'used'].entries()) {
+    const { json, binary } = groups[i];
+    assert.equal(binary, groups[0].binary);
+    assert.equal(expression(http.parameters.url, json, splitEnv), 'https://' + host + '.invalid/admin/akeneo/webhook');
+    assert.equal(expression(http.parameters.headerParameters.parameters[0].value, json, splitEnv), 'Bearer qa-' + host);
+  }
+  const partial = await dispatch({ ...splitEnv, MEDUSA_SPLIT_STORES: 'filosofica' });
+  assert.deepEqual(partial.map(g => g.json.store), ['filosofica', 'shared']);
+  assert.equal((await dispatch(splitEnv, 'a', true))[0].json.statusCode, 401);
+  assert.equal((await dispatch({ ...splitEnv, SEGUNDAZO_MEDUSA_URL: 'https://lit.invalid' }))[0].json.statusCode, 503);
+  const combine = new Function('$input', '$env', '$', '$runIndex', aggregate.parameters.jsCode);
+  const result = (answers, sent = groups) => combine({ all: () => answers }, splitEnv, name => {
+    assert.equal(name, verifier.name);
+    return { all: () => sent };
+  }, 0)[0].json;
+  const ack = { json: { statusCode: 202, body: { accepted: 1, duplicates: 0 } } };
+  const replay = { json: { statusCode: 202, body: { accepted: 0, duplicates: 1 } } };
+  const ok = { json: { statusCode: 200, body: { ok: true } } };
+  assert.equal(result([ack, ack]).statusCode, 502);
+  assert.equal(result([ack, ack, ok]).statusCode, 502);
+  const error = { json: { statusCode: 503 } };
+  const pending = result([ack, error, ack]);
+  assert.equal(pending.retry, true);
+  assert.equal(pending.store, 'filosofica');
+  assert.equal(pending.confirmed.length, 2);
+  const second = reply => combine({ all: () => [reply] }, splitEnv, name => ({
+    all: () => name === verifier.name ? groups : [{ json: pending }]
+  }), 1)[0].json;
+  assert.equal(second(error).statusCode, 503);
+  assert.deepEqual(second(replay).body, { accepted: 2, duplicates: 1 });
+  assert.equal(result([ack, { json: { error: 'timeout' } }, ack]).retry, true);
+  assert.equal(result([ack, { json: { statusCode: 422 } }, ack]).statusCode, 422);
+  assert.equal(result([ack, ack, { ...ack, pairedItem: { item: 0 } }]).statusCode, 502);
+  const retry = result([replay, ack, replay]);
+  assert.equal(retry.statusCode, 202);
+  assert.deepEqual(retry.body, { accepted: 1, duplicates: 2 });
+  assert.equal(retry.destinations[1].store, 'filosofica');
+  assert.equal(result([ok, ok, ok], await dispatch(splitEnv, '')).statusCode, 200);
+});
+
+test('07 fija origen, método, credencial y paginación para lecturas del ERP', async () => {
+  const { nodes, connections } = await load('07-erpnext-book-inventory.json');
+  const [, validator, choose] = nodes;
+  const validate = (body, env = splitEnv) => new Function('$json', '$env', validator.parameters.jsCode)({ body }, env)[0].json;
+  const request = (bookstore_id, expected_origin) => ({
+    bookstore_id, expected_origin, operation: 'orders', offset: 100, split_stores: splitEnv.MEDUSA_SPLIT_STORES,
+    path: '/admin/users', url: 'https://other.invalid'
+  });
+  for (const [store, origin, credential] of [
+    ['literaria', 'https://lit.invalid', 'ErpInventoryLiteraria07'],
+    ['filosofica', 'https://fil.invalid', 'ErpInventoryFilosofica07'],
+    ['segundazo-libros', 'https://used.invalid', 'SegundazoMedusaHeader'],
+    ['shared', 'http://shared:9000', 'ErpInventoryShared07']
+  ]) {
+    const body = request(store, origin);
+    const data = validate(body);
+    const index = expression(choose.parameters.output, data);
+    const relay = nodes.find(n => n.name === connections[choose.name].main[index][0].node);
+    assert.equal(relay.credentials.httpHeaderAuth.id, credential);
+    assert.equal(relay.parameters.method, 'GET');
+    assert.equal(relay.parameters.options.redirect.redirect.followRedirects, false);
+    assert.equal(expression(relay.parameters.url, data, splitEnv), origin + data.path);
+    assert.match(data.path, /^\/admin\/orders\?limit=100&offset=100&fields=.*payment_sessions.id$/);
+    const locations = validate({ ...body, operation: 'locations' });
+    if (store !== 'shared') assert.equal(locations.path, '/admin/stock-locations');
+    else assert.deepEqual(locations, {});
+    for (const patch of [{ expected_origin: 'other' }, { operation: 'users' }, { offset: -1 }, { offset: '0' }, { split_stores: '' }]) {
+      assert.deepEqual(validate({ ...body, ...patch }), {});
+    }
+  }
+  assert.deepEqual(validate(request('shared', splitEnv.MEDUSA_BASE_URL), { ...splitEnv, MEDUSA_LEGACY_ORDERS_RETIRED: 'true' }), {});
+  assert.deepEqual(validate(request('literaria', 'https://lit.invalid'), {}), {});
+});
+
+test('03 exige la ruta de usados y nunca acepta una URL aportada por el emisor', async () => {
+  const { nodes: [, validator, http] } = await load('03-segundazo-inventory.json');
+  const run = new Function('$json', '$env', validator.parameters.jsCode);
+  const snapshot = { bookstore_id: 'segundazo-libros', book_condition: 'used', mode: 'stock', sku: 'segundazo-a' };
+  const body = { snapshot, expected_origin: splitEnv.SEGUNDAZO_MEDUSA_URL, split_stores: splitEnv.MEDUSA_SPLIT_STORES };
+  assert.equal(run({ body }, splitEnv)[0].json, snapshot);
+  assert.throws(() => run({ body: { ...body, expected_origin: splitEnv.MEDUSA_BASE_URL } }, splitEnv));
+  assert.equal(expression(http.parameters.url, {}, splitEnv), 'https://used.invalid/admin/erpnext/snapshot');
+  assert.equal(expression(http.parameters.url, {}, { MEDUSA_BASE_URL: 'http://shared' }), 'http://shared/admin/erpnext/snapshot');
 });
