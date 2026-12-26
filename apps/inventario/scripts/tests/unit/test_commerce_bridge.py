@@ -621,5 +621,134 @@ class CommerceBridgeTests(unittest.TestCase):
         snapshot.assert_not_called()
         self.assertEqual(medusa.call.call_count, 1)
 
+
+    def split_env(self):
+        return {
+            **SOURCE_ENV, **RELAY_ENV, "MEDUSA_SPLIT_STORES": "literaria,filosofica,segundazo-libros",
+            "MEDUSA_BASE_URL_LITERARIA": "https://lit.test", "MEDUSA_BASE_URL_FILOSOFICA": "https://fil.test",
+            "MEDUSA_BASE_URL_SEGUNDAZO": "https://used.test", "N8N_COMMERCE_WEBHOOK_URL": "https://relay.test/webhook/used",
+            "N8N_COMMERCE_WEBHOOK_TOKEN": "fixture-secondhand",
+        }
+
+    def test_separate_origins_require_explicit_destinations_and_keep_legacy_orders_once(self):
+        env = self.split_env()
+        for changes in [
+            {"MEDUSA_SPLIT_STORES": "other"}, {"MEDUSA_SPLIT_STORES": "literaria,literaria"},
+            {"MEDUSA_SPLIT_STORES": "literaria", "MEDUSA_LEGACY_ORDERS_RETIRED": "true"},
+            {"MEDUSA_BASE_URL": ""}, {"MEDUSA_BASE_URL_LITERARIA": "https://medusa"},
+            {"MEDUSA_BASE_URL_SEGUNDAZO": "http://used.test"}, {"MEDUSA_BASE_URL_FILOSOFICA": "https://lit.test"},
+        ]:
+            with self.assertRaises(ValueError):
+                self.module.medusa_targets({**env, **changes})
+        partial = {**env, "MEDUSA_SPLIT_STORES": "filosofica"}
+        targets = self.module.medusa_targets(partial)
+        self.assertEqual(targets["literaria"], ("https://medusa", None, None))
+        sessions, relays = self.module.split_sessions(targets, None, partial)
+        self.assertEqual([session["source"] for session in sessions if session["source"]], ["filosofica", "shared"])
+        with self.assertRaises(ValueError):
+            self.module.send_inventory_snapshot(sessions[0]["api"], relays["filosofica"], "filosofica", "standard", {})
+        with self.assertRaises(ValueError):
+            self.module.split_sessions(targets, None, {**partial, "N8N_COMMERCE_WEBHOOK_URL": RELAY_ENV["N8N_ERP_INVENTORY_WEBHOOK_URL"]})
+        retired = {**env, "MEDUSA_LEGACY_ORDERS_RETIRED": "true", "MEDUSA_BASE_URL": ""}
+        sessions, _ = self.module.split_sessions(self.module.medusa_targets(retired), None, retired)
+        self.assertEqual(len(sessions), 3)
+        with patch.dict(os.environ, env):
+            self.assertNotEqual(self.module.checkpoint_scope(targets), self.module.checkpoint_scope(self.module.medusa_targets()))
+
+    def test_routed_cycle_uses_one_order_reader_per_origin_and_consistent_location_and_snapshot(self):
+        env = self.split_env()
+        stores = env["MEDUSA_SPLIT_STORES"].split(",")
+        items = {store: self.item(name=store, custom_bookstore_id=store) for store in stores}
+        self.frappe.get_all.return_value = list(items.values())
+        self.frappe.get_doc.side_effect = lambda _doctype, code: items[code]
+        self.module._next_fx_attempt = float("inf")
+        destinations = {store: origin for store, (origin, _, _) in self.module.medusa_targets(env).items()}
+        destinations["shared"] = env["MEDUSA_BASE_URL"]
+        orders, locations, writes = [], [], []
+        def relay(path, body):
+            store = body["bookstore_id"]
+            self.assertEqual(body["expected_origin"], destinations[store])
+            self.assertEqual(body["split_stores"], env["MEDUSA_SPLIT_STORES"])
+            if body.get("operation") == "orders":
+                orders.append(store)
+                return {"orders": []}
+            if body.get("operation") == "locations":
+                locations.append(store)
+                return {"stock_locations": [{"name": "warehouse-co", "id": "loc-" + store}]}
+            self.assertEqual(body["snapshot"]["location_id"], "loc-" + store)
+            self.assertEqual(path, "/webhook/used" if store == "segundazo-libros" else RELAY_PATH)
+            writes.append(store)
+            return {"result": {"status": "ready", "inventoryItemId": store}}
+        with patch.dict(os.environ, env), patch.object(self.module.API, "login") as login, \
+             patch.object(self.module.API, "post_confirmed_snapshot", side_effect=relay), \
+             patch.object(self.module, "sync_pending", return_value=0), patch.object(self.module, "ensure_book"), \
+             patch.object(self.module, "local_snapshot", return_value=None), \
+             patch.object(self.module, "snapshot", side_effect=lambda item, loc: {"isbn": ISBN, "location_id": loc}):
+            self.assertEqual(self.module.cycle(), 0)
+            login.assert_called_once()
+            self.assertEqual(orders, [*stores, "shared"])
+            self.assertEqual(locations, stores)
+            self.assertEqual(writes, sorted(stores))
+            with patch.object(self.module, "sync_routed_orders", return_value=1), self.assertRaises(RuntimeError):
+                self.module.cycle()
+            self.assertEqual(writes, sorted(stores))
+
+    def test_legacy_reservations_and_deliveries_are_not_credited_to_new_literaria(self):
+        item = self.item(custom_local_inventory_import="LOCAL", custom_local_inventory_warehouse="Local",
+                         custom_local_price_cop="45000.00", custom_local_delivery_baseline_set=1,
+                         custom_local_delivery_baseline=12)
+        self.frappe.get_doc.return_value = Document(name="LOCAL", status="Importado", warehouse="Local")
+        self.frappe.db.get_value.return_value = Document(actual_qty=10, reserved_stock=4, reserved_qty=3)
+        self.frappe.db.sql.side_effect = [[(1,)], [(2,)], [(1,)], [(1,)]]
+        with patch.dict(os.environ, self.split_env()):
+            result = self.module.local_snapshot(item, [{"id": "loc", "metadata": {"supply_type": "local", "erpnext_warehouse": "Local"}}])
+        self.assertEqual(result["acknowledged_fulfilled_quantity"], 1)
+        self.assertEqual(result["stocked_quantity"], 8)
+        for call in self.frappe.db.sql.call_args_list:
+            self.assertEqual(call.args[1][-1], "literaria:%")
+
+
+    def test_relay_scopes_native_order_and_merges_only_payment_ids_on_retry(self):
+        order = {"id": "order_1", "items": [{"variant_sku": ISBN}], "status": "pending",
+                 "payment_collections": [{"payment_sessions": [{"id": "ps_1", "data": "private"}]}]}
+        item = self.item()
+        existing = Document(name="SO-1", custom_medusa_bookstore="literaria", custom_medusa_payment_sessions='["ps_0"]')
+        with patch("commerce_orders.sync_order") as consume:
+            self.frappe.db.get_value.side_effect = [item, None, "SO-1", item, existing, item]
+            self.module.sync_routed_order(order, "literaria")
+            self.assertEqual(consume.call_args.args[0]["id"], "literaria:order_1")
+            self.assertEqual(self.frappe.db.set_value.call_args.args[2], {
+                "custom_medusa_bookstore": "literaria", "custom_medusa_payment_sessions": '["ps_1"]'})
+            self.module.sync_routed_order(order, "shared")
+            self.assertEqual(consume.call_args.args[0]["id"], "order_1")
+            self.assertEqual(self.frappe.db.set_value.call_args.args[2]["custom_medusa_payment_sessions"], '["ps_0", "ps_1"]')
+            with self.assertRaisesRegex(ValueError, "corresponde"):
+                self.module.sync_routed_order(order, "filosofica")
+            existing.custom_medusa_bookstore = "segundazo-libros"
+            self.frappe.db.get_value.side_effect = [item, existing, None, None, item, item, None, None]
+            with self.assertRaisesRegex(ValueError, "cambió"):
+                self.module.sync_routed_order(order, "shared")
+            self.assertIsNone(self.module.sync_routed_order(order, "shared"))
+            with self.assertRaisesRegex(ValueError, "desconocidas"):
+                self.module.sync_routed_order(order, "literaria")
+            with self.assertRaisesRegex(ValueError, "inválido"):
+                self.module.sync_routed_order({**order, "id": "bad:id"}, "literaria")
+            with self.assertRaisesRegex(RuntimeError, "Falta"):
+                self.module.sync_routed_order(order, "literaria")
+            self.assertEqual(consume.call_count, 3)
+
+    def test_relay_rejects_incomplete_orders_and_uses_fixed_pages(self):
+        api = Mock()
+        api.read.side_effect = [{"orders": [{}] * 100}, {"orders": []}, {}]
+        with patch.object(self.module, "sync_routed_order", side_effect=[ValueError()] + [None] * 99) as consume:
+            self.assertEqual(self.module.sync_routed_orders(api, "literaria"), 1)
+            self.assertEqual(consume.call_count, 100)
+            self.frappe.db.rollback.assert_called_once()
+            api.read.assert_called_with("orders", offset=100)
+            with self.assertRaisesRegex(RuntimeError, "incompleta"):
+                self.module.sync_routed_orders(api, "shared")
+            api.call.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

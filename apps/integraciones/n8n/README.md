@@ -14,6 +14,7 @@ El modelo de datos y los sincronizadores están en
 | --- | --- | --- |
 | `workflows/01-onix-a-akeneo.json` | Webhook `POST /webhook/onix-directus-akeneo-v1` | Valida la firma, encola inmediatamente en `onix-sync` y responde `202`; no contiene temporizadores ni espera cada sincronización completa |
 | `workflows/02-akeneo-a-medusa.json` | Desactivado | Marcador del flujo retirado; solo tiene disparador manual y no hace llamadas HTTP |
+| `workflows/03-segundazo-inventory.json` | Webhook `POST /webhook/segundazo-inventory-v1` | Recibe ejemplares usados de ERPNext para Segundazo |
 | `workflows/04-thema-clasificacion.json` | Webhook `POST /webhook/onix-thema-v1` y disparador manual «Lote manual» | Un agente con Claude propone materias Thema a partir de la sinopsis y `onix-sync` las valida y escribe en Directus |
 | `workflows/06-akeneo-medusa-events.json` | Webhook `POST /webhook/akeneo-medusa-events-v1` | Valida la firma de Akeneo y llama a la API de Medusa con una credencial propia |
 | `workflows/07-erpnext-book-inventory.json` | Webhook `POST /webhook/erpnext-book-inventory-v1` | Entrega a Medusa los precios y saldos de Literaria y Filosófica enviados por ERPNext |
@@ -124,3 +125,74 @@ El flujo `03-segundazo-inventory.json` recibe snapshots autenticados de ejemplar
 
 
 En Railway el arranque seguro conserva el flujo 03 cuando `SEGUNDAZO_WORKFLOW_ENABLED=true`, además del flujo bibliográfico 01; el flujo retirado 02 continúa desactivado. Requiere `SEGUNDAZO_WEBHOOK_TOKEN`, `SEGUNDAZO_MEDUSA_API_KEY` y `MEDUSA_BASE_URL`. El token entrante usa Bearer; la clave secreta nativa de Medusa usa Basic (clave como usuario y contraseña vacía). Los archivos temporales con credenciales sin cifrar se borran inmediatamente después de importarlas.
+
+## Traslado progresivo a tres Medusa
+
+El primer despliegue conserva el modo anterior si se omite `MEDUSA_SPLIT_STORES`
+en n8n y en el proceso de comercio de ERPNext. El flujo 01 sigue siendo común.
+La activación y la retirada de un origen son operaciones humanas.
+
+### Preparación
+
+1. En cada Medusa habilitar su buzón de Akeneo, su token de ingestión y su clave
+   administrativa independiente. Mantener PostgreSQL y Redis privados. Entre
+   proyectos usar un origen HTTPS distinto por tienda, sin ruta ni barra final.
+2. Mantener `MEDUSA_BASE_URL` para el origen histórico. En n8n conservar su
+   `AKENEO_MEDUSA_INGEST_TOKEN` mientras sirva catálogo y configurar
+   `ERP_INVENTORY_MEDUSA_SHARED_API_KEY` para consultar pedidos anteriores.
+   Mantener la firma vigente de Akeneo y el acceso del flujo al entorno.
+3. Habilitar el arranque seguro y los flujos con `SEGUNDAZO_WORKFLOW_ENABLED`,
+   `AKENEO_MEDUSA_WORKFLOW_ENABLED` y `ERP_INVENTORY_WORKFLOW_ENABLED` en
+   `true`. Para una tienda pendiente, la URL en n8n debe coincidir con
+   `MEDUSA_BASE_URL` y la clave administrativa debe servir en ese origen.
+   Para cada tienda trasladada, configurar las columnas de la tabla. En n8n la
+   clave administrativa sustituye el sufijo `_URL` por `_API_KEY`.
+
+| Tienda | Origen en n8n | Origen esperado por ERPNext | Token en n8n para 06 |
+| --- | --- | --- | --- |
+| literaria | `ERP_INVENTORY_MEDUSA_LITERARIA_URL` | `MEDUSA_BASE_URL_LITERARIA` | `AKENEO_MEDUSA_INGEST_TOKEN_LITERARIA` |
+| filosofica | `ERP_INVENTORY_MEDUSA_FILOSOFICA_URL` | `MEDUSA_BASE_URL_FILOSOFICA` | `AKENEO_MEDUSA_INGEST_TOKEN_FILOSOFICA` |
+| segundazo-libros | `SEGUNDAZO_MEDUSA_URL` | `MEDUSA_BASE_URL_SEGUNDAZO` | `AKENEO_MEDUSA_INGEST_TOKEN_SEGUNDAZO` |
+
+ERPNext emite hacia dos webhooks del mismo servicio n8n. El 07 usa
+`N8N_ERP_INVENTORY_WEBHOOK_URL` y `N8N_ERP_INVENTORY_WEBHOOK_TOKEN`. El 03 usa
+`N8N_COMMERCE_WEBHOOK_URL` y `N8N_COMMERCE_WEBHOOK_TOKEN`, que corresponde a
+`SEGUNDAZO_WEBHOOK_TOKEN` en n8n. Usar tokens distintos. La conexión debe
+viajar por red privada o HTTPS. Con la separación activa todos los saldos
+pasan por n8n, independientemente de `ERP_INVENTORY_RELAY_STORES`.
+
+### Cambio y comprobación por tienda
+
+- Pausar nuevas compras de esa tienda y el proceso de comercio, esperar al fin
+  del ciclo y conciliar operaciones abiertas. Conservar el endpoint anterior
+  de MercadoPago para notificaciones de las sesiones anteriores. Configurar
+  cada checkout y sus nuevas notificaciones en el Medusa correspondiente.
+- En ambos servicios usar la misma lista acumulativa `MEDUSA_SPLIT_STORES`,
+  por ejemplo `literaria`, después `literaria,filosofica` y finalmente
+  `literaria,filosofica,segundazo-libros`. Validar el inicio de n8n antes de
+  reanudar un único proceso de comercio. Una lista o un origen discrepantes
+  bloquean el envío. Ninguna petición elige su propia URL de destino.
+- Verificar el reinicio del cursor y la finalización de un ciclo. El 07 lee
+  ubicaciones y pedidos paginados mediante operaciones cerradas. El 03 publica
+  solo ejemplares de segunda mano. Comprobar canal, precio y saldo desde
+  cada tienda antes de reabrir sus compras. La variante local es de Literaria.
+- El 06 valida los bytes originales y envía una copia por instancia activa.
+  Cada buzón decide qué ISBN tiene en inventario. La instancia compartida
+  recibe una sola copia mientras atienda alguna tienda. HTTP 202 acredita
+  persistencia en todos los buzones, con recuentos por entrega. La aplicación
+  se verifica después en cada Medusa por evento e ISBN. Las pruebas vacías
+  devuelven 200. Un error de red, 429 o 5xx activa un segundo intento solo
+  para los destinos pendientes. Si falla, conservar el error y reenviar desde
+  el emisor con firma vigente y los mismos identificadores de evento.
+- En ERPNext verificar una venta por identificador de origen, las referencias
+  de sesiones, la reserva y el despacho acumulativo. Los pedidos nuevos llevan
+  un prefijo de tienda. Los anteriores conservan su identificador y se
+  consultan una sola vez por ciclo en el origen histórico. Sus reservas
+  pendientes siguen descontando existencias. La conciliación de Literaria
+  separa entregas de la base limpia de aquellas anteriores al traslado.
+- Solo tras conciliar todos los pedidos, pagos, devoluciones y despachos del
+  origen histórico, establecer `MEDUSA_LEGACY_ORDERS_RETIRED=true` en ambos
+  servicios. En una reversión pausar compras y el proceso, conciliar también
+  las operaciones del destino nuevo antes de retirarlo y restaurar juntos
+  la lista, los orígenes, las credenciales y las rutas de compra. Conservar
+  los datos y los callbacks pendientes. Nunca iniciar otro consumidor paralelo.

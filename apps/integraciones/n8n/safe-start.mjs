@@ -36,7 +36,55 @@ const erpInventoryMissingConfiguration = erpInventoryEnabled ? [
   'N8N_ERP_INVENTORY_WEBHOOK_TOKEN', 'ERP_INVENTORY_MEDUSA_LITERARIA_URL', 'ERP_INVENTORY_MEDUSA_FILOSOFICA_URL',
   'ERP_INVENTORY_MEDUSA_LITERARIA_API_KEY', 'ERP_INVENTORY_MEDUSA_FILOSOFICA_API_KEY',
 ].filter(key => !process.env[key]?.trim()) : [];
-if (akeneoMedusaEnabled && !process.env.MEDUSA_BASE_URL) {
+// Activate the split only as a complete topology. Validate before deactivating
+// any existing workflow. Origins are never supplied by an incoming event.
+const split = process.env.MEDUSA_SPLIT_STORES ? process.env.MEDUSA_SPLIT_STORES.split(',') : [];
+const suffixes = new Map([['literaria', 'LITERARIA'], ['filosofica', 'FILOSOFICA'], ['segundazo-libros', 'SEGUNDAZO']]);
+const retiredOrders = split.length > 0 && process.env.MEDUSA_LEGACY_ORDERS_RETIRED === 'true';
+if (split.length) {
+  const env = process.env;
+  const required = key => {
+    if (!env[key] || /\s/.test(env[key])) throw new Error('Falta configuración válida de ' + key);
+    return env[key];
+  };
+  const shared = env.MEDUSA_BASE_URL;
+  if (!erpInventoryEnabled || !akeneoMedusaEnabled || !segundazoEnabled || erpInventoryMissingConfiguration.length ||
+      split.some(store => !suffixes.has(store)) || new Set(split).size !== split.length ||
+      (retiredOrders && split.length !== 3)) throw new Error('Configuración incompleta de MEDUSA_SPLIT_STORES.');
+  required('AKENEO_NATIVE_WEBHOOK_SECRET');
+  if (required('SEGUNDAZO_WEBHOOK_TOKEN') === required('N8N_ERP_INVENTORY_WEBHOOK_TOKEN')) {
+    throw new Error('Cada webhook requiere un token independiente.');
+  }
+  if (!retiredOrders) required('ERP_INVENTORY_MEDUSA_SHARED_API_KEY');
+  const origins = new Set();
+  const tokens = new Set();
+  const adminKeys = new Set();
+  if (shared) origins.add(shared.replace(/\/+$/, '').toLowerCase());
+  if (split.length < 3) required('AKENEO_MEDUSA_INGEST_TOKEN');
+  if (env.AKENEO_MEDUSA_INGEST_TOKEN) tokens.add(env.AKENEO_MEDUSA_INGEST_TOKEN);
+  for (const [store, suffix] of suffixes) {
+    if (!split.includes(store)) adminKeys.add(suffix === 'SEGUNDAZO' ? env.SEGUNDAZO_MEDUSA_API_KEY :
+      env['ERP_INVENTORY_MEDUSA_' + suffix + '_API_KEY']);
+  }
+  if (!retiredOrders) adminKeys.add(env.ERP_INVENTORY_MEDUSA_SHARED_API_KEY);
+  for (const [store, suffix] of suffixes) {
+    const prefix = suffix === 'SEGUNDAZO' ? 'SEGUNDAZO_MEDUSA' : 'ERP_INVENTORY_MEDUSA_' + suffix;
+    const origin = required(prefix + '_URL');
+    const key = required(prefix + '_API_KEY');
+    if (!split.includes(store)) {
+      if (origin !== shared) throw new Error('La tienda pendiente debe usar el origen compartido.');
+      continue;
+    }
+    const token = required('AKENEO_MEDUSA_INGEST_TOKEN_' + suffix);
+    if (!/^https:\/\/[a-z0-9.-]+$/.test(origin) || origins.has(origin) || tokens.has(token) || adminKeys.has(key)) {
+      throw new Error('Cada Medusa independiente requiere HTTPS y credenciales propias.');
+    }
+    origins.add(origin);
+    tokens.add(token);
+    adminKeys.add(key);
+  }
+}
+if (akeneoMedusaEnabled && !retiredOrders && !process.env.MEDUSA_BASE_URL) {
   throw new Error('Eventos de Akeneo a Medusa requiere MEDUSA_BASE_URL.');
 }
 const akeneoMedusa = akeneoMedusaEnabled
@@ -105,7 +153,7 @@ if (!verified || verified.name !== allowedName || verified.nodes.length !== desi
 }
 
 if (segundazoEnabled) {
-  for (const key of ['SEGUNDAZO_WEBHOOK_TOKEN', 'SEGUNDAZO_MEDUSA_API_KEY', 'MEDUSA_BASE_URL']) {
+  for (const key of ['SEGUNDAZO_WEBHOOK_TOKEN', 'SEGUNDAZO_MEDUSA_API_KEY', split.length ? 'SEGUNDAZO_MEDUSA_URL' : 'MEDUSA_BASE_URL']) {
     if (!process.env[key]) throw new Error(`Segundazo requiere ${key}.`);
   }
   const credentialPath = '/tmp/segundazo-credentials.json';
@@ -199,6 +247,9 @@ if (erpInventory) {
     ['ErpInventoryLiteraria07', 'ERPNext · Medusa Literaria', basic('ERP_INVENTORY_MEDUSA_LITERARIA_API_KEY')],
     ['ErpInventoryFilosofica07', 'ERPNext · Medusa Filosófica', basic('ERP_INVENTORY_MEDUSA_FILOSOFICA_API_KEY')],
   ];
+  if (split.length && !retiredOrders) {
+    headers.push(['ErpInventoryShared07', 'ERPNext · Medusa anterior', basic('ERP_INVENTORY_MEDUSA_SHARED_API_KEY')]);
+  }
   writeFileSync(credentialsPath, JSON.stringify(headers.map(([id, name, value]) => ({
     id, name, type: 'httpHeaderAuth', data: { name: 'Authorization', value },
   }))), { mode: 0o600 });

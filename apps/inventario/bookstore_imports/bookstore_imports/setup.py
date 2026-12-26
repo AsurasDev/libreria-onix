@@ -106,7 +106,10 @@ def install():
             for idx,f in enumerate(dt.fields,1):f.idx=idx
             dt.save()
     from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-    create_custom_fields({'Item':[
+    create_custom_fields({'Sales Order':[
+        field('custom_medusa_bookstore','Librería Medusa',read_only=1,hidden=1),
+        field('custom_medusa_payment_sessions','Sesiones de pago Medusa','Small Text',read_only=1,hidden=1)
+    ],'Item':[
         field('custom_local_price_cop','Precio de venta local COP','Currency',options='COP',read_only=1),
         field('custom_local_delivery_baseline','Base inicial de entregas locales','Float',read_only=1,hidden=1),
         field('custom_local_delivery_baseline_set','Base local establecida','Check',read_only=1,hidden=1,default=0),

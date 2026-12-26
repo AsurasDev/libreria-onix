@@ -395,3 +395,41 @@ test('ERP inventory relay rejects invalid identity and does not publish after ei
     assert(!run.commands.some(args => args.includes(`--id=${erpInventoryId}`) && args.includes('--active=true')));
   }
 });
+
+test('split validates all destinations before modifying the existing workflows', async () => {
+  const env = {
+    ...erpInventoryEnv, ...akeneoMedusaEnv,
+    SEGUNDAZO_WORKFLOW_ENABLED: 'true', SEGUNDAZO_WEBHOOK_TOKEN: 'qa-used',
+    SEGUNDAZO_MEDUSA_API_KEY: 'qa-segundazo', SEGUNDAZO_MEDUSA_URL: akeneoMedusaEnv.MEDUSA_BASE_URL,
+    ERP_INVENTORY_MEDUSA_SHARED_API_KEY: 'qa-previous',
+    ERP_INVENTORY_MEDUSA_LITERARIA_URL: 'https://lit.invalid',
+    ERP_INVENTORY_MEDUSA_FILOSOFICA_URL: akeneoMedusaEnv.MEDUSA_BASE_URL,
+    AKENEO_NATIVE_WEBHOOK_SECRET: 'qa-signer', AKENEO_MEDUSA_INGEST_TOKEN: 'qa-shared',
+    MEDUSA_SPLIT_STORES: 'literaria', AKENEO_MEDUSA_INGEST_TOKEN_LITERARIA: 'qa-lit',
+  };
+  const result = await boot({ env });
+  assert.equal(result.error, undefined);
+  assert(result.writes.find(w => w.path === erpCredentialsPath).value.some(c => c.id === 'ErpInventoryShared07'));
+  const complete = {
+    ...env, MEDUSA_SPLIT_STORES: 'literaria,segundazo-libros,filosofica',
+    SEGUNDAZO_MEDUSA_URL: 'https://used.invalid', ERP_INVENTORY_MEDUSA_FILOSOFICA_URL: 'https://fil.invalid',
+    AKENEO_MEDUSA_INGEST_TOKEN_SEGUNDAZO: 'qa-used-ingest', AKENEO_MEDUSA_INGEST_TOKEN_FILOSOFICA: 'qa-fil',
+    MEDUSA_LEGACY_ORDERS_RETIRED: 'true', MEDUSA_BASE_URL: '', ERP_INVENTORY_MEDUSA_SHARED_API_KEY: '',
+  };
+  const retired = await boot({ env: complete });
+  assert.equal(retired.error, undefined);
+  assert(!retired.writes.find(w => w.path === erpCredentialsPath).value.some(c => c.id === 'ErpInventoryShared07'));
+  for (const invalid of [
+    { ...env, MEDUSA_SPLIT_STORES: 'bad' }, { ...env, MEDUSA_SPLIT_STORES: 'literaria,literaria' },
+    { ...env, SEGUNDAZO_MEDUSA_URL: 'https://wrong.invalid' }, { ...env, MEDUSA_LEGACY_ORDERS_RETIRED: 'true' },
+    { ...env, AKENEO_MEDUSA_INGEST_TOKEN_LITERARIA: '' }, { ...env, ERP_INVENTORY_MEDUSA_LITERARIA_URL: 'http://lit.invalid' },
+    { ...complete, SEGUNDAZO_MEDUSA_URL: 'https://lit.invalid' },
+    { ...complete, AKENEO_MEDUSA_INGEST_TOKEN_SEGUNDAZO: 'qa-lit' },
+    { ...complete, SEGUNDAZO_MEDUSA_API_KEY: 'qa-literaria' }
+  ]) {
+    const run = await boot({ env: invalid });
+    assert(run.error);
+    assert.equal(run.writes.length, 0);
+    assert(!run.error.message.includes('qa-'));
+  }
+});

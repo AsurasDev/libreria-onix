@@ -2,7 +2,7 @@
 No HTTP write is replayed as a quantity delta. ERP and remote operations are
 separately idempotent so that a network failure can safely retry the next pass.
 """
-import os,json,time,hashlib
+import os,json,time,hashlib,re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode, urlsplit
@@ -58,15 +58,18 @@ def supplier_available(item):
 
 def stock_projection(item,warehouse):
     bin=frappe.db.get_value('Bin',{'item_code':item.name,'warehouse':warehouse},['actual_qty','reserved_stock','reserved_qty'],as_dict=True) or frappe._dict(actual_qty=0,reserved_stock=0,reserved_qty=0)
-    # Web orders are reserved again by Medusa itself. Deduct only other orders.
+    # Only reservations in this origin are already counted by its Medusa.
+    # Pending legacy orders still consume stock after the move.
+    store = item_bookstore(item)
+    prefix = store + ':%' if store in split_stores(os.environ) else '%'
     web=frappe.db.sql('''SELECT COALESCE(SUM(sre.reserved_qty-sre.delivered_qty),0)
       FROM `tabStock Reservation Entry` sre JOIN `tabSales Order` so ON sre.voucher_no=so.name
       WHERE sre.docstatus=1 AND sre.voucher_type='Sales Order' AND sre.item_code=%s
-      AND sre.warehouse=%s AND COALESCE(so.custom_medusa_order_id,'')!='' ''',(item.name,warehouse))[0][0] or 0
+      AND sre.warehouse=%s AND COALESCE(so.custom_medusa_order_id,'')!='' AND so.custom_medusa_order_id LIKE %s ''',(item.name,warehouse,prefix))[0][0] or 0
     web_pending=frappe.db.sql("""SELECT COALESCE(SUM((i.qty-i.delivered_qty)*i.conversion_factor),0)
       FROM `tabSales Order Item` i JOIN `tabSales Order` so ON i.parent=so.name
       WHERE so.docstatus=1 AND so.status NOT IN ('Closed','Completed') AND i.item_code=%s
-      AND i.warehouse=%s AND COALESCE(so.custom_medusa_order_id,'')!='' """,(item.name,warehouse))[0][0] or 0
+      AND i.warehouse=%s AND COALESCE(so.custom_medusa_order_id,'')!='' AND so.custom_medusa_order_id LIKE %s """,(item.name,warehouse,prefix))[0][0] or 0
     others=max(0,float(bin.reserved_stock or 0)-float(web),float(bin.reserved_qty or 0)-float(web_pending))
     return projected_stock(bin.actual_qty,others,item.custom_commerce_safety or 0)
 
@@ -112,12 +115,20 @@ def local_snapshot(item,locations):
         raise ValueError('Falta base explícita de entregas locales')
     from bookstore_imports.local_stock_ledger import delivered_total
     from bookstore_imports.local_inventory_policy import acknowledged_deliveries
-    before=delivered_total(item.name,warehouse)
+    moved = 'literaria' in split_stores(os.environ)
+    def deliveries():
+        if not moved:
+            return delivered_total(item.name, warehouse)
+        return frappe.db.sql('''SELECT COALESCE(SUM(i.stock_qty),0)
+            FROM `tabDelivery Note Item` i JOIN `tabDelivery Note` d ON d.name=i.parent
+            WHERE d.docstatus=1 AND i.item_code=%s AND i.warehouse=%s
+            AND d.custom_medusa_fulfillment_id LIKE %s''', (item.name, warehouse, 'literaria:%'))[0][0]
+    before=deliveries()
     quantity=stock_projection(item,warehouse)
-    after=delivered_total(item.name,warehouse)
+    after=deliveries()
     if before!=after:raise ValueError('Las entregas cambiaron al leer stock local; reintentar tras sincronizar pedidos')
     if not float(quantity).is_integer():raise ValueError('Existencias locales deben ser enteras')
-    acknowledged=acknowledged_deliveries(after,item.custom_local_delivery_baseline)
+    acknowledged=acknowledged_deliveries(after,0 if moved else item.custom_local_delivery_baseline)
     return {'isbn':isbn13(item.custom_commerce_isbn),'item_code':item.name,
       'location_id':matches[0]['id'],'warehouse':warehouse,'stocked_quantity':int(quantity),
       'approved_price_cop':float(price),'approval':approval.name,'acknowledged_fulfilled_quantity':acknowledged}
@@ -127,10 +138,72 @@ def local_snapshot(item,locations):
 BOOKSTORES=(('literaria','LITERARIA'),('filosofica','FILOSOFICA'),('segundazo-libros','SEGUNDAZO'))
 
 
+def split_stores(env):
+    configured = env.get('MEDUSA_SPLIT_STORES')
+    if not configured:
+        return []
+    stores = configured.split(',')
+    if len(set(stores)) != len(stores) or not set(stores) <= dict(BOOKSTORES).keys():
+        raise ValueError('MEDUSA_SPLIT_STORES inválido.')
+    return stores
+
+
+def split_targets(env, stores):
+    retired = env.get('MEDUSA_LEGACY_ORDERS_RETIRED') == 'true'
+    shared = env.get('MEDUSA_BASE_URL')
+    if (retired and len(stores) != 3) or (not retired and not shared):
+        raise ValueError('Comprueba el origen de los pedidos anteriores.')
+    targets = {}
+    origins = {shared.rstrip('/').lower()} if shared else set()
+    for store, suffix in BOOKSTORES:
+        origin = shared
+        if store in stores:
+            origin = env.get('MEDUSA_BASE_URL_' + suffix, '')
+            if not re.fullmatch(r'https://[a-z0-9.-]+', origin) or origin in origins:
+                raise ValueError('Cada librería trasladada requiere su propio origen HTTPS.')
+            origins.add(origin)
+        # No direct Medusa logins or credentials in split mode.
+        targets[store] = (origin, None, None)
+    return targets
+
+
+class RoutedMedusa:
+    """A fixed store and origin for a whole poll, including its acknowledgments."""
+    def __init__(self, relay, store, origin, topology):
+        self.api, self.path = relay
+        self.route = {'bookstore_id': store, 'expected_origin': origin, 'split_stores': topology}
+
+    def read(self, operation, **parameters):
+        return self.api.post_confirmed_snapshot(self.path, {
+            **self.route, 'operation': operation, **parameters,
+        })
+
+
+def split_sessions(targets, heartbeat, env):
+    topology = env['MEDUSA_SPLIT_STORES']
+    stores = split_stores(env)
+    relay = webhook(heartbeat, env, 'N8N_ERP_INVENTORY')
+    used = webhook(heartbeat, env, 'N8N_COMMERCE')
+    if relay[0].url != used[0].url or relay[1] == used[1] or relay[0].token == used[0].token:
+        raise ValueError('Se requieren webhooks y tokens distintos en el mismo n8n.')
+    sessions = []
+    for store, (origin, _, _) in targets.items():
+        api = RoutedMedusa(relay, store, origin, topology)
+        sessions.append({'api': api, 'stores': [store], 'source': store if store in stores else None})
+    if env.get('MEDUSA_LEGACY_ORDERS_RETIRED') != 'true':
+        # Orders only. This source is still polled after the last store moves.
+        legacy = RoutedMedusa(relay, 'shared', env['MEDUSA_BASE_URL'], topology)
+        sessions.append({'api': legacy, 'stores': [], 'source': 'shared'})
+    return sessions, {store: used if store == 'segundazo-libros' else relay for store in targets}
+
+
 def medusa_targets(env=None):
     """Backend of each bookstore (ADR 0002): MEDUSA_BASE_URL_<STORE> with its own
     MEDUSA_ADMIN_EMAIL/PASSWORD_<STORE>; a store without them uses the shared backend."""
     env=os.environ if env is None else env
+    stores = split_stores(env)
+    if stores:
+        return split_targets(env, stores)
     targets={}
     for store,suffix in BOOKSTORES:
         own=env.get('MEDUSA_BASE_URL_'+suffix)
@@ -162,8 +235,13 @@ def inventory_relays(heartbeat, env=None):
     if not stores <= {'literaria', 'filosofica'}:
         raise ValueError('ERP_INVENTORY_RELAY_STORES admite literaria y filosofica.')
 
-    url = env.get('N8N_ERP_INVENTORY_WEBHOOK_URL', '').strip()
-    token = env.get('N8N_ERP_INVENTORY_WEBHOOK_TOKEN', '')
+    relay = webhook(heartbeat, env, 'N8N_ERP_INVENTORY')
+    return {store: relay for store in stores}
+
+
+def webhook(heartbeat, env, prefix):
+    url = env.get(prefix + '_WEBHOOK_URL', '').strip()
+    token = env.get(prefix + '_WEBHOOK_TOKEN', '')
     try:
         endpoint = urlsplit(url)
         valid_url = (endpoint.scheme in {'http', 'https'} and endpoint.hostname and endpoint.port != 0 and
@@ -173,24 +251,26 @@ def inventory_relays(heartbeat, env=None):
     except ValueError:
         valid_url = False
     if not valid_url:
-        raise ValueError('N8N_ERP_INVENTORY_WEBHOOK_URL debe ser una URL HTTP(S) de webhook válida.')
+        raise ValueError(prefix + '_WEBHOOK_URL debe ser una URL HTTP(S) de webhook válida.')
     if not token or not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
-        raise ValueError('N8N_ERP_INVENTORY_WEBHOOK_TOKEN debe contener un token sin espacios.')
+        raise ValueError(prefix + '_WEBHOOK_TOKEN debe contener un token sin espacios.')
 
     api = API(f'{endpoint.scheme}://{endpoint.netloc}')
     api.token = token
     api.heartbeat = heartbeat
-    return {store: (api, endpoint.path) for store in stores}
+    return api, endpoint.path
 
 
 def send_inventory_snapshot(medusa, relay, bookstore, kind, payload):
+    route = medusa.route if isinstance(medusa, RoutedMedusa) else {}
+    if route and (relay is None or route['bookstore_id'] != bookstore):
+        raise ValueError('Destino de inventario incoherente.')
     if relay is None:
         path = '/admin/erpnext/local-snapshot' if kind == 'local' else '/admin/erpnext/snapshot'
         return medusa.call(path, 'POST', payload)
     api, path = relay
-    response = api.post_confirmed_snapshot(path, {
-        'bookstore_id': bookstore, 'snapshot_kind': kind, 'snapshot': payload,
-    })
+    envelope = {**route, 'bookstore_id': bookstore, 'snapshot_kind': kind, 'snapshot': payload}
+    response = api.post_confirmed_snapshot(path, envelope)
     result = response.get('result') if isinstance(response, dict) else None
     if (not isinstance(result, dict) or not isinstance(result.get('status'), str) or not result['status'] or
             not isinstance(result.get('inventoryItemId'), str) or not result['inventoryItemId']):
@@ -209,6 +289,8 @@ def checkpoint_scope(targets):
     values={'directus':os.environ['DIRECTUS_URL'],
             'warehouse':os.environ.get('ERP_WAREHOUSE','Estanteria Demo - LAD'),
             'targets':sorted((store,target[0]) for store,target in targets.items())}
+    if os.environ.get('MEDUSA_SPLIT_STORES'):
+        values['topology'] = os.environ['MEDUSA_SPLIT_STORES']
     return hashlib.sha256(json.dumps(values,sort_keys=True).encode()).hexdigest()
 
 
@@ -241,6 +323,68 @@ def item_bookstore(item):
     value=item.get('custom_bookstore_id')
     return value if isinstance(value,str) and value else 'literaria'
 
+def sync_routed_order(order, source):
+    """Validate the remote identity before invoking the native reservation adapter."""
+    from local_order_policy import order_identity
+    from commerce_orders import sync_order
+    stores = []
+    for line in order['items']:
+        field, value, _ = order_identity(line.get('variant_sku'))
+        item = frappe.db.get_value('Item', {field: value, 'custom_commerce_enabled': 1},
+                                   ['name', 'custom_bookstore_id'], as_dict=True) if value else None
+        if item:
+            stores.append(item_bookstore(item))
+    if not stores and source == 'shared':
+        return  # The historical backend can also contain non-commerce orders.
+    if not stores or len(set(stores)) != 1 or len(stores) != len(order['items']):
+        raise ValueError('Pedido con líneas desconocidas o de distintas librerías.')
+    store = stores[0]
+    if store not in dict(BOOKSTORES) or source not in ('shared', store):
+        raise ValueError('El pedido no corresponde al Medusa de esta librería.')
+    sessions = {session['id'] for group in order['payment_collections'] for session in group['payment_sessions']}
+    if not all(isinstance(key, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', key)
+               for key in [order['id'], *sessions]):
+        raise ValueError('Identificador de pedido o sesión de pago inválido.')
+    # Old operations keep the existing reservation and fulfillment keys.
+    identity = order['id'] if source == 'shared' else store + ':' + order['id']
+    filters = {'custom_medusa_order_id': identity}
+    existing = frappe.db.get_value('Sales Order', filters,
+        ['name', 'custom_medusa_bookstore', 'custom_medusa_payment_sessions'], as_dict=True)
+    if existing:
+        if existing.custom_medusa_bookstore not in (None, '', store):
+            raise ValueError('La librería del pedido cambió.')
+        sessions.update(json.loads(existing.custom_medusa_payment_sessions or '[]'))
+    sync_order({**order, 'id': identity})
+    # The adapter commits native reservations. A crash before these fields are
+    # saved is repaired by replaying the same identity on the next poll.
+    sales_id = existing.name if existing else frappe.db.get_value('Sales Order', filters, 'name')
+    if not sales_id and order['status'] != 'canceled':
+        raise RuntimeError('Falta el pedido ERP tras sincronizar.')
+    refs = {'custom_medusa_bookstore': store, 'custom_medusa_payment_sessions': json.dumps(sorted(sessions))}
+    if sales_id and (not existing or any(existing.get(k) != v for k, v in refs.items())):
+        frappe.db.set_value('Sales Order', sales_id, refs, update_modified=False)
+    frappe.db.commit()
+
+
+def sync_routed_orders(api, source):
+    offset = failures = 0
+    while True:
+        result = api.read('orders', offset=offset)
+        if not isinstance(result, dict) or not isinstance(result.get('orders'), list):
+            raise RuntimeError('Respuesta de pedidos incompleta.')
+        for order in result['orders']:
+            try:
+                sync_routed_order(order, source)
+            except Exception as error:
+                frappe.db.rollback()
+                failures += 1
+                print(json.dumps({'status': 'order_sync_error', 'source': source,
+                                  'order_id': order.get('id'), 'type': type(error).__name__}), flush=True)
+        if len(result['orders']) < 100:
+            return failures
+        offset += 100
+
+
 def cycle(heartbeat=None):
     global _next_fx_attempt
     if heartbeat: heartbeat()
@@ -262,17 +406,34 @@ def cycle(heartbeat=None):
     targets=medusa_targets()
     scope=checkpoint_scope(targets)
     last_key=resume_after(scope)
-    sessions=medusa_sessions(targets)
-    for session in sessions: session['api'].heartbeat=heartbeat
-    order_failures=0
-    for session in sessions: order_failures+=sync_orders(session['api'])
+    routed = bool(os.environ.get('MEDUSA_SPLIT_STORES'))
+    if routed:
+        sessions, relays = split_sessions(targets, heartbeat, os.environ)
+    else:
+        sessions = medusa_sessions(targets)
+        for session in sessions: session['api'].heartbeat=heartbeat
+        relays = inventory_relays(heartbeat)
+    order_failures = 0
+    for session in sessions:
+        if not routed:
+            order_failures += sync_orders(session['api'])
+        elif session['source']:
+            order_failures += sync_routed_orders(session['api'], session['source'])
     # Publish acknowledgments only after native deliveries are durable. Otherwise
     # a later HTTP failure rolls back ERP stock after Medusa accepted its balance.
     frappe.db.commit()
-    relays = inventory_relays(heartbeat)
+    if routed and order_failures:
+        raise RuntimeError('Pedidos sin conciliar. No se publicó inventario.')
     for session in sessions:
-        session['locations']=session['api'].call('/admin/stock-locations')['stock_locations']
-        session['location']=next(x['id'] for x in session['locations'] if x['name']=='warehouse-co')
+        if not session['stores']:
+            continue
+        api = session['api']
+        result = api.read('locations') if routed else api.call('/admin/stock-locations')
+        session['locations'] = result['stock_locations']
+        matches = [x['id'] for x in session['locations'] if x['name'] == 'warehouse-co']
+        if len(matches) != 1 or not matches[0]:
+            raise ValueError('Configura una ubicación warehouse-co única.')
+        session['location'] = matches[0]
     by_store={store:session for session in sessions for store in session['stores']}
     rows=frappe.get_all('Item',filters={'custom_commerce_enabled':1,'disabled':0},fields=['name','custom_bookstore_id'],order_by='name asc')
     codes=sorted((item_bookstore(row),row['name']) for row in rows)

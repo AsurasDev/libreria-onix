@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const b = $json.body;\nif (!b || b.bookstore_id !== 'segundazo-libros' || b.book_condition !== 'used' || !/^segundazo-[a-z0-9][a-z0-9-]{0,100}$/.test(b.sku ?? '') || b.mode !== 'stock') throw new Error('Snapshot ajeno a Segundazo o identidad inválida');\nreturn [{json:b}];"
+        "jsCode": "const body = $json.body;\nconst split = typeof $env !== 'undefined' && $env.MEDUSA_SPLIT_STORES;\nif (split && (body?.expected_origin !== $env.SEGUNDAZO_MEDUSA_URL || body?.split_stores !== split)) throw new Error('Destino de Segundazo desactualizado');\nconst b = split ? body.snapshot : body;\nif (!b || b.bookstore_id !== 'segundazo-libros' || b.book_condition !== 'used' || !/^segundazo-[a-z0-9][a-z0-9-]{0,100}$/.test(b.sku ?? '') || b.mode !== 'stock') throw new Error('Snapshot ajeno a Segundazo o identidad inválida');\nreturn [{json:b}];"
       },
       "id": "segundazo-check",
       "name": "Validar librería",
@@ -41,14 +41,20 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.MEDUSA_BASE_URL }}/admin/erpnext/snapshot",
+        "url": "={{ ($env.MEDUSA_SPLIT_STORES ? $env.SEGUNDAZO_MEDUSA_URL : $env.MEDUSA_BASE_URL).replace(/\\/+$/, '') + '/admin/erpnext/snapshot' }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {
-          "timeout": 120000
+          "timeout": 120000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false
         }
       },
       "id": "segundazo-out",
@@ -95,6 +101,10 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
   }
 }
