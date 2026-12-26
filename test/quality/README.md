@@ -2,6 +2,30 @@
 
 Entrada única desde `libreria-onix`. Requisitos: Docker con Compose v2.24 o posterior, Python 3.9+ y Make en el host; los navegadores, las dependencias Python y las aplicaciones se instalan en Docker. Para crear PR también se necesita GitHub CLI autenticado. La suite usa un proyecto Compose independiente, `literaria-quality`, puertos ligados a `127.0.0.1` (tienda HTTP 18000 y HTTPS 18443) y datos ficticios. No lee `.env` de producción ni modifica los volúmenes de los entornos heredados.
 
+## Ensayo local con tres repositorios
+
+Durante la separación, el gate habitual del monorepo continúa vigente. Este ensayo añade una prueba del conjunto antes de publicar los nuevos repositorios. El recibo del conjunto no acredita un PR de otro árbol.
+
+Usar tres checkouts locales limpios. Guardar en `.local-quality/fuentes.json` un objeto JSON con exactamente tres entradas. Cada entrada tiene los campos `path` (ruta absoluta real del checkout), `repository` (identidad de la tabla), `base` y `sha` (identificadores completos de Git de 40 caracteres en minúsculas). La base debe ser antecesora de la revisión seleccionada. Un componente sin cambios usa el mismo SHA en ambos campos. La identidad se compara con el remoto local `origin`. La utilidad no necesita conectarse a GitHub ni acredita que una rama remota tenga esa revisión.
+
+| Entrada | Repositorio | Procedencia de las fuentes en el ensamblaje |
+| --- | --- | --- |
+| central | AsurasDev/libreria-onix | Raíz del sistema y política de impacto de la base. Se excluyen las copias sustituidas. |
+| frontends | AsurasDev/libreria-frontends | Los tres directorios bajo `frontends/`, `package.json`, `package-lock.json` y `test/e2e` van bajo `apps/libreria/`. |
+| backend | AsurasDev/libreria-backend | `backend/` y `mercadopago/` van bajo `apps/libreria/`. |
+
+Desde la raíz, elegir un destino nuevo dentro de `.local-quality`. Revisar primero el plan seleccionado e instalar en ese ensamblaje las dependencias de sus componentes, incluidas las de cobertura. Para el workspace npm, instalar las dependencias de Medusa con pnpm al final. Ejecutar la segunda y tercera orden desde la raíz original tras preparar el destino.
+
+```sh
+python3 test/quality/pr_gate.py joint-prepare --manifest .local-quality/fuentes.json --assembly .local-quality/ensayo
+python3 test/quality/pr_gate.py joint-check --manifest .local-quality/fuentes.json --assembly .local-quality/ensayo
+python3 test/quality/pr_gate.py joint-verify --manifest .local-quality/fuentes.json --assembly .local-quality/ensayo
+```
+
+`joint-prepare` crea dos commits reproducibles en un único Git local sin remotos. No copia archivos de entorno, credenciales conocidas ni artefactos generados. El plan incluye altas y bajas de los tres repositorios. Se rechazan cambios ocultos por otra fuente, rutas sin clasificar, entradas de compilación ausentes y copias de telemetría incompatibles.
+
+`joint-check` ejecuta `make qa-pr-check` sobre el ensamblaje y comprueba las fuentes antes y después. El resultado se guarda en `.local-quality/joint-receipt.json` dentro del destino. `joint-verify` vuelve a comprobar los SHA, árboles, huellas, el plan, la vigencia del recibo y las evidencias correspondientes de cobertura y JUnit. Un cambio de revisión requiere otro ensamblaje. Para un PR del monorepo se sigue usando el recibo de ese PR y el wrapper habitual.
+
 ## Comandos
 
 ```sh

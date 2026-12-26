@@ -273,14 +273,118 @@ def install_hooks():
     print('Hook pre-push instalado en la raíz del monorepo.')
 
 
+def joint_plan(assembly, root):
+    """Recompute the diff on the assembled tree using only its base policy."""
+    import check_projects
+    import multirepo
+    check_projects.check(root)
+    # The build contexts embed copies of the same agent. Different revisions
+    # must not silently change the metrics emitted by one storefront.
+    for path in json.loads((root/'projects.json').read_text())['required_build_inputs']:
+        if '/telemetry/' in path and (root/path).read_bytes() != (root/'apps/monitoring/agent'/Path(path).name).read_bytes():
+            raise RuntimeError('Copia de telemetría incompatible: ' + path)
+    paths = set()
+    for role, source in assembly['sources'].items():
+        for name in source['changes']:
+            target = multirepo.mapped_path(role, name)
+            if not target or not multirepo.exportable(name):
+                raise RuntimeError(f'Cambio sin representar en el ensamblaje de {role}: {name}')
+            paths.add(target)
+    base = assembly['base']
+    policy = subprocess.check_output(['git','show',base+':.agent-workflow/test_scope.py'], cwd=root)
+    command = [sys.executable,'-','--root',str(root),'--base',base,'--head',assembly['head'],'--plan']
+    plan = json.loads(subprocess.check_output(command, input=policy, cwd=root))
+    if plan.get('version') != 2 or plan.get('mode') not in {'review-only','component','integration'}:
+        raise RuntimeError('Impacto conjunto bloqueado: ' + ', '.join(plan.get('reasons', [])))
+    if not paths or sorted(paths) != plan.get('reasons'):
+        raise RuntimeError('El plan no cubre los cambios de los tres orígenes')
+    return {**plan,'policy_revision':base}
+
+
+def joint_evidence(assembly, root, plan):
+    """Bind the regular gate's evidence to the exact revisions and retained artifacts."""
+    folder = root/'.local-quality'
+    receipt = json.loads((folder/'pr-receipt.json').read_text())
+    kind = 'review-only' if plan['mode']=='review-only' else 'impact'
+    if (receipt.get('head') != assembly['head'] or receipt.get('plan') != plan
+            or not valid_receipt(receipt, fingerprint(root), kind, plan=plan)):
+        raise RuntimeError('El recibo del ensamblaje no está vigente para estas fuentes')
+    evidence = {'assembly':assembly, 'receipt':receipt}
+    if kind=='impact':
+        coverage = (folder/'coverage/summary.json').read_bytes()
+        if (hashlib.sha256(coverage).hexdigest()!=receipt['coverage_summary_sha256']
+                or not valid_coverage(json.loads(coverage), assembly['head'], expected=plan['coverage'])):
+            raise RuntimeError('Cobertura del ensamblaje ausente, alterada o caducada')
+        if plan['scenarios']:
+            from impact_run import verify_cases
+            report = folder/'reports/impact.xml'
+            verify_cases(report, plan['scenarios'])
+            evidence['junit_sha256'] = hashlib.sha256(report.read_bytes()).hexdigest()
+    return evidence
+
+
+def joint_gate(command, manifest_path, destination):
+    """Never replace the monorepo receipt with evidence from a synthetic commit."""
+    # A parent adapter or Git hook can point Make/Git at a different checkout.
+    inherited = {'MAKEFLAGS','MFLAGS','MAKEOVERRIDES','MAKEFILES','GNUMAKEFLAGS','MAKELEVEL',
+                 'REPO_ROOT','BASE','RISK','DIFF_GUARD','SMOKE','COVERAGE_APPS'}
+    saved = {k:v for k,v in os.environ.items() if k in inherited or k.startswith('GIT_')}
+    try:
+        for key in saved:
+            del os.environ[key]
+        return _joint_gate(command, manifest_path, destination)
+    finally:
+        os.environ.update(saved)
+
+
+def _joint_gate(command, manifest_path, destination):
+    import multirepo
+    manifest = json.loads(manifest_path.read_text())
+    root = multirepo.destination_path(destination)
+    folder = root/'.local-quality'
+    origin = folder/'assembly.json'
+    seal = folder/'joint-receipt.json'
+    if command=='joint-prepare':
+        assembly = multirepo.materialize(manifest, root)
+        folder.mkdir(exist_ok=True)
+        origin.write_text(json.dumps(assembly, indent=2))
+        return joint_plan(assembly, root)
+    assembly = json.loads(origin.read_text())
+    multirepo.verify(manifest, root, assembly)
+    plan = joint_plan(assembly, root)
+    if command=='joint-check':
+        seal.unlink(missing_ok=True)
+        subprocess.run(['make','qa-pr-check','BASE='+assembly['base']], cwd=root, check=True)
+        multirepo.verify(manifest, root, assembly)
+        if json.loads(manifest_path.read_text()) != manifest or json.loads(origin.read_text()) != assembly:
+            raise RuntimeError('El manifiesto cambió durante las verificaciones')
+    evidence = joint_evidence(assembly, root, plan)
+    if command=='joint-check':
+        seal.write_text(json.dumps(evidence, indent=2))
+    elif json.loads(seal.read_text()) != evidence:
+        raise RuntimeError('El recibo conjunto no corresponde al ensamblaje')
+    return plan
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash'])
+    parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash',
+                                           'joint-prepare','joint-check','joint-verify'])
+    parser.add_argument('--manifest',type=Path)
+    parser.add_argument('--assembly',type=Path)
     parser.add_argument('--repo',type=Path,default=ROOT)
     parser.add_argument('--base')
     parser.add_argument('--path',choices=['core','catalog','full'])
     parser.add_argument('--force',action='store_true')
     args,forward=parser.parse_known_args()
+    if args.command.startswith('joint-'):
+        if (not args.manifest or not args.assembly or forward or args.force or args.base
+                or args.path or args.repo!=ROOT):
+            parser.error('El control conjunto requiere solo --manifest y --assembly')
+        print(json.dumps(joint_gate(args.command,args.manifest,args.assembly),ensure_ascii=False))
+        return
+    if args.manifest or args.assembly:
+        parser.error('Las opciones de ensamblaje solo se admiten en los controles conjuntos')
     if args.command=='install':install_hooks();return
     if args.command=='source-hash':print(fingerprint());return
     repo=args.repo.resolve()
@@ -311,5 +415,5 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except (RuntimeError,subprocess.CalledProcessError,ValueError) as error:
+    except (RuntimeError,subprocess.CalledProcessError,ValueError,OSError,KeyError,TypeError) as error:
         print(f'PR bloqueado: {error}',file=sys.stderr);raise SystemExit(1)

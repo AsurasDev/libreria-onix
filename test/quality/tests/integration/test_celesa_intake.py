@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.erp, pytest.mark.orchestratio
               pytest.mark.services('directus','akeneo','onix-sync','medusa','erpnext','n8n','storefront')]
 
 
-def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, akeneo, onix_sync, source_books, store, medusa, fixture, wait_for):
+def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, akeneo, onix_sync, source_books, store, medusa, fixture, wait_for, playwright):
     def provider_diagnostic(response, **_):
         if response.status_code >= 500:
             from urllib.parse import urlsplit
@@ -253,7 +253,7 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
     assert new_price>expected
     updated=wait_for(lambda:erp.json('/api/resource/Celesa Receipt/'+repriced_receipt),verified,timeout=420)
     assert json.loads(updated['data']['result_json'])['verification_cases'][0]['expected_price_cop']==new_price
-    assert_browser_flow(product['handle'],public_title,public_isbn,repriced_receipt,mixed_error_receipt,new_price)
+    assert_browser_flow(playwright,product['handle'],public_title,public_isbn,repriced_receipt,mixed_error_receipt,new_price)
     # Withdraw the previously public Celesa variant through a later original.
     next_isbn=synthetic_isbn(901760005)
     withdrawal=await_receipt(upload_again(public_csv.replace(b'20,00',b'22,00').replace(public_isbn.encode(),next_isbn.encode())),'Aplicado')
@@ -285,41 +285,40 @@ def test_csv_intake_routes_and_retries_through_real_n8n_and_erp(erp, directus, a
 
 
 
-def assert_browser_flow(handle,title,isbn,receipt,invalid_receipt=None,price_cop=None):
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as playwright:
-        browser=playwright.chromium.launch(args=['--no-sandbox'])
-        try:
-            context=browser.new_context(ignore_https_errors=True,locale='es-CO')
-            page=context.new_page()
-            errors=[]
-            page.on('pageerror',lambda error:errors.append(str(error)))
-            page.goto('https://storefront-tls:8443/co/producto/'+handle)
-            from playwright.sync_api import expect
-            expect(page.get_by_role('heading',level=1)).to_have_text(title,timeout=15000)
-            expect(page.locator('body')).to_contain_text(isbn)
-            expect(page.locator('body')).to_contain_text('15 días hábiles')
-            if price_cop:
-                expect(page.locator('body')).to_contain_text(f'{price_cop:,.0f}'.replace(',','.'))
-            page.screenshot(path='.local-quality/reports/celesa-first-public.png',full_page=True)
-            # Native Desk exposes one attachment field; editorial and destination policy
-            # are stored in their own configuration, never required on the receipt.
-            assert page.request.post('http://erpnext:8080/api/method/login',headers={'Host':'frontend'},
-                form={'usr':'Administrator','pwd':'Quality-ERPNext-local-2026!'}).ok
-            page.goto('http://erpnext:8080/desk/celesa-receipt/'+receipt)
-            expect(page.locator('[data-fieldname="source_file"]').first).to_be_visible(timeout=30000)
-            expect(page.get_by_text('Adjunta el CSV de Celesa y guarda.',exact=False)).to_be_visible()
-            expect(page.locator('[data-fieldname="summary"]')).to_contain_text('Verificación confirmada (muestra)')
-            assert not page.locator('[data-fieldname="bookstore_id"]').count()
-            assert not page.locator('[data-fieldname="catalog_publisher"]').count()
-            page.screenshot(path='.local-quality/reports/celesa-receipt.png',full_page=True)
-            if invalid_receipt:
-                page.goto('http://erpnext:8080/desk/celesa-receipt/'+invalid_receipt)
-                summary=page.locator('[data-fieldname="summary"]')
-                expect(summary).to_contain_text('<img/src=x>')
-                expect(summary).to_contain_text('Rechazadas: 2')
-                expect(summary).to_contain_text('Filas rechazadas (no aplicadas)')
-                assert not summary.locator('img').count()
-            assert not errors, errors
-        finally:
-            browser.close()
+def assert_browser_flow(playwright,handle,title,isbn,receipt,invalid_receipt=None,price_cop=None):
+    # Keep pytest-playwright's session driver, with an isolated browser for this flow.
+    browser=playwright.chromium.launch(args=['--no-sandbox'])
+    try:
+        context=browser.new_context(ignore_https_errors=True,locale='es-CO')
+        page=context.new_page()
+        errors=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.goto('https://storefront-tls:8443/co/producto/'+handle)
+        from playwright.sync_api import expect
+        expect(page.get_by_role('heading',level=1)).to_have_text(title,timeout=15000)
+        expect(page.locator('body')).to_contain_text(isbn)
+        expect(page.locator('body')).to_contain_text('15 días hábiles')
+        if price_cop:
+            expect(page.locator('body')).to_contain_text(f'{price_cop:,.0f}'.replace(',','.'))
+        page.screenshot(path='.local-quality/reports/celesa-first-public.png',full_page=True)
+        # Native Desk exposes one attachment field; editorial and destination policy
+        # are stored in their own configuration, never required on the receipt.
+        assert page.request.post('http://erpnext:8080/api/method/login',headers={'Host':'frontend'},
+            form={'usr':'Administrator','pwd':'Quality-ERPNext-local-2026!'}).ok
+        page.goto('http://erpnext:8080/desk/celesa-receipt/'+receipt)
+        expect(page.locator('[data-fieldname="source_file"]').first).to_be_visible(timeout=30000)
+        expect(page.get_by_text('Adjunta el CSV de Celesa y guarda.',exact=False)).to_be_visible()
+        expect(page.locator('[data-fieldname="summary"]')).to_contain_text('Verificación confirmada (muestra)')
+        assert not page.locator('[data-fieldname="bookstore_id"]').count()
+        assert not page.locator('[data-fieldname="catalog_publisher"]').count()
+        page.screenshot(path='.local-quality/reports/celesa-receipt.png',full_page=True)
+        if invalid_receipt:
+            page.goto('http://erpnext:8080/desk/celesa-receipt/'+invalid_receipt)
+            summary=page.locator('[data-fieldname="summary"]')
+            expect(summary).to_contain_text('<img/src=x>')
+            expect(summary).to_contain_text('Rechazadas: 2')
+            expect(summary).to_contain_text('Filas rechazadas (no aplicadas)')
+            assert not summary.locator('img').count()
+        assert not errors, errors
+    finally:
+        browser.close()
