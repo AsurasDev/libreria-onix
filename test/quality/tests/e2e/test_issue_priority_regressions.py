@@ -81,10 +81,13 @@ def test_issue4_nested_search_and_save_dialogs_keep_one_keyboard_owner(page, fix
         sequence.append(active_element(page))
     assert all('wish-modal__panel' in (step['dialog'] or '') for step in sequence), sequence
     labels = [step['label'] for step in sequence]
-    # Antes: ['Cerrar', 'Cerrar', 'Cerrar']. Tras «Ahora no» vuelve al primero.
-    assert labels == ['Continuar con Google', 'Ahora no', 'Cerrar'], labels
-    page.keyboard.press('Shift+Tab')
-    assert active_element(page)['label'] == 'Ahora no'
+    # El diálogo de acceso ofrece Google y Cerrar. Dos vueltas comprueban
+    # que Tab y Mayús+Tab no escapen al buscador que sigue detrás.
+    assert labels == ['Continuar con Google', 'Cerrar', 'Continuar con Google'], labels
+    for label in ('Cerrar', 'Continuar con Google', 'Cerrar'):
+        page.keyboard.press('Shift+Tab')
+        active = active_element(page)
+        assert 'wish-modal__panel' in active['dialog'] and active['label'] == label, active
 
     # Escape cierra solo el superior: el buscador sigue abierto, usable y con foco en el corazón.
     page.keyboard.press('Escape')
