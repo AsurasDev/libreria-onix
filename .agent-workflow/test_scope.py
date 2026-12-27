@@ -203,6 +203,7 @@ SERVICES = {
     'literaria-local-native': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront'),
     'inventory-events': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext'),
     'wishlist-schema': ('directus', 'medusa'),
+    'wishlist-browser': ('directus', 'medusa', 'storefront'),
     'local-inventory': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'storefront', 'filosofica-storefront'),
     'celesa-intake': ('directus', 'akeneo', 'onix-sync', 'medusa', 'erpnext', 'n8n', 'storefront'),
     'checkout': ('directus', 'medusa', 'storefront'),
@@ -243,6 +244,15 @@ CASES = {
         INTEGRATION + 'test_local_supply.py::test_last_unit_concurrent_checkouts_sell_once_and_cancellation_releases',
         INTEGRATION + 'test_local_journey.py::test_mixed_local_celesa_order_reserves_only_local_with_destination_business_dates',
     ),
+    'wishlist-browser': (
+        'test/quality/tests/e2e/test_issue_priority_regressions.py::test_issue4_nested_search_and_save_dialogs_keep_one_keyboard_owner[chromium-1280-900]',
+        'test/quality/tests/e2e/test_issue_priority_regressions.py::test_issue4_nested_search_and_save_dialogs_keep_one_keyboard_owner[chromium-390-844]',
+        'test/quality/tests/e2e/test_issue_priority_regressions.py::test_issue10_expired_session_never_serves_cached_profile_or_addresses[chromium]',
+    ) + tuple('test/quality/tests/e2e/test_wishlist_browser.py::' + name + '[chromium]' for name in (
+        'test_guest_reaches_sign_in_dialog', 'test_guest_heart_on_a_card_does_not_open_the_book',
+        'test_saving_imported_book_asks_for_interest', 'test_saving_local_book_shows_toast_and_no_interest',
+        'test_account_lists_update_without_reload', 'test_return_from_sign_in_shows_the_replayed_choice',
+        'test_admin_reads_import_interest_and_confirms_arrival')),
     'wishlist-schema': tuple('test/quality/tests/contracts/test_wishlist.py::' + name for name in (
         'test_wishlist_requires_authentication', 'test_wishlist_input_boundaries',
         'test_saved_is_idempotent_private_and_per_store',
@@ -276,7 +286,7 @@ CASES = {
 # includes the mixed order shared with the pending two-store local-inventory
 # contract. Changes to that boundary still add its strict route independently.
 MULTIREPO_ROUTES = {
-    'literaria-local-native', 'inventory-events', 'wishlist-schema', 'celesa-intake',
+    'literaria-local-native', 'inventory-events', 'wishlist-schema', 'wishlist-browser', 'celesa-intake',
     'checkout', 'store-api', 'erp-channel', 'erp-inventory-event', 'catalog',
     'onix-event', 'akeneo-medusa-event', 'used-event', 'thema-event', 'visual',
 }
@@ -593,6 +603,8 @@ def plan_paths(paths, read=None):
         routes.add('onix-event')
         apps.update(('catalog', 'n8n', 'medusa', *STORES))
         pacts.update(('n8n', *STORES))
+    if 'wishlist-browser' in routes:
+        routes.add('wishlist-schema')
     if 'wishlist-schema' in routes:
         apps.update(('medusa', *STORES))
         pacts.update(STORES)

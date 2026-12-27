@@ -573,7 +573,7 @@ def test_multirepo_sources_exercise_the_entire_assembled_system(path):
     assert plan['routes'] == sorted(set(policy.CASES) - {'local-inventory'})
     assert plan['services'] == ['akeneo', 'directus', 'erpnext', 'medusa', 'n8n', 'onix-sync', 'storefront']
     assert set(policy.LITERARIA_LOCAL_CASES) <= set(plan['scenarios'])
-    assert len(plan['scenarios']) == 50
+    assert len(plan['scenarios']) == 60
     declared = {node for nodes in policy.CASES.values() for node in nodes}
     assert plan['scenarios'] == sorted(declared - PENDING_TWO_STORE_CASES)
 
@@ -617,7 +617,7 @@ def test_multirepo_preserves_the_strict_two_store_contract_for_mixed_changes(pat
     assert plan['services'] == sorted({s for route in policy.CASES for s in policy.SERVICES[route]})
     assert 'filosofica-storefront' in plan['services']
     assert plan['scenarios'] == sorted({node for nodes in policy.CASES.values() for node in nodes})
-    assert len(plan['scenarios']) == 53
+    assert len(plan['scenarios']) == 63
 
 
 @pytest.mark.parametrize('unknown', [
@@ -896,3 +896,27 @@ def test_commerce_schema_covers_the_three_stores_and_native_order_lifecycle():
     assert set(policy.STORES) <= set(plan['pacts'])
     assert {policy.COMPONENTS[key] for key in ('erp', 'medusa', 'n8n', *policy.STORES)} <= set(plan['components'])
     assert policy.plan_paths(['apps/inventario/scripts/setup_commerce_other.py'])['mode'] == 'blocked'
+
+
+@pytest.mark.parametrize('suite', ['test_wishlist_browser', 'test_issue_priority_regressions'])
+def test_wishlist_browser_changes_require_all_journeys_and_native_contracts(suite):
+    import json
+    plan = policy.plan_paths([f'test/quality/tests/e2e/{suite}.py'])
+    assert plan['mode'] == 'integration'
+    assert plan['routes'] == ['wishlist-browser', 'wishlist-schema']
+    assert plan['services'] == ['directus', 'medusa', 'storefront']
+    assert plan['pacts'] == sorted(policy.STORES)
+    assert set(plan['coverage']) == {'gate', 'backend', *policy.STORES}
+    matrix = json.loads((ROOT / 'test/quality/e2e-journeys.json').read_text())
+    journeys = {
+        'test/quality/' + variant['classname'].replace('.', '/') + '.py::' + variant['name']
+        for journey in matrix['journeys'] for variant in journey['variants']
+        if variant['classname'] in {'tests.e2e.test_wishlist_browser', 'tests.e2e.test_issue_priority_regressions'}
+    }
+    assert len(journeys) == 10
+    assert set(plan['scenarios']) == journeys | set(policy.CASES['wishlist-schema'])
+    assert journeys <= set(policy.plan_paths(['test/quality/multirepo.json'])['scenarios'])
+
+
+def test_unclassified_wishlist_browser_suite_still_blocks():
+    assert policy.plan_paths(['test/quality/tests/e2e/test_wishlist_browser_new.py'])['mode'] == 'blocked'
