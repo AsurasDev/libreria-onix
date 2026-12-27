@@ -319,7 +319,9 @@ def test_n8n_boot_selects_every_workflow_it_activates(path):
     }
 
 
-@pytest.mark.parametrize('path', ['apps/libreria/package-lock.json', 'unknown.py',
+@pytest.mark.parametrize('path', ['apps/libreria/package-lock.json.bak', 'unknown.py',
+    'apps/libreria/frontends/otra/package.json','apps/libreria/backend/src/scripts/prepare-other.ts',
+    'apps/libreria/backend/vendor/other.tgz', 'apps/libreria/comprobar-plugin.py.old',
     'apps/libreria/backend/unknown/runtime.bin','apps/libreria/backend/src/modules/inventory/migrations/Migration1.ts'])
 def test_unclassified_paths_block_without_running_anything(path):
     plan = policy.plan_paths([path])
@@ -559,7 +561,17 @@ def test_akeneo_handoff_classification_does_not_admit_unreviewed_surfaces(path):
     assert policy.plan_paths(['apps/libreria/backend/' + path])['mode'] == 'blocked'
 
 
-@pytest.mark.parametrize('path', ['test/quality/multirepo.py', 'test/quality/multirepo.json'])
+@pytest.mark.parametrize('path', [
+    'test/quality/multirepo.py', 'test/quality/multirepo.json',
+    'apps/libreria/package-lock.json', 'apps/libreria/package.json',
+    *(f'apps/libreria/frontends/{name}/package.json' for name in ('literaria', 'filosofica', 'segundazo')),
+    'apps/libreria/mercadopago/package.json', 'apps/libreria/mercadopago/package-lock.json',
+    'apps/libreria/comprobar-plugin.py',
+    *(f'apps/libreria/backend/{rel}' for rel in (
+        'package.json', 'package-lock.json', 'medusa-server-package.json', 'pnpm-lock.yaml',
+        'src/lib/catalog-preparation.ts', 'src/scripts/prepare-bookstore.ts',
+        'vendor/literaria-medusa-payment-mercadopago-0.1.4.tgz')),
+])
 def test_multirepo_sources_exercise_the_entire_assembled_system(path):
     plan = policy.plan_paths([path])
     assert plan['mode'] == 'integration'
