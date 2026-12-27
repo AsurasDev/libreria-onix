@@ -90,6 +90,12 @@ def _clean(root, sha, files, blobs):
 
 
 def mapped_path(role, name):
+    # Preserve each repository's instructions alongside the central README.
+    # The payment verifier resolves backend/ and mercadopago/ from its parent.
+    if name == 'README.md' and role in ('backend', 'frontends'):
+        return 'docs/repositorios/libreria-' + role + '/README.md'
+    if role == 'backend' and name == 'comprobar-plugin.py':
+        return PREFIX + name
     relative = name.removeprefix(PREFIX) if role == 'central' else name
     owner = next((key for key, roots in ROOTS.items()
                   if any(relative == p or relative.startswith(p + '/') for p in roots)), None)
@@ -139,6 +145,7 @@ def _sources(manifest):
                 hashes[key][name] = (mode, hashlib.sha256(raw).hexdigest())
                 target = mapped_path(role, name)
                 if target:
+                    _require(target not in layers[key], 'Colisión entre repositorios: ' + target)
                     layers[key][target] = (mode, raw)
         info['fingerprint'] = _digest([info, hashes])
         sources[role] = info

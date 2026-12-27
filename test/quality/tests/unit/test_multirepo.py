@@ -334,3 +334,45 @@ def test_joint_receipt_rechecks_exact_coverage_and_skipped_nodes(tmp_path, monke
     coverage.write_text('{}')
     with pytest.raises(RuntimeError,match='Cobertura'):
         gate.joint_evidence(assembly,root,plan)
+
+
+def test_joint_release_keeps_distinct_readmes_and_plugin_verifier(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'test/quality'))
+    import pr_gate as gate
+    work = tmp_path/'.local-quality'
+    work.mkdir()
+    manifest, dest = build_case(work, {
+        'central':['apps/libreria/README.md'],
+        'frontends':['README.md', 'package-lock.json'],
+        'backend':['README.md', 'comprobar-plugin.py', 'backend/src/scripts/prepare-bookstore.ts'],
+    })
+    plan = gate.joint_gate('joint-prepare', manifest, dest)
+    assert plan['mode'] == 'integration'
+    assert set(plan['coverage']) == {'gate', 'literaria', 'filosofica', 'segundazo', 'backend', 'mercadopago',
+                                     'catalogo', 'inventario', 'n8n', 'monitoring', 'enriquecimiento', 'pim'}
+    assert set(plan['pacts']) == {*qa.STORES, 'n8n'}
+    assert len(plan['scenarios']) == 60
+    assert plan['reasons'] == sorted([
+        'apps/libreria/README.md', 'apps/libreria/package-lock.json',
+        'docs/repositorios/libreria-frontends/README.md',
+        'docs/repositorios/libreria-backend/README.md',
+        'apps/libreria/comprobar-plugin.py', 'apps/libreria/backend/src/scripts/prepare-bookstore.ts',
+    ])
+    for name in plan['reasons']:
+        assert (dest/name).read_text() == 'A change to exercise the joint plan.\n'
+    assert qa.mapped_path('frontends','comprobar-plugin.py') is None
+    assert qa.mapped_path('backend','comprobar-plugin.py.bak') is None
+
+
+def test_joint_release_rejects_shadowed_verifier(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.syspath_prepend(str(ROOT/'test/quality'))
+    import pr_gate as gate
+    work = tmp_path/'.local-quality'
+    work.mkdir()
+    manifest, dest = build_case(work, {
+        'central':['apps/libreria/comprobar-plugin.py'],
+        'backend':['comprobar-plugin.py'],
+    })
+    with pytest.raises(RuntimeError, match='Colisión entre repositorios'):
+        gate.joint_gate('joint-prepare', manifest, dest)
