@@ -290,6 +290,21 @@ MULTIREPO_ROUTES = {
     'checkout', 'store-api', 'erp-channel', 'erp-inventory-event', 'catalog',
     'onix-event', 'akeneo-medusa-event', 'used-event', 'thema-event', 'visual',
 }
+# A commercial release changes shared dependencies, the assembled payment
+# provider or the path delivering inventory to all storefronts. Check the
+# same integrations as the assembler, including the strict routes whenever
+# the corresponding native boundary changes in the same revision.
+RELEASE_INPUTS = {
+    'apps/libreria/package.json', 'apps/libreria/package-lock.json',
+    *(f'apps/libreria/frontends/{store}/package.json' for store in STORES),
+    'apps/libreria/backend/package.json', 'apps/libreria/backend/package-lock.json',
+    'apps/libreria/backend/medusa-server-package.json', 'apps/libreria/backend/pnpm-lock.yaml',
+    'apps/libreria/backend/src/lib/catalog-preparation.ts',
+    'apps/libreria/backend/src/scripts/prepare-bookstore.ts',
+    'apps/libreria/backend/vendor/literaria-medusa-payment-mercadopago-0.1.4.tgz',
+    'apps/libreria/mercadopago/package.json', 'apps/libreria/mercadopago/package-lock.json',
+    'apps/libreria/comprobar-plugin.py',
+}
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.
 # .gitignore decides which untracked files the receipt fingerprint and the hooks see.
 # baseline-approval.yml requires a human label for regenerated visual references.
@@ -439,7 +454,7 @@ def plan_paths(paths, read=None):
             apps.update(('gate', 'erp', 'medusa'))
             routes.update(('erp-channel', 'celesa-intake', 'inventory-events'))
             continue
-        if path in {'test/quality/multirepo.py', 'test/quality/multirepo.json'}:
+        if path in RELEASE_INPUTS or path in {'test/quality/multirepo.py', 'test/quality/multirepo.json'}:
             # Both the assembler and its manifest can change every input to QA,
             # including the payment plugin and the copies of the telemetry agent.
             apps.update(COMPONENTS)
