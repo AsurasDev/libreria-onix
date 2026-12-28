@@ -26,7 +26,7 @@ Restricciones:
 
 1. **Mantener un backend compartido.** No cuesta nada. El radio de impacto sigue siendo las tres tiendas y la lógica por canal sigue creciendo.
 2. **Un backend por tienda con una base de datos compartida.** Aísla los procesos pero no los datos. Las migraciones y los seeds de un backend afectan a los otros, y Medusa supone un único Store por base.
-3. **Un backend por tienda con el mismo código y con base de datos y Redis propios.** Aísla procesos, datos y despliegues. Cuesta más servicios en Railway y exige migrar los datos actuales de Filosófica y Segundazo.
+3. **Un backend por tienda con el mismo código y con base de datos y Redis propios.** Aísla procesos, datos y despliegues. Requiere más servicios en Railway y conciliar las operaciones anteriores al abrir cada tienda.
 
 ## Decision
 
@@ -49,64 +49,27 @@ Opción 3. Todos los backends despliegan el mismo código y cada uno elige su ti
   - los scripts de migración no crean canales de otras tiendas;
   - los textos de interfaz de Literaria no se siembran en los demás backends.
 
-Integraciones:
+## Integraciones compartidas
 
-- **ERPNext** (`apps/inventario/scripts/commerce_bridge.py`):
-  - lee las variables opcionales `MEDUSA_BASE_URL_<LITERARIA|FILOSOFICA|SEGUNDAZO>` y `MEDUSA_ADMIN_EMAIL_<TIENDA>`/`MEDUSA_ADMIN_PASSWORD_<TIENDA>`;
-  - abre una sesión por backend distinto, trae los pedidos de cada uno y envía cada Item al backend de su `custom_bookstore_id`;
-  - sin esas variables, todas las tiendas usan `MEDUSA_BASE_URL`, como hoy.
-- **n8n:** el flujo 03 (Segundazo) llama a `$env.MEDUSA_BASE_URL`/admin/erpnext/snapshot. En el corte basta con apuntar esa variable al backend de Segundazo. No cambia el código.
-- **Monitorización:**
-  - la etiqueta `service` sale de `OTEL_SERVICE_NAME` (por ejemplo, `medusa-filosofica`);
-  - `StoreTelemetryMissing` alerta por servicio, incluido cualquier servicio visto en las últimas 6 h que deje de enviar datos;
-  - los targets blackbox nuevos se añaden con los dominios, en la fase 2.
+Directus, Akeneo, ERPNext y n8n siguen compartidos. Los [flujos versionados](../../apps/integraciones/n8n/README.md#traslado-progresivo-a-tres-medusa) resuelven los destinos de cada tienda. El flujo 03 atiende los ejemplares usados, el 06 entrega eventos de Akeneo una vez por instancia activa y el 07 gestiona el inventario y la consulta de pedidos anteriores. ERPNext y n8n deben coincidir en la lista de tiendas trasladadas y los orígenes esperados.
 
-El mismo PR añade `GET /store/ui-texts`, que devuelve solo `store.metadata.ui_texts`. Sustituye a `GET /store?fields=+metadata`, que no existe en Medusa v2 y causaba el `Store API 404` de la tienda.
+El canal de una tienda en el servidor anterior y su canal predeterminado en la instancia nueva tienen identificadores distintos. También cambian las ubicaciones. La relación estable es la tienda junto con el SKU. Un ejemplar usado conserva su identidad propia aunque comparta ISBN.
 
-## Staged plan
+## Despliegue por etapas
 
-1. **Expand (este ADR, PR a `develop`):** el código de los dos modos, sin cambiar nada en Railway. El backend actual sigue en modo compartido.
-2. **Infraestructura** (una persona, con confirmación en cada paso):
-   - `Postgres` y `Redis` para Filosófica y Segundazo;
-   - servicios `backend-filosofica` y `backend-segundazo` desde `AsurasDev/libreria-onix@develop`, raíz `apps/libreria/backend`, con `BOOKSTORE_ID`, `STOREFRONT_URL`, `OTEL_SERVICE_NAME`, su propio `GOOGLE_CALLBACK_URL` y sus `MERCADOPAGO_*_URL`;
-   - bootstrap de cada base según [el runbook](../runbooks/production.md#backend-por-tienda).
-3. **Datos:** un script de un solo uso, en un PR propio, copia desde el backend actual, filtrando por `sales_channel_id` y conservando los ids:
-   - clientes;
-   - identidades de Google;
-   - wishlists;
-   - pedidos.
+1. Conservar el modo compartido en el origen. Crear un proyecto de Railway por tienda con frontend, Medusa, PostgreSQL y Redis propios. Publicar las versiones de Medusa tienda por tienda según el [mapa de servicios](../system-map.md#proyectos-independientes).
+2. Comenzar con bases limpias, sin trasladar cuentas, identidades, listas de deseos, carritos, pedidos ni pagos. Reconstruir los catálogos con el inventario de ERPNext y los datos de Directus y Akeneo. Repetir la carga y cotejar identificadores, precios COP, disponibilidad, reservas, rutas y borradores. No consumir los avisos ni el cursor del origen durante la preparación.
+3. Cambiar en orden Filosófica, Segundazo y Literaria. Aplicar el [procedimiento por canal](../runbooks/production.md#pausar-las-compras-en-el-medusa-compartido). Mantener el origen para las tiendas aún pendientes y para las operaciones anteriores.
+4. Tras validar las tres tiendas, desvincular las compilaciones antiguas antes de retirar las copias de código del monorepo por PR. Conservar las pruebas conjuntas, referencias visuales, historial y base original. La retirada del servicio compartido requiere además conciliar todos los pedidos, pagos, notificaciones y reservas que dependen de él.
 
-   El catálogo se reconstruye con la sincronización de ERPNext y Akeneo, que es la fuente de verdad.
-4. **Corte por tienda:**
-   - en el storefront, `NEXT_PUBLIC_MEDUSA_BACKEND_URL` y la clave publicable nueva (son de build, así que hay que redesplegar);
-   - los callbacks de Google y las URL de MercadoPago;
-   - `MEDUSA_BASE_URL_<TIENDA>` en ERPNext y `MEDUSA_BASE_URL` en n8n;
-   - el webhook de Akeneo hacia cada backend;
-   - los targets de monitorización.
-5. **Contract:**
-   - el backend actual pasa a `BOOKSTORE_ID=literaria`;
-   - tras observarlo, se borran de su base los datos de los otros canales;
-   - un PR final elimina el modo compartido y las variables `FILOSOFICA_/SEGUNDAZO_*`.
+## Datos y recuperación
 
-## Data and compatibility
+Conservar los dos destinos durante el cambio. Antes de la primera operación nueva, comprobar precios y saldos para volver al anterior. Si ya hay actividad en el nuevo, primero pausar las ventas y conciliar ambos lados. Revertir una versión no revierte los datos.
 
-- Sin `BOOKSTORE_ID`, todas las pruebas existentes pasan sin cambios. El merge no altera el backend en producción.
-- No hay migraciones de esquema nuevas. Las reservas de ERPNext siguen ligadas a `custom_medusa_order_id`, y los ids de Medusa son únicos entre bases.
-- Mientras exista el modo compartido, el backend actual conserva los datos de Filosófica y Segundazo. El job periódico de un backend dedicado ignora el inventario ajeno que quede tras la migración, así que esos restos no bloquean la reconciliación.
-- **Rollback:**
-  - antes del corte de una tienda, basta con no apuntar nada al backend nuevo;
-  - después del corte, volver a apuntar el storefront y las integraciones al backend compartido. Los pedidos creados mientras tanto en el backend nuevo no vuelven solos y hay que migrarlos.
+## Verificación
 
-## Verification and exit
-
-- **Fase 1:**
-  - pruebas unitarias del backend en los dos modos;
-  - unittest del puente de ERPNext con una y con varias URL;
-  - `promtool test rules` de la alerta por servicio;
-  - `make verify-quick`, `make qa-pr-check`.
-- **Tras cada corte:**
-  - `make verify-smoke` contra el backend y su tienda;
-  - la tienda sin `Store API 404` en los logs;
-  - `store_process_uptime_seconds{service="medusa-<tienda>"}` presente y sin `StoreTelemetryMissing`;
-  - un pedido de prueba sin cobro real, solo en un entorno que no sea producción.
-- **Criterio para retirar el modo compartido:** las tres tiendas atienden desde su backend dedicado durante al menos una semana sin incidentes atribuibles al corte, y la base del backend de Literaria ya no tiene datos de otros canales.
+- Ejecutar los controles locales y el ensayo conjunto con las revisiones exactas. Los ensayos de compra usan entornos de prueba.
+- Antes de abrir ventas, verificar los retornos registrados con Google y MercadoPago, los orígenes permitidos, cookies, alertas, métricas, ubicaciones y saldo disponible tras reservas. Conservar las notificaciones de sesiones anteriores en el servidor original.
+- Por tienda, exigir salud y versión de ambos servicios, portada, ficha propia, aislamiento de canal, precio, disponibilidad, latencia y actualización de inventario. Para Segundazo comprobar también fotos, condición y separación por ejemplar. No inventar existencias si no hay ejemplares.
+- Comprobar que no aparezcan errores de Store API en los registros, que se reciba la métrica `store_process_uptime_seconds` por servicio y que no esté activa `StoreTelemetryMissing`. Validar las reglas con `promtool test rules` al modificarlas.
+- Comprobar el ciclo completo de inventario y distinguir la aceptación de un evento de Akeneo de su aplicación efectiva por ISBN. Ante una comprobación fallida o incompleta, detener el avance a la siguiente tienda.

@@ -54,13 +54,16 @@ Decisión en [ADR 0002](../adr/0002-un-backend-por-tienda.md). Mientras el backe
 | `BOOKSTORE_ID` | backend dedicado | `literaria`, `filosofica` o `segundazo-libros`. Activa el modo tienda única. Otro valor no impide arrancar, pero hace fallar cada ruta, job o script que consulta la tienda. |
 | `STOREFRONT_URL` | backend dedicado | Origen HTTPS de su tienda: retorno de MercadoPago, `bookstore-auth` y enlaces de correo. |
 | `OTEL_SERVICE_NAME` | backend dedicado | Etiqueta `service` de la telemetría, por ejemplo `medusa-filosofica`. |
-| `MEDUSA_BASE_URL_<LITERARIA\|FILOSOFICA\|SEGUNDAZO>` | ERPNext (worker de comercio) | Backend de cada tienda. Si falta, se usa `MEDUSA_BASE_URL`. |
-| `MEDUSA_ADMIN_EMAIL_<TIENDA>`, `MEDUSA_ADMIN_PASSWORD_<TIENDA>` | ERPNext | Cuenta de administración de ese backend. Solo se leen junto a su `MEDUSA_BASE_URL_<TIENDA>`. |
-| `MEDUSA_BASE_URL` | n8n | El flujo 03 (Segundazo) llama a `/admin/erpnext/snapshot` de esta URL. En el corte se apunta al backend de Segundazo; no hay cambio de código. |
+| `MEDUSA_SPLIT_STORES` | ERPNext y n8n | Lista acumulativa idéntica en ambos servicios. Omitir antes del primer cambio. |
+| `MEDUSA_BASE_URL` | ERPNext y n8n | Origen compartido para las tiendas pendientes y las operaciones anteriores. |
+| `MEDUSA_BASE_URL_<TIENDA>` | ERPNext | Origen HTTPS esperado por tienda trasladada. El intercambio pasa por n8n. |
+| `CATALOG_PREPARATION=true` | Medusa dedicado | Mantiene cerradas las escrituras de clientes durante la carga. Mantener también los pagos desactivados. |
+
+Usar las [variables por destino de los flujos 03, 06 y 07](../../apps/integraciones/n8n/README.md#traslado-progresivo-a-tres-medusa). En modo separado, n8n necesita una clave administrativa propia por destino y un token de ingestión distinto para cada buzón. Conservar el acceso a los pedidos anteriores hasta conciliarlos.
 
 **Bootstrap de una base nueva** (lo hace una persona; nunca contra la base del backend compartido):
 
-1. Crear el Postgres y el Redis propios y el servicio desde `AsurasDev/libreria-onix@develop`, raíz `apps/libreria/backend`, con `BOOKSTORE_ID`, `STOREFRONT_URL`, `OTEL_SERVICE_NAME`, su `GOOGLE_CALLBACK_URL` y sus `MERCADOPAGO_*_URL`.
+1. Crear el Postgres y el Redis propios y el servicio desde `AsurasDev/libreria-backend`, rama `release/<tienda>`, raíz `/backend`, con `BOOKSTORE_ID`, `STOREFRONT_URL`, `OTEL_SERVICE_NAME`, su `GOOGLE_CALLBACK_URL` y sus `MERCADOPAGO_*_URL`.
 2. `npx medusa db:migrate`. También ejecuta `src/migration-scripts`:
    - `initial-data-seed` y `colombia-only-commerce` dejan el Store, la región y `warehouse-co`;
    - con `BOOKSTORE_ID`, `filosofica-store` y `segundazo-store` no crean canales;
@@ -79,6 +82,13 @@ Antes de mover una tienda, verificar en la base original el ID de su canal y añ
 El bloqueo usa el canal de la bolsa guardada, incluso para pestañas abiertas. Afecta a la creación de grupos y sesiones de pago y a la finalización de bolsas. No cancela sesiones, pedidos ni pagos anteriores y conserva las notificaciones. Contabilizar también las solicitudes que ya estaban en curso. Con la lista activa, las bolsas sin canal quedan bloqueadas.
 
 Antes de reabrir, conciliar pedidos, pagos y reservas de ambos destinos y verificar saldos y precios. Mantener un único destino de venta habilitado por tienda. Para volver al anterior, pausar primero el nuevo y retirar únicamente el ID correspondiente de la lista anterior. Conservar ambas bases.
+
+### Cambiar una tienda
+
+1. Confirmar fin del ciclo en curso, pausar el proceso de comercio y conciliar los pedidos, pagos y reservas del canal cerrado. Descontar cualquier unidad comprometida. Conservar las notificaciones de sesiones anteriores en el origen.
+2. Verificar que la revisión del Medusa dedicado admite `STOREFRONT_READ_ONLY`. Activar `STOREFRONT_READ_ONLY=true` antes de desactivar `CATALOG_PREPARATION` para admitir actualizaciones en vivo mientras las ventas permanecen cerradas. Configurar los destinos y ubicaciones. En n8n y ERPNext avanzar de `filosofica` a `filosofica,segundazo-libros` y finalmente a `filosofica,segundazo-libros,literaria`. Seguir las comprobaciones de los flujos antes de reiniciar un único proceso de comercio. Verificar el ciclo completo y el inventario por SKU.
+3. Preparar el frontend con el canal, clave publicable y URL del Medusa correspondiente. Comprobar el dominio público, permisos de origen, cookies, retorno de Google y retorno y notificaciones de MercadoPago. Validar con proveedores de prueba fuera de producción. Retirar la pausa de lectura únicamente en el destino verificado y mantener la pausa del canal original.
+4. Ejecutar `make verify-smoke BASE_URL=<url> EXPECTED_COMMIT=<sha>` por servicio con su propia revisión. Comprobar ficha, precio, inventario, aislamiento, tiempos y alertas. Si falta evidencia, detenerse antes de la siguiente tienda. Guardar el resultado sin credenciales.
 
 ## Entornos de PR
 
