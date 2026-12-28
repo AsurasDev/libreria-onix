@@ -395,3 +395,96 @@ def test_edge_release_tracks_the_domain_service_and_its_adapter(tmp_path, monkey
     assert qa.mapped_path('frontends', 'Makefile.bak') is None
     for path in plan['reasons']:
         assert (dest/path).read_text() == 'A change to exercise the joint plan.\n'
+
+
+class PinnedSources(unittest.TestCase):
+    def test_require_exact_roles_commits_and_trees(self):
+        pins = {k: {'sha': 'a'*40, 'tree': 'b'*40} for k in ('frontends', 'backend')}
+        self.assertEqual(qa.validate_pins(pins), pins)
+        for invalid in (None, [], {}, {'backend': pins['backend']}, {**pins, 'central': {}},
+                        {**pins, 'backend': {'sha': 'develop', 'tree': 'a'*40}},
+                        {**pins, 'backend': {'sha': 'a'*40, 'tree': 'b'*39}},
+                        {**pins, 'frontends': {**pins['frontends'], 'path': '/external'}}):
+            with self.assertRaises(RuntimeError):
+                qa.validate_pins(invalid)
+
+    def test_pins_bind_cached_checkout_and_detect_later_changes(self):
+        state = ROOT/'.local-quality'
+        state.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=state) as tmp:
+            root = Path(tmp)
+            qa._git(root,'init','--template=',str(root))
+            qa._git(root,'remote','add','origin','https://github.com/'+qa.REPOSITORIES['central'])
+            write(root,'.gitignore','.local-quality/\n')
+            write(root,'projects.json')
+            base = commit(root)
+            parent = root/'.local-quality/revisiones'
+            parent.mkdir(parents=True)
+            pins = {}
+            for role in ('backend','frontends'):
+                folder = parent/role
+                qa._git(parent,'init','--template=',str(folder))
+                qa._git(folder,'remote','add','origin','https://github.com/'+qa.REPOSITORIES[role])
+                for name in qa.REQUIRED[role]:
+                    write(folder,name)
+                sha = commit(folder)
+                tree = qa._git(folder,'rev-parse','HEAD^{tree}').decode().strip()
+                pins[role] = {'sha':sha,'tree':tree}
+                folder.rename(parent/(role+'-'+sha))
+                with self.assertRaises(RuntimeError):
+                    qa.pinned_checkout(parent,role,dict(sha=sha,tree='0'*40),pins[role])
+            write(root,qa.PIN_FILE,json.dumps(pins))
+            commit(root)
+            before = qa.pinned_assembly(root,base)
+            self.assertEqual(qa.pinned_assembly(root,base),before)
+            write(before[1],qa.PREFIX+'backend/package.json','changed')
+            with self.assertRaises(RuntimeError):
+                qa.pinned_assembly(root,base)
+
+
+def test_pinned_adapter_validates_real_checkout_and_central_impact(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.syspath_prepend(str(ROOT/'test/quality'))
+    import pr_gate as gate
+    manifest, _ = build_case(tmp_path, {})
+    info = json.loads(manifest.read_text())
+    root = tmp_path/'central'
+    state = root/'.local-quality'
+    parent = state/'revisiones'
+    parent.mkdir(parents=True)
+    path = 'test/quality/check_projects.py'
+    write(root,path,(ROOT/path).read_text())
+    write(root,qa.PREFIX+'backend/package.json')
+    base = commit(root)
+    pins = {}
+    for role in ('backend','frontends'):
+        sha = info[role]['sha']
+        folder = tmp_path/role
+        tree = qa._git(folder,'rev-parse','HEAD^{tree}').decode().strip()
+        pins[role] = dict(sha=sha,tree=tree)
+        folder.rename(parent/(role+'-'+sha))
+    write(root,qa.PIN_FILE,json.dumps(pins))
+    moved = qa.PREFIX+'backend/package.json'
+    (root/moved).unlink()
+    commit(root)
+    monkeypatch.setattr(gate, 'ROOT', root)
+    monkeypatch.setattr(gate, 'STATE', state)
+    monkeypatch.setattr(gate, 'RECEIPT', state/'pr-receipt.json')
+    monkeypatch.setenv('MAKEFLAGS','--no-print-directory')
+    monkeypatch.setenv('BASE','not-the-trusted-base')
+    gate.pinned_command(base,'clone')
+    import os
+    assert os.environ['BASE']=='not-the-trusted-base'
+    assert os.environ['MAKEFLAGS']=='--no-print-directory'
+    with pytest.raises(RuntimeError,match='sin representar'):
+        gate.pinned_command(base,'qa-pr-check',{})
+    plan = dict(transfer=[moved],components=['uncovered'])
+    with pytest.raises(RuntimeError,match='impacto central'):
+        gate.pinned_command(base,'qa-pr-check',plan)
+    assert not gate.RECEIPT.exists()
+    _, dest, assembly = qa.pinned_assembly(root,base)
+    (dest/moved).unlink()
+    with pytest.raises(RuntimeError,match='Falta archivo trasladado'):
+        gate.joint_plan(assembly,dest,[moved])
+    with pytest.raises(RuntimeError):
+        gate.pinned_command(base,'clone')

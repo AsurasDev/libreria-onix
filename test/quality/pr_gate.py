@@ -273,7 +273,7 @@ def install_hooks():
     print('Hook pre-push instalado en la raíz del monorepo.')
 
 
-def joint_plan(assembly, root):
+def joint_plan(assembly, root, transferred=()):
     """Recompute the diff on the assembled tree using only its base policy."""
     import check_projects
     import multirepo
@@ -286,6 +286,12 @@ def joint_plan(assembly, root):
     paths = set()
     for role, source in assembly['sources'].items():
         for name in source['changes']:
+            if role == 'central' and name in transferred:
+                # Only the trusted central base can attest a complete relocation.
+                # The assembly must actually contain each exportable replacement.
+                if multirepo.exportable(name) and not (root/name).is_file():
+                    raise RuntimeError('Falta archivo trasladado: ' + name)
+                continue
             target = multirepo.mapped_path(role, name)
             if not target or not multirepo.exportable(name):
                 raise RuntimeError(f'Cambio sin representar en el ensamblaje de {role}: {name}')
@@ -366,9 +372,55 @@ def _joint_gate(command, manifest_path, destination):
     return plan
 
 
+
+def pinned_command(base, target, plan=None, force=False):
+    """Run the original adapters on a reproducible checkout, retaining the central identity."""
+    import multirepo
+    from contextlib import contextmanager
+
+    @contextmanager
+    def isolated():
+        inherited = {k: v for k, v in os.environ.items()
+                     if k.startswith('GIT_') or k in {'MAKEFLAGS', 'MAKEOVERRIDES', 'MFLAGS', 'MAKELEVEL',
+                     'MAKEFILES', 'GNUMAKEFLAGS', 'REPO_ROOT', 'BASE', 'RISK', 'DIFF_GUARD', 'SMOKE', 'COVERAGE_APPS'}}
+        try:
+            for key in inherited:
+                del os.environ[key]
+            yield
+        finally:
+            os.environ.update(inherited)
+
+    with isolated():
+        clean(ROOT)
+        start = fingerprint()
+        STATE.mkdir(exist_ok=True)
+        manifest, dest, assembly = multirepo.pinned_assembly(ROOT, base)
+        if target != 'qa-pr-check':
+            subprocess.run(['make',target,'BASE='+assembly['base']],cwd=dest,check=True)
+            multirepo.verify(manifest,dest,assembly)
+            return
+        expected = joint_plan(assembly,dest,plan.get('transfer',()))
+        for key in ('components','routes','scenarios','coverage','pacts','services'):
+            if not set(plan[key]) <= set(expected[key]):
+                raise RuntimeError('El ensamblaje no cubre el impacto central: ' + key)
+        RECEIPT.unlink(missing_ok=True)
+        if force:
+            (dest/'.local-quality/pr-receipt.json').unlink(missing_ok=True)
+        subprocess.run(['make',target,'BASE='+assembly['base']],cwd=dest,check=True)
+        multirepo.verify(manifest,dest,assembly)
+        evidence = joint_evidence(assembly,dest,expected)
+        if start != fingerprint() or plan != impact_plan(base):
+            raise RuntimeError('Las fuentes centrales cambiaron durante el ensayo')
+        (dest/'.local-quality/joint-receipt.json').write_text(json.dumps(evidence,indent=2))
+        proof = evidence['receipt']
+        RECEIPT.write_text(json.dumps({**identity(start),'path':'impact','passed':['impact','coverage'],
+            'finished_at':proof['finished_at'],'coverage_summary_sha256':proof['coverage_summary_sha256'],
+            'plan':plan,'joint':evidence},indent=2))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['check','create-pr','pre-push','install','plan','source-hash',
+    parser.add_argument('command',choices=['assembled','check','create-pr','pre-push','install','plan','source-hash',
                                            'joint-prepare','joint-check','joint-verify'])
     parser.add_argument('--manifest',type=Path)
     parser.add_argument('--assembly',type=Path)
@@ -392,6 +444,14 @@ def main():
     if args.base is None:
         args.base = push_base(repo) if args.command == 'pre-push' else 'origin/main'
         if args.command == 'pre-push':print(f'Base del gate: {args.base} (fija otra con git config qa.base <rama>)',file=sys.stderr)
+    pinned = (ROOT/'test/quality/multirepo.json').is_file() and not git(ROOT,'ls-files','--','apps/libreria/backend/package.json')
+    if args.command=='assembled':
+        targets = {'verify-quick','verify-normal','verify-full','clone','deps','coverage-app-deps',
+                   'coverage-unit','coverage-deps','pact-deps'}
+        if not pinned or len(forward)!=1 or forward[0] not in targets or args.path or args.force:
+            parser.error('Destino de ensamblaje no permitido')
+        pinned_command(args.base,forward[0])
+        return
     if args.path:
         if args.command != 'check':
             raise RuntimeError('Un recorrido explícito solo se admite en una ejecución manual')
@@ -408,7 +468,12 @@ def main():
     if args.command in ('create-pr','pre-push'):clean(repo)
     if path == 'review-only':
         subprocess.run(['make','verify-low','BASE='+args.base],cwd=ROOT,check=True)
-    validate_or_run(path,args.force,args.base,plan)
+    if plan.get('transfer') and not pinned:
+        raise RuntimeError('El traslado exige fuentes comerciales fijadas')
+    if pinned and path=='impact':
+        pinned_command(args.base,'qa-pr-check',plan,args.force)
+    else:
+        validate_or_run(path,args.force,args.base,plan)
     if args.command=='create-pr':
         if forward and forward[0]=='--':forward=forward[1:]
         subprocess.run(['gh','pr','create',*forward],cwd=repo,check=True)

@@ -8,8 +8,15 @@ RW    := railway
 help: ## Muestra esta ayuda
 	@rg --no-filename '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
+PINNED := $(if $(wildcard test/quality/multirepo.json),$(if $(wildcard apps/libreria/backend/package.json),,yes))
+ifeq ($(PINNED),yes)
+clone deps coverage-app-deps coverage-deps coverage-unit pact-deps verify-quick verify-normal verify-full:
+	$(PYTHON) test/quality/pr_gate.py assembled --base "$(BASE)" "$@"
+else
 clone: ## Comprueba que los proyectos están incluidos en el checkout
 	python3 test/quality/check_projects.py
+
+endif
 
 test: ## Pruebas del modelo ONIX
 	cd $(ONIX) && npm ci --silent && npm test
@@ -46,6 +53,7 @@ clean-local: ## Elimina únicamente los contenedores y volúmenes de la prueba l
 # Owned-source unit coverage. Missing reports or a per-app result below 90% fail.
 COVERAGE_APPS ?=
 .PHONY: coverage-app-deps coverage-deps coverage-unit
+ifneq ($(PINNED),yes)
 coverage-app-deps: ## Instala una vez las dependencias que usan las doce mediciones
 	npm ci --prefix apps/libreria --cache .local-quality/npm-cache
 	$(MAKE) --no-print-directory -C apps/libreria/mercadopago deps
@@ -63,6 +71,7 @@ coverage-deps:
 
 coverage-unit:
 	PYTHONPATH="$(CURDIR)/.local-quality/coverage-python:$${PYTHONPATH}" python3 test/unit-coverage/run.py --minimum 90 $(COVERAGE_APPS)
+endif
 
 # Contenedores locales de test/integracion: run-local-pool.py lee sus credenciales
 # y fija TEST_TARGET=local; run.mjs rechaza cualquier destino que no sea local.
@@ -213,20 +222,26 @@ check-dirs:
 		exit 1; \
 	fi
 
+ifneq ($(PINNED),yes)
 verify-quick verify-normal: check-dirs
 	$(PYTHON) .agent-workflow/selected_checks.py --base "$(BASE)" --target "$@"
+endif
 
 verify-pr: qa-pr-check ## Ejecuta el plan de impacto autorizado por la base.
 
+ifneq ($(PINNED),yes)
 verify-full: check-dirs ## Verificación manual completa sobre HEAD.
 	$(MAKE) coverage-unit COVERAGE_APPS=
 	@set -e; for dir in $(filter-out test/quality,$(VERIFY_DIRS)); do \
 		$(MAKE) -C "$$dir" verify-full REPO_ROOT="$(REPO_ROOT)" BASE="$(BASE)"; \
 	done
 	$(PYTHON) test/quality/pr_gate.py check --base "$(BASE)" --path full --force
+endif
 
+ifneq ($(PINNED),yes)
 deps: check-dirs
 	@set -e; for dir in $(VERIFY_DIRS); do $(MAKE) -C "$$dir" deps REPO_ROOT="$(REPO_ROOT)"; done
+endif
 
 verify-low: ## Comprobaciones de archivos para cambios de riesgo bajo
 	@[ -f "$(REPO_ROOT)/.agent-workflow/risk.py" ] || { echo "VERIFY_ENV: .agent-workflow/risk.py not found"; exit 1; }
@@ -238,8 +253,10 @@ verify-smoke: ## Comprobación de solo lectura de un entorno desplegado (BASE_UR
 
 .PHONY: verify-quick verify-pr verify-full verify-smoke verify-low verify-normal deps check-dirs
 
+ifneq ($(PINNED),yes)
 pact-deps: ## Instala las herramientas de contrato fijadas en el lockfile
 	npm ci --prefix test/pact
+endif
 
 pact-consumer: ## Contratos de consumidores (PACT_PARTICIPANTS permite seleccionar)
 	node test/pact/run.mjs consumer $(PACT_PARTICIPANTS)
