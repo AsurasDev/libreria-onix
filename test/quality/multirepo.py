@@ -15,7 +15,7 @@ REPOSITORIES = {'central': 'AsurasDev/libreria-onix', 'frontends': 'AsurasDev/li
                 'backend': 'AsurasDev/libreria-backend'}
 PREFIX = 'apps/libreria/'
 STORES = ('literaria', 'filosofica', 'segundazo')
-ROOTS = {'frontends': ('package.json', 'package-lock.json', 'test/e2e',
+ROOTS = {'frontends': ('package.json', 'package-lock.json', 'test/e2e', 'edge',
                        *(f'frontends/{name}' for name in STORES)),
          'backend': ('backend', 'mercadopago')}
 REQUIRED = {'central': {'projects.json'}, 'backend': {'backend/package.json', 'mercadopago/package.json'},
@@ -94,6 +94,8 @@ def mapped_path(role, name):
     # The payment verifier resolves backend/ and mercadopago/ from its parent.
     if name == 'README.md' and role in ('backend', 'frontends'):
         return 'docs/repositorios/libreria-' + role + '/README.md'
+    if role == 'frontends' and name == 'Makefile':
+        return PREFIX + 'frontends.mk'
     if role == 'backend' and name == 'comprobar-plugin.py':
         return PREFIX + name
     relative = name.removeprefix(PREFIX) if role == 'central' else name
