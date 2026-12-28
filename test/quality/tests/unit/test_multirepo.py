@@ -440,3 +440,51 @@ class PinnedSources(unittest.TestCase):
             write(before[1],qa.PREFIX+'backend/package.json','changed')
             with self.assertRaises(RuntimeError):
                 qa.pinned_assembly(root,base)
+
+
+def test_pinned_adapter_validates_real_checkout_and_central_impact(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.syspath_prepend(str(ROOT/'test/quality'))
+    import pr_gate as gate
+    manifest, _ = build_case(tmp_path, {})
+    info = json.loads(manifest.read_text())
+    root = tmp_path/'central'
+    state = root/'.local-quality'
+    parent = state/'revisiones'
+    parent.mkdir(parents=True)
+    path = 'test/quality/check_projects.py'
+    write(root,path,(ROOT/path).read_text())
+    write(root,qa.PREFIX+'backend/package.json')
+    base = commit(root)
+    pins = {}
+    for role in ('backend','frontends'):
+        sha = info[role]['sha']
+        folder = tmp_path/role
+        tree = qa._git(folder,'rev-parse','HEAD^{tree}').decode().strip()
+        pins[role] = dict(sha=sha,tree=tree)
+        folder.rename(parent/(role+'-'+sha))
+    write(root,qa.PIN_FILE,json.dumps(pins))
+    moved = qa.PREFIX+'backend/package.json'
+    (root/moved).unlink()
+    commit(root)
+    monkeypatch.setattr(gate, 'ROOT', root)
+    monkeypatch.setattr(gate, 'STATE', state)
+    monkeypatch.setattr(gate, 'RECEIPT', state/'pr-receipt.json')
+    monkeypatch.setenv('MAKEFLAGS','--no-print-directory')
+    monkeypatch.setenv('BASE','not-the-trusted-base')
+    gate.pinned_command(base,'clone')
+    import os
+    assert os.environ['BASE']=='not-the-trusted-base'
+    assert os.environ['MAKEFLAGS']=='--no-print-directory'
+    with pytest.raises(RuntimeError,match='sin representar'):
+        gate.pinned_command(base,'qa-pr-check',{})
+    plan = dict(transfer=[moved],components=['uncovered'])
+    with pytest.raises(RuntimeError,match='impacto central'):
+        gate.pinned_command(base,'qa-pr-check',plan)
+    assert not gate.RECEIPT.exists()
+    _, dest, assembly = qa.pinned_assembly(root,base)
+    (dest/moved).unlink()
+    with pytest.raises(RuntimeError,match='Falta archivo trasladado'):
+        gate.joint_plan(assembly,dest,[moved])
+    with pytest.raises(RuntimeError):
+        gate.pinned_command(base,'clone')
