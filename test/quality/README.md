@@ -11,7 +11,7 @@ Usar tres checkouts locales limpios. Guardar en `.local-quality/fuentes.json` un
 | Entrada | Repositorio | Procedencia de las fuentes en el ensamblaje |
 | --- | --- | --- |
 | central | AsurasDev/libreria-onix | Raíz del sistema y política de impacto de la base. Se excluyen las copias sustituidas. |
-| frontends | AsurasDev/libreria-frontends | Los tres directorios bajo `frontends/`, `package.json`, `package-lock.json` y `test/e2e` van bajo `apps/libreria/`. |
+| frontends | AsurasDev/libreria-frontends | Los tres directorios bajo `frontends/`, `package.json`, `package-lock.json` y `test/e2e` van bajo `apps/libreria/`. El ensamblaje también incluye `edge/` y conserva el Makefile del repositorio independiente como `apps/libreria/frontends.mk`. |
 | backend | AsurasDev/libreria-backend | `backend/` y `mercadopago/` van bajo `apps/libreria/`. |
 
 Desde la raíz, elegir un destino nuevo dentro de `.local-quality`. Revisar primero el plan seleccionado e instalar en ese ensamblaje las dependencias de sus componentes, incluidas las de cobertura. Para el workspace npm, instalar las dependencias de Medusa con pnpm al final. Ejecutar la segunda y tercera orden desde la raíz original tras preparar el destino.

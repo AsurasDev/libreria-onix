@@ -376,3 +376,22 @@ def test_joint_release_rejects_shadowed_verifier(tmp_path, monkeypatch):
     })
     with pytest.raises(RuntimeError, match='Colisión entre repositorios'):
         gate.joint_gate('joint-prepare', manifest, dest)
+
+
+def test_edge_release_tracks_the_domain_service_and_its_adapter(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT/'test/quality'))
+    import pr_gate as gate
+    work = tmp_path/'.local-quality'
+    work.mkdir()
+    edge = ['edge/Dockerfile', 'edge/routes.mjs', 'edge/routes.test.mjs', 'edge/server.mjs']
+    manifest, dest = build_case(work, {'frontends': ['Makefile', *edge]})
+    plan = gate.joint_gate('joint-prepare', manifest, dest)
+    assert plan['mode'] == 'integration'
+    assert plan['reasons'] == sorted(qa.PREFIX + n for n in ['frontends.mk', *edge])
+    assert set(plan['pacts']) == {*qa.STORES, 'n8n'}
+    assert len(plan['scenarios']) == 60
+    assert qa.mapped_path('central', qa.PREFIX+'edge/server.mjs') is None
+    assert qa.mapped_path('backend', 'edge/server.mjs') is None
+    assert qa.mapped_path('frontends', 'Makefile.bak') is None
+    for path in plan['reasons']:
+        assert (dest/path).read_text() == 'A change to exercise the joint plan.\n'
