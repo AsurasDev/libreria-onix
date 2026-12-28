@@ -303,6 +303,9 @@ RELEASE_INPUTS = {
     'apps/libreria/backend/src/scripts/prepare-bookstore.ts',
     'apps/libreria/backend/vendor/literaria-medusa-payment-mercadopago-0.1.4.tgz',
     'apps/libreria/mercadopago/package.json', 'apps/libreria/mercadopago/package-lock.json',
+    'apps/libreria/edge/Dockerfile', 'apps/libreria/edge/server.mjs',
+    'apps/libreria/edge/routes.mjs', 'apps/libreria/edge/routes.test.mjs',
+    'apps/libreria/frontends.mk', 'docs/railway-componentes.json',
     'apps/libreria/comprobar-plugin.py',
 }
 # .claude/settings.json holds the agents' deny rules; test_harness_policy.py checks them.

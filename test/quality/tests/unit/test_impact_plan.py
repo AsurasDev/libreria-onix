@@ -566,6 +566,9 @@ def test_akeneo_handoff_classification_does_not_admit_unreviewed_surfaces(path):
     'apps/libreria/package-lock.json', 'apps/libreria/package.json',
     *(f'apps/libreria/frontends/{name}/package.json' for name in ('literaria', 'filosofica', 'segundazo')),
     'apps/libreria/mercadopago/package.json', 'apps/libreria/mercadopago/package-lock.json',
+    'apps/libreria/edge/Dockerfile', 'apps/libreria/edge/server.mjs',
+    'apps/libreria/edge/routes.mjs', 'apps/libreria/edge/routes.test.mjs',
+    'apps/libreria/frontends.mk', 'docs/railway-componentes.json',
     'apps/libreria/comprobar-plugin.py',
     *(f'apps/libreria/backend/{rel}' for rel in (
         'package.json', 'package-lock.json', 'medusa-server-package.json', 'pnpm-lock.yaml',
@@ -633,6 +636,7 @@ def test_multirepo_preserves_the_strict_two_store_contract_for_mixed_changes(pat
 
 
 @pytest.mark.parametrize('unknown', [
+    'apps/libreria/edge/unknown.mjs', 'apps/libreria/frontends.mk.bak', 'docs/railway-componentes.json.bak',
     'test/quality/multirepo.yaml', 'test/quality/multirepo/local.py',
     'test/quality/scripts/multirepo.py', 'test/quality/multirepo.json.bak',
 ])
