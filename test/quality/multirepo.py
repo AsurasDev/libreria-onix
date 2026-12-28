@@ -219,3 +219,60 @@ def verify(manifest, destination, receipt):
                  'El árbol ensamblado difiere de las fuentes')
         if key == 'sha':
             _clean(root, commit, files, blobs)
+
+
+PIN_FILE = 'test/quality/multirepo.json'
+
+
+def validate_pins(pins):
+    _require(isinstance(pins, dict) and set(pins) == {'frontends', 'backend'}, 'Faltan revisiones comerciales')
+    for entry in pins.values():
+        _require(isinstance(entry, dict) and set(entry) == {'sha', 'tree'} and all(
+            isinstance(v, str) and re.fullmatch('[0-9a-f]{40}', v) for v in entry.values()),
+            'Se requieren un commit y un árbol completos')
+    return pins
+
+
+def pinned_checkout(parent, role, pin, previous):
+    """Fetch only from the owner. A cached checkout must match both pinned objects."""
+    repo = REPOSITORIES[role]
+    path = parent / (role + '-' + pin['sha'])
+    if not path.exists():
+        url = 'https://github.com/' + repo + '.git'
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            _git(parent, 'init', '--template=', tmp)
+            _git(tmp, 'remote', 'add', 'origin', url)
+            # Only this fetch uses the local authenticated Git client.
+            subprocess.run(['git', '-c', 'core.hooksPath=' + os.devnull, 'fetch', '--no-tags', url,
+                            pin['sha']], cwd=tmp, check=True, env={**os.environ, 'GIT_TERMINAL_PROMPT':'0'})
+            _require(all(exportable(name) for name in _tree(tmp, pin['sha'])), 'Fuente comercial no exportable')
+            _git(tmp, 'checkout', '--detach', pin['sha'])
+            Path(tmp).rename(path)
+    _require(path.resolve() == path and (path/'.git').is_dir(), 'Checkout comercial inseguro')
+    for item in (pin, previous):
+        _require(_git(path, 'rev-parse', item['sha'] + '^{tree}').decode().strip() == item['tree'],
+                 'Árbol comercial distinto al fijado')
+    return dict(repository=repo, path=str(path), base=previous['sha'], sha=pin['sha'])
+
+
+def pinned_assembly(root, base):
+    parent = destination_path(root/'.local-quality'/'revisiones')
+    parent.mkdir(exist_ok=True)
+    head = _git(root, 'rev-parse', 'HEAD').decode().strip()
+    ancestor = _git(root, 'merge-base', base, head).decode().strip()
+    pins = validate_pins(json.loads(_git(root, 'show', head + ':' + PIN_FILE)))
+    before = (validate_pins(json.loads(_git(root, 'show', ancestor + ':' + PIN_FILE)))
+              if _git(root, 'ls-tree', ancestor, '--', PIN_FILE) else pins)
+    manifest = {'central': dict(repository=REPOSITORIES['central'], path=str(root), base=ancestor, sha=head)}
+    for role in ('backend', 'frontends'):
+        manifest[role] = pinned_checkout(parent, role, pins[role], before[role])
+    dest = parent / (ancestor + '-' + head)
+    record = dest/'.local-quality/assembly.json'
+    if dest.exists():
+        assembly = json.loads(record.read_text())
+        verify(manifest, dest, assembly)
+    else:
+        assembly = materialize(manifest, dest)
+        record.parent.mkdir(exist_ok=True)
+        record.write_text(json.dumps(assembly, indent=2))
+    return manifest, dest, assembly

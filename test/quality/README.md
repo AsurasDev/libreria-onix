@@ -318,3 +318,28 @@ Los JSON de credenciales y del workflow 03 permanecen con permisos `0600` en `.l
 La preparación entrega los bytes por una tubería sin incluirlos en argumentos o logs. Un proceso node no privilegiado lee el descriptor 0, crea un directorio privado `0700` en el volumen de n8n ya inicializado, escribe un archivo `0600`, ejecuta el importador real y elimina el temporal al terminar. Los errores de lectura/importación se propagan; no se publica el flujo si falla un paso. No se cambian los permisos de los archivos originales ni el entrypoint de producción.
 
 La prueba de esta preparación forma parte de `make qa-full`; el gate mantiene también las pruebas unitarias del traspaso y los recorridos HTTP reales de n8n y Segundazo. No se considera aprobado únicamente por una simulación de subprocess.
+
+### Verificación del repositorio central tras el traslado
+
+El archivo `test/quality/multirepo.json` fija para cada repositorio comercial el
+commit (`sha`) y el árbol Git (`tree`). El origen solo puede ser el repositorio
+correspondiente de AsurasDev. El primer uso requiere acceso de lectura de GitHub.
+Guarda los cambios en un commit antes de reunir las tres revisiones.
+
+Ejecuta desde la raíz, con la misma base en todos los comandos.
+
+```sh
+make clone BASE=origin/develop
+make coverage-app-deps coverage-deps pact-deps BASE=origin/develop
+make verify-quick BASE=origin/develop
+make qa-pr-check BASE=origin/develop
+make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"
+```
+
+El checkout de pruebas se crea bajo `.local-quality/revisiones/` para cada par
+base y cabecera. Allí se ejecutan las herramientas que necesitan los contextos
+de compilación y se comprueban las copias de telemetría. El recibo central
+incluye la identidad de los tres orígenes, la cobertura y el informe de casos
+del ensamblaje. Las comprobaciones previas al push y al PR verifican de nuevo
+los árboles, la vigencia y la cobertura del plan central. Si cambia un pin,
+el plan incluye también el diff del componente desde el pin de la base.
