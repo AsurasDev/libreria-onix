@@ -21,6 +21,15 @@ export async function requireOwnedCart(req: AuthenticatedMedusaRequest, _res: Me
       (req.publishable_key_context?.sales_channel_ids?.length && !req.publishable_key_context.sales_channel_ids.includes(data[0].sales_channel_id ?? ""))) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "La bolsa debe estar asociada a tu cuenta.")
   }
+  // Decide from the stored cart, even for a tab opened before the cutover.
+  const closed = process.env.CLOSED_CHECKOUT_SALES_CHANNEL_IDS
+  if (closed) {
+    const channels = closed.split(",").map(id => id.trim())
+    const channel = data[0].sales_channel_id
+    if (!channel || channels.some(id => !/^sc_[A-Za-z0-9_-]+$/.test(id)) || channels.includes(channel)) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Las compras están pausadas en esta tienda.")
+    }
+  }
   next()
 }
 

@@ -72,6 +72,14 @@ Decisión en [ADR 0002](../adr/0002-un-backend-por-tienda.md). Mientras el backe
 
 Los pasos de migración de datos, corte y contract están en el ADR.
 
+### Pausar las compras en el Medusa compartido
+
+Antes de mover una tienda, verificar en la base original el ID de su canal y añadirlo a `CLOSED_CHECKOUT_SALES_CHANNEL_IDS` del backend compartido. Conservar los canales ya cerrados. Usar identificadores completos separados por comas, por ejemplo `sc_10,sc_20`. Sin la variable o con una cadena vacía no se pausa ningún canal. Una lista mal formada pausa todos los canales. Verificar los ID contra la base antes de aplicar los cambios y esperar la retirada de las réplicas anteriores.
+
+El bloqueo usa el canal de la bolsa guardada, incluso para pestañas abiertas. Afecta a la creación de grupos y sesiones de pago y a la finalización de bolsas. No cancela sesiones, pedidos ni pagos anteriores y conserva las notificaciones. Contabilizar también las solicitudes que ya estaban en curso. Con la lista activa, las bolsas sin canal quedan bloqueadas.
+
+Antes de reabrir, conciliar pedidos, pagos y reservas de ambos destinos y verificar saldos y precios. Mantener un único destino de venta habilitado por tienda. Para volver al anterior, pausar primero el nuevo y retirar únicamente el ID correspondiente de la lista anterior. Conservar ambas bases.
+
 ## Entornos de PR
 
 Si se activan entornos de PR en Railway, cada uno usa **sus propios datos**: bases nuevas con datos ficticios, nunca copia de producción ni credenciales productivas. Sin stock ficticio ni compras reales en producción.
