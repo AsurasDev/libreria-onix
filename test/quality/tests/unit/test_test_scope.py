@@ -347,3 +347,48 @@ def test_impact_plan_reads_workflow_and_scenario_from_the_checked_commit(repo):
     # A dirty working tree cannot hide the committed gap from CI.
     scenario.write_text("post(url + '/webhook/onix-thema-v1')\n")
     assert "dispara /webhook/onix-thema-v1" in policy.impact_plan(root, base, "HEAD")["reasons"][0]
+
+
+@pytest.mark.parametrize('variant', ['exact', 'partial', 'unknown', 'pin', 'extra', 'dirty', 'test'])
+def test_transfer_is_a_complete_pinned_release_only(repo, monkeypatch, variant):
+    import json
+    root, git, _ = repo
+    roots = ['apps/libreria/backend', 'apps/libreria/frontends']
+    for path in roots:
+        folder = root / path / 'tests'
+        folder.mkdir(parents=True)
+        (folder / 'test_code.py').write_text('assert 1\n')
+    guard = '.agent-workflow/diff_guard.py'
+    (root / guard).write_bytes((ROOT / guard).read_bytes())
+    (root / 'test/quality').mkdir(parents=True)
+    (root / 'test/quality/test_keep.py').write_text('assert 1\n')
+    git('add', '.')
+    git('commit', '-qm', 'old copies')
+    base = git('rev-parse', 'HEAD').decode().strip()
+    trees = {p: git('rev-parse', 'HEAD:' + p).decode().strip() for p in roots}
+    if variant == 'unknown':
+        trees[roots[0]] = '0' * 40
+    monkeypatch.setattr(policy, 'TRANSFER', trees)
+    pins = {role: {'tree': tree, 'sha': base} for role, tree in policy.REPLACEMENTS.items()}
+    if variant == 'pin':
+        pins['frontends']['tree'] = 'f' * 40
+    (root / policy.PIN_FILE).write_text(json.dumps(pins))
+    git('rm', '-rq', *roots[:1 if variant == 'partial' else 2])
+    if variant == 'extra':
+        (root / 'mystery.py').write_text('x = 2\n')
+    if variant == 'test':
+        git('rm', '-q', 'test/quality/test_keep.py')
+    git('add', '.')
+    git('commit', '-qm', 'transfer')
+    if variant == 'dirty':
+        (root / 'README.md').write_text('uncommitted\n')
+    plan = policy.impact_plan(root, base)
+    if variant != 'exact':
+        assert plan['mode'] == 'blocked'
+        return
+    assert plan['mode'] == 'integration'
+    assert set(plan['routes']) == policy.MULTIREPO_ROUTES
+    assert len(plan['coverage']) == 12
+    assert len(plan['transfer']) == 2
+    assert set(plan['reasons']) == set(plan['transfer']) | {policy.PIN_FILE}
+    assert set(plan['pacts']) == {*policy.STORES, 'n8n'}

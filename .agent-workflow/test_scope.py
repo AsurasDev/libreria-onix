@@ -644,6 +644,46 @@ def plan_paths(paths, read=None):
             'reasons': sorted(set(paths))}
 
 
+
+# Only the complete, previously audited trees may move. The gate must also
+# verify the pinned replacements and all three commits before issuing a receipt.
+PIN_FILE = 'test/quality/multirepo.json'
+TRANSFER = {
+    'apps/libreria/backend': '53355cebb53b4605c74db1f4edcfe2b85a846cca',
+    'apps/libreria/mercadopago': 'cb6f1f184f42abbbc7632c39b1d0f1ce95fad55c',
+    'apps/libreria/frontends': '11d533489bdf9573c23d5a1c381446572224643b',
+    'apps/libreria/package.json': '22c2f0de8922cadd0bc79255d8d043c93467807a',
+    'apps/libreria/package-lock.json': '0f22edba573de53752a3617c89a311df42e0250f',
+    'apps/libreria/test/e2e': '48434147620e6bbd190402bac0eceb55038960b5',
+}
+REPLACEMENTS = {'backend': '8b386bcc32b8959921cc9412650eae50c0ebd5a0',
+                'frontends': '3d40e47b5d3ac118fdd5728793d2dd6e0c07bd24'}
+
+
+def transferred_paths(root, ancestor, head, names):
+    if PIN_FILE not in names:
+        return set()
+    roots = list(TRANSFER)
+    previous = git(root, 'ls-tree', '-z', ancestor, '--', *roots)
+    if not previous or git(root, 'ls-tree', '-z', head, '--', *roots):
+        return set()
+    entries = [v.decode().split('\t', 1) for v in previous.split(b'\0') if v]
+    if {name: meta.split()[2] for meta, name in entries} != TRANSFER:
+        return set()
+    pins = json.loads(git(root, 'show', head + ':' + PIN_FILE))
+    if not isinstance(pins, dict) or set(pins) != set(REPLACEMENTS):
+        return set()
+    for key, tree in REPLACEMENTS.items():
+        pin = pins[key]
+        if not isinstance(pin, dict) or pin.get('tree') != tree or set(pin) != {'sha', 'tree'}:
+            return set()
+        if not isinstance(pin['sha'], str) or len(pin['sha']) != 40 or set(pin['sha']) - set('0123456789abcdef'):
+            return set()
+    moved = {os.fsdecode(p) for p in git(root, 'ls-tree', '-rz', '--name-only', ancestor,
+                                         '--', *roots).split(b'\0') if p}
+    return moved if moved <= set(names) else set()
+
+
 def impact_plan(root, base, head=None):
     document_only = scope(root, base, head) == 'review-only'
     ancestor = git(root, 'merge-base', base, head or 'HEAD').decode().strip()
@@ -661,7 +701,14 @@ def impact_plan(root, base, head=None):
                 return None
     else:
         read = working_tree_reader(root)
-    result = plan_paths(names, read)
+    moved = transferred_paths(root, ancestor, head or 'HEAD', names)
+    if moved and (any(name.startswith(VISUAL_BASELINES) for name in names) or
+                  (head is None and git(root, 'status', '--porcelain', '--untracked-files=all'))):
+        return blocked('El traslado requiere un commit limpio sin cambios de referencias')
+    result = plan_paths(sorted(set(names) - moved), read)
+    if moved and result['mode'] == 'integration':
+        result['reasons'] = names
+        result['transfer'] = sorted(moved)
     if document_only or result['mode'] == 'blocked':
         return result
     if result['mode'] == 'review-only':
@@ -718,6 +765,10 @@ def impact_plan(root, base, head=None):
     if baselines:
         findings = [item for item in findings
                     if item['rule'] != 'check-config' or item['path'] not in baselines]
+    if moved:
+        # Only pre-attested relocations are represented by the new repository.
+        findings = [item for item in findings if item['path'] not in moved or
+                    item['rule'] not in {'deleted-test', 'check-config'}]
     if findings:
         return blocked('Protección de la base: ' + ', '.join(
             finding['path'] + ' (' + finding['rule'] + ')' for finding in findings))
