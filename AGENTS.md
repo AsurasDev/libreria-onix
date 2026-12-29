@@ -24,7 +24,7 @@ El hook Git `pre-push` se instala con `make qa-hooks`. Los rulesets de `main` y 
 
 ## Propósito
 
-Monorepo de tres librerías en línea de Colombia (Literaria, Filosófica y Segundazo) sobre un backend Medusa compartido. El catálogo bibliográfico (ONIX) se edita en Directus y se sincroniza con Akeneo; ERPNext gestiona importaciones, inventario local, precios y reservas; n8n orquesta los flujos y el extractor editorial enriquece fichas. El pago es MercadoPago (Stripe solo queda como resto del starter de Medusa). Todo se despliega en Railway.
+Repositorio de servicios compartidos para Literaria, Filosófica y Segundazo. Cada tienda usa su propio Medusa y frontend. Los adaptadores de calidad encuentran las fuentes de comercio en las rutas indicadas en la tabla, dentro del ensamblaje de las revisiones fijadas en test/quality/multirepo.json. El catálogo bibliográfico (ONIX) se edita en Directus y se sincroniza con Akeneo; ERPNext gestiona importaciones, inventario local, precios y reservas; n8n orquesta los flujos y el extractor editorial enriquece fichas. El pago es MercadoPago (Stripe solo queda como resto del starter de Medusa). Todo se despliega en Railway.
 
 ## Arquitectura
 
