@@ -11,8 +11,9 @@ La estructura detallada está en [docs/organizacion-proyecto.md](docs/organizaci
 ```bash
 git clone https://github.com/AsurasDev/libreria-onix.git
 cd libreria-onix
-make clone     # prepara las revisiones de comercio fijadas
-make qa-ci
+git fetch origin develop
+make clone BASE=origin/develop
+make qa-pr-check BASE=origin/develop
 ```
 
 ## Los proyectos
@@ -73,7 +74,7 @@ es una convención de equipo: los campos de origen ONIX llevan prefijo `onix_`.
 ## Comandos
 
 ```bash
-make clone     # prepara las revisiones de comercio fijadas
+make clone BASE=origin/develop # prepara las revisiones de comercio fijadas
 make test      # pruebas del modelo ONIX
 make status    # estado del proyecto Railway enlazado (solo lectura)
 make test-local # E2E local con Docker, sin Docker Compose
@@ -112,7 +113,7 @@ historial de Git. La suite Playwright local se conserva en `test/integracion/bro
 
 ## Calidad reproducible para cambios locales y PR
 
-La entrada actual es `make qa-up` + `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
+Para un PR, ejecuta `make qa-pr-check BASE=<rama-base>` desde este repositorio. Para recorrer QA manualmente, ejecuta `make clone BASE=<rama-base>` y entra en el ensamblaje de ese HEAD bajo `.local-quality/revisiones/`. Allí puedes ejecutar `make qa-up` y `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
 
 Consulta [test/quality/README.md](test/quality/README.md) para elegir dos o varias aplicaciones, actualizar referencias visuales, instalar el hook `pre-push` y crear PR mediante `make pr`. El gate conserva recibos ligados a las fuentes; GitHub requiere activar el check obligatorio para bloquear una fusión desde la web.
 

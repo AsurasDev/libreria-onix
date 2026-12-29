@@ -52,17 +52,43 @@ def test_changed_application_boundaries_select_observable_scenarios(monkeypatch)
         assert plan.get('routes', []) == routes
 
 
-def test_pr_is_not_created_when_validation_fails(monkeypatch):
+@pytest.mark.parametrize('mode', ['monorepo', 'assembled', 'pinned'])
+def test_pr_is_not_created_when_validation_fails(monkeypatch, tmp_path, mode):
     import quality.pr_gate as gate
-    called=[]
-    monkeypatch.setattr(sys,'argv',['pr_gate.py','create-pr'])
-    monkeypatch.setattr(gate,'clean',lambda repo:None)
-    monkeypatch.setattr(gate,'impact_plan',lambda base:{'version':2,'mode':'integration'})
-    def fail(*args,**kwargs):raise RuntimeError('E2E falló')
-    monkeypatch.setattr(gate,'validate_or_run',fail)
-    monkeypatch.setattr(gate.subprocess,'run',lambda *args,**kwargs:called.append(args))
-    with pytest.raises(RuntimeError,match='E2E falló'):gate.main()
-    assert not called
+
+    if mode != 'monorepo':
+        manifest = tmp_path / 'test/quality/multirepo.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text('{}')
+    monkeypatch.setattr(gate, 'ROOT', tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['pr_gate.py', 'create-pr'])
+    monkeypatch.setattr(gate, 'clean', lambda repo: None)
+    monkeypatch.setattr(gate, 'impact_plan', lambda base: {'version': 2, 'mode': 'integration'})
+
+    def tracked_package(repo, *args):
+        assert repo == tmp_path
+        assert args == ('ls-files', '--', 'apps/libreria/backend/package.json')
+        return '' if mode == 'pinned' else args[-1]
+
+    calls = []
+    commands = []
+    monkeypatch.setattr(gate.subprocess, 'run', lambda *args, **kwargs: commands.append(args))
+
+    def fail_standard(*args, **kwargs):
+        calls.append('standard')
+        raise RuntimeError('E2E falló')
+
+    def fail_pinned(*args, **kwargs):
+        calls.append('pinned')
+        raise RuntimeError('E2E falló')
+
+    monkeypatch.setattr(gate, 'git', tracked_package)
+    monkeypatch.setattr(gate, 'validate_or_run', fail_standard)
+    monkeypatch.setattr(gate, 'pinned_command', fail_pinned)
+    with pytest.raises(RuntimeError, match='E2E falló'):
+        gate.main()
+    assert calls == ['pinned' if mode == 'pinned' else 'standard']
+    assert not commands
 
 
 def test_ci_excludes_release_branches_and_keeps_all_checks_for_other_prs():
