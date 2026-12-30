@@ -247,7 +247,7 @@ def tests(suite,path,smoke=False,update=False):
             (STATE/'reports/visual-evidence.json').unlink(missing_ok=True)
         visual_dir=ROOT/report_dir/'visual'
         if visual_dir.exists():
-            for artifact in visual_dir.glob('*.png'):artifact.unlink()
+            for artifact in visual_dir.rglob('*.png'):artifact.unlink()
         # Search suggestions are visual fixture state, while their write path is
         # exercised by separate contract tests. Repeated visual runs must start
         # from the same empty local-only aggregate.
@@ -293,12 +293,15 @@ def tests(suite,path,smoke=False,update=False):
             if evidence_name=='visual-evidence.json':
                 payload['baseline_update']=False
                 payload['visual_artifacts']=[]
-                for actual in sorted((ROOT/report_dir/'visual').glob('*.png')):
+                # Each store's captures mirror its reference folder (filosofica/...).
+                visual_dir=ROOT/report_dir/'visual'
+                for actual in sorted(visual_dir.rglob('*.png')):
                     if actual.name.endswith('.diff.png'):continue
-                    baseline=ROOT/'test/quality/baselines'/actual.name
+                    name=actual.relative_to(visual_dir).as_posix()
+                    baseline=ROOT/'test/quality/baselines'/name
                     width,height=png_dimensions(actual)
                     payload['visual_artifacts'].append({
-                        'name':actual.name,
+                        'name':name,
                         'actual_sha256':hashlib.sha256(actual.read_bytes()).hexdigest(),
                         'baseline_sha256':hashlib.sha256(baseline.read_bytes()).hexdigest(),
                         'width':width,'height':height,

@@ -32,6 +32,9 @@ def requirements():
         requirement(),
         requirement('catalog-desktop', 'catalog', 'seeded',
                     'test_visual[chromium-catalog-desktop]', 'catalog-100x80.png', True),
+        # Another store keeps a reference with the same file name in its own folder.
+        requirement('store-home-desktop', 'store-home', 'seeded',
+                    'test_store_visual[chromium-home-desktop]', 'store/home-100x80.png'),
     ]
 
 
@@ -61,13 +64,14 @@ def tree(tmp_path, monkeypatch, cases=None):
     artifacts = []
     for row in rows:
         baseline = tmp_path / row['baseline']
-        actual = tmp_path / 'reports/visual' / baseline.name
+        name = coverage.reference_name(row['baseline'])
+        actual = tmp_path / 'reports/visual' / name
         baseline.parent.mkdir(parents=True, exist_ok=True)
         actual.parent.mkdir(parents=True, exist_ok=True)
         Image.new('RGB', (100, 80), 'white').save(baseline)
         Image.new('RGB', (100, 80), 'white').save(actual)
         artifacts.append({
-            'name': baseline.name,
+            'name': name,
             'actual_sha256': hashlib.sha256(actual.read_bytes()).hexdigest(),
             'baseline_sha256': hashlib.sha256(baseline.read_bytes()).hexdigest(),
             'width': 100, 'height': 80,
@@ -88,8 +92,9 @@ def portable_name(name):
 def test_versioned_manifest_matches_visual_cases_and_baselines():
     manifest = coverage.load_manifest(ROOT / 'test/quality/visual-requirements.json')
     assert manifest['minimum'] == 90
-    assert len(manifest['requirements']) == 10
-    assert len([row for row in manifest['requirements'] if row['critical']]) == 8
+    # Literaria and Filosófica: five pages in two viewports each.
+    assert len(manifest['requirements']) == 20
+    assert len([row for row in manifest['requirements'] if row['critical']]) == 16
     collected = subprocess.run([
         sys.executable, '-m', 'pytest', '-c', 'test/quality/pytest.ini',
         'test/quality/tests/visual', '--collect-only', '-q', '--integration-path', 'core',
@@ -107,7 +112,7 @@ def test_versioned_manifest_matches_visual_cases_and_baselines():
     assert declared == actual
     assert {row['baseline'] for row in manifest['requirements']} == {
         path.relative_to(ROOT).as_posix()
-        for path in (ROOT / 'test/quality/baselines').glob('*.png')}
+        for path in (ROOT / 'test/quality/baselines').rglob('*.png')}
 
 
 @pytest.mark.parametrize('mutate,message', [
@@ -184,8 +189,9 @@ def test_valid_visual_evidence_covers_every_state_and_records_hashes(tmp_path, m
     manifest, evidence = tree(tmp_path, monkeypatch)
     summary = coverage.check(manifest, evidence, 'source')
     assert summary['passed'] is True
-    assert (summary['covered'], summary['total']) == (2, 2)
-    assert len(summary['artifacts']) == 2
+    assert (summary['covered'], summary['total']) == (3, 3)
+    assert len(summary['artifacts']) == 3
+    assert {row['actual'] for row in summary['artifacts']} >= {'reports/visual/store/home-100x80.png'}
     assert all(row['width'] == 100 and row['height'] == 80 for row in summary['artifacts'])
     assert all(row['actual_sha256'] and row['baseline_sha256'] for row in summary['artifacts'])
 
@@ -263,7 +269,7 @@ def test_cli_writes_success_and_removes_stale_failure(tmp_path, monkeypatch):
         '--manifest', str(manifest), '--evidence', str(evidence),
         '--source-hash', 'source', '--report', str(report),
     ]) == 0
-    assert json.loads(report.read_text())['total'] == 2
+    assert json.loads(report.read_text())['total'] == 3
     evidence.unlink()
     assert coverage.main([
         '--manifest', str(manifest), '--evidence', str(evidence),
