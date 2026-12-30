@@ -5,22 +5,41 @@
     "backend": {
       "serviceId": "140d4e57-31bb-4eef-b9e9-00073f3d0c79",
       "rootDirectory": "apps/libreria/backend",
-      "dockerfilePath": "Dockerfile"
+      "dockerfilePath": "Dockerfile",
+      "role": "historical_orders",
+      "repository": "AsurasDev/libreria-onix",
+      "sourceConnected": false,
+      "revision": "e8d08752e3f57445a132775a1a4cf641c5c54a1a"
     },
     "storefront": {
       "serviceId": "dc43d355-7bcf-432c-b6c9-c8662e778e54",
-      "rootDirectory": "apps/libreria",
-      "dockerfilePath": "frontends/literaria/Dockerfile"
+      "rootDirectory": "/",
+      "dockerfilePath": "edge/Dockerfile",
+      "role": "domain_gateway",
+      "repository": "AsurasDev/libreria-frontends",
+      "branch": "develop",
+      "origin": "https://frontend-production-21fd7456.up.railway.app",
+      "publicUrl": "https://literaria.com.co"
     },
     "filosofica": {
       "serviceId": "522ced06-ef43-41f0-9694-d615894adda8",
-      "rootDirectory": "apps/libreria",
-      "dockerfilePath": "frontends/filosofica/Dockerfile"
+      "rootDirectory": "/",
+      "dockerfilePath": "edge/Dockerfile",
+      "role": "domain_gateway",
+      "repository": "AsurasDev/libreria-frontends",
+      "branch": "develop",
+      "origin": "https://frontend-production-4b6ae266.up.railway.app",
+      "publicUrl": "https://filosofica.com.co"
     },
     "segundazo-libros": {
       "serviceId": "3f0fb54f-7b7b-4205-ac9c-98e544c781c1",
-      "rootDirectory": "apps/libreria",
-      "dockerfilePath": "frontends/segundazo/Dockerfile"
+      "rootDirectory": "/",
+      "dockerfilePath": "edge/Dockerfile",
+      "role": "domain_gateway",
+      "repository": "AsurasDev/libreria-frontends",
+      "branch": "develop",
+      "origin": "https://frontend-production-ebc2d75a.up.railway.app",
+      "publicUrl": "https://segundazo-libros-production.up.railway.app"
     },
     "ERPNext": {
       "serviceId": "db2be324-a4d5-4255-8732-965316134b7d",
@@ -46,6 +65,95 @@
       "serviceId": "c57e4350-89a5-48d9-8d12-4bb4294267cb",
       "rootDirectory": "apps/catalogo-libros",
       "dockerfilePath": null
+    }
+  },
+  "storeProjects": {
+    "filosofica": {
+      "projectId": "ea8c33c9-a054-4435-87d1-08a42c9d04b2",
+      "environment": "production",
+      "publicUrl": "https://filosofica.com.co",
+      "services": {
+        "Postgres": {
+          "serviceId": "0a00cf90-3514-442c-87c2-8e8884441cc6"
+        },
+        "Redis": {
+          "serviceId": "39ebc20a-28c4-43ea-9e0d-9414e18eb076"
+        },
+        "frontend": {
+          "serviceId": "ab1d9f91-aa5a-48da-ac3c-1472e68e203a",
+          "repository": "AsurasDev/libreria-frontends",
+          "branch": "develop",
+          "rootDirectory": "/",
+          "dockerfilePath": "frontends/filosofica/Dockerfile",
+          "url": "https://frontend-production-4b6ae266.up.railway.app"
+        },
+        "backend": {
+          "serviceId": "d7724bef-10a1-4695-b346-1abe1f85814f",
+          "repository": "AsurasDev/libreria-backend",
+          "branch": "release/filosofica",
+          "rootDirectory": "backend",
+          "dockerfilePath": "Dockerfile",
+          "url": "https://backend-production-2f665042.up.railway.app"
+        }
+      }
+    },
+    "segundazo-libros": {
+      "projectId": "30c8bf24-ce57-4052-ad43-99992bf47240",
+      "environment": "production",
+      "publicUrl": "https://segundazo-libros-production.up.railway.app",
+      "services": {
+        "frontend": {
+          "serviceId": "34ffc84e-e33a-4649-9362-f44327bd20ee",
+          "repository": "AsurasDev/libreria-frontends",
+          "branch": "develop",
+          "rootDirectory": "/",
+          "dockerfilePath": "frontends/segundazo/Dockerfile",
+          "url": "https://frontend-production-ebc2d75a.up.railway.app"
+        },
+        "Redis": {
+          "serviceId": "565d5bb4-6875-4b39-a08a-93fa2cdbcdd3"
+        },
+        "Postgres": {
+          "serviceId": "83712619-14b9-4988-b91d-78cf63a8087a"
+        },
+        "backend": {
+          "serviceId": "f4d22758-3063-4e76-91d9-cca1650e5870",
+          "repository": "AsurasDev/libreria-backend",
+          "branch": "release/segundazo",
+          "rootDirectory": "backend",
+          "dockerfilePath": "Dockerfile",
+          "url": "https://backend-production-2e741ffd.up.railway.app"
+        }
+      }
+    },
+    "literaria": {
+      "projectId": "6d086b5f-3afb-4232-997e-68db4c93a813",
+      "environment": "production",
+      "publicUrl": "https://literaria.com.co",
+      "services": {
+        "backend": {
+          "serviceId": "063f79b7-5768-4f18-b91e-63247924f994",
+          "repository": "AsurasDev/libreria-backend",
+          "branch": "release/literaria",
+          "rootDirectory": "backend",
+          "dockerfilePath": "Dockerfile",
+          "url": "https://backend-production-19f0985a.up.railway.app"
+        },
+        "Redis": {
+          "serviceId": "0a14499e-5700-49aa-85a8-0f25bd39fbc4"
+        },
+        "frontend": {
+          "serviceId": "b757f02e-9045-4ada-8713-044c3c1c92e1",
+          "repository": "AsurasDev/libreria-frontends",
+          "branch": "develop",
+          "rootDirectory": "/",
+          "dockerfilePath": "frontends/literaria/Dockerfile",
+          "url": "https://frontend-production-21fd7456.up.railway.app"
+        },
+        "Postgres": {
+          "serviceId": "d2eeb290-84fc-40ce-8edc-77a9ccfad53d"
+        }
+      }
     }
   }
 }

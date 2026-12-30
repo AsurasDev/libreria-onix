@@ -1,6 +1,0 @@
-node_modules
-.medusa
-.git
-*.md
-.env
-.env.*

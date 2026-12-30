@@ -4,7 +4,7 @@
 
 ## Proyectos independientes
 
-Los dominios comerciales siguen asociados al proyecto compartido hasta validar cada cambio. Los proyectos de preparación usan [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) en `develop` desde la raíz y [libreria-backend](https://github.com/AsurasDev/libreria-backend) desde `/backend`. Cada proyecto incluye sus propios PostgreSQL y Redis. Los orígenes públicos de Railway de esta tabla permiten comprobar revisiones antes del cambio.
+Los tres proyectos de producción usan [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) en `develop` desde la raíz y [libreria-backend](https://github.com/AsurasDev/libreria-backend) desde `/backend`. Cada proyecto incluye sus propios PostgreSQL y Redis. Las puertas de entrada del proyecto compartido conservan los dominios públicos y encaminan el tráfico de cada tienda a su frontend.
 
 | Proyecto | Rama de Medusa | Frontend | Medusa |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ Los dominios comerciales siguen asociados al proyecto compartido hasta validar c
 | [segundazo-libros](https://railway.com/project/30c8bf24-ce57-4052-ad43-99992bf47240) | `release/segundazo` | [Versión](https://frontend-production-ebc2d75a.up.railway.app/version) | [Versión](https://backend-production-2e741ffd.up.railway.app/version) |
 | [literaria](https://railway.com/project/6d086b5f-3afb-4232-997e-68db4c93a813) | `release/literaria` | [Versión](https://frontend-production-21fd7456.up.railway.app/version) | [Versión](https://backend-production-19f0985a.up.railway.app/version) |
 
-El [mapa del proyecto compartido](railway-componentes.json) conserva los servicios originales mientras tengan tráfico u operaciones pendientes. La [decisión 0002](adr/0002-un-backend-por-tienda.md) describe el cambio por tienda.
+El proyecto compartido aloja Directus, Akeneo, ERPNext y n8n. Mantiene el Medusa histórico para operaciones anteriores y las tres entradas de dominio. [Servicios y revisiones](railway-componentes.json) La [decisión 0002](adr/0002-un-backend-por-tienda.md) describe el cambio por tienda.
 
 ## Owners
 
@@ -42,11 +42,11 @@ El [mapa del proyecto compartido](railway-componentes.json) conserva los servici
 
 ## Backends por tienda
 
-[ADR 0002](adr/0002-un-backend-por-tienda.md): todos los backends ejecutan el mismo código de `apps/libreria/backend`, y cada tienda puede tener el suyo, con Postgres y Redis propios.
+El código de comercio vive en los repositorios independientes. En QA, el ensamblaje conserva las rutas `apps/libreria/backend`, `apps/libreria/frontends` y `apps/libreria/mercadopago` para los adaptadores y contratos. [ADR 0002](adr/0002-un-backend-por-tienda.md)
 
 - **Modo compartido (sin `BOOKSTORE_ID`):** es el estado actual. Literaria es el canal por defecto; Filosófica y Segundazo usan `FILOSOFICA_/SEGUNDAZO_SALES_CHANNEL_ID` y `*_STOREFRONT_URL`.
 - **Modo tienda única:** `BOOKSTORE_ID` vale `literaria`, `filosofica` o `segundazo-libros`, y `STOREFRONT_URL` es su tienda. El canal por defecto es el de la tienda y el backend rechaza datos de otras tiendas (`409 bookstore_mismatch` en los snapshots de ERPNext). Lo decide únicamente `src/lib/bookstore.ts`.
-- **ERPNext:** envía cada Item al backend de su `custom_bookstore_id`, según `MEDUSA_BASE_URL_<TIENDA>`; si falta, usa `MEDUSA_BASE_URL`.
+- **ERPNext:** envía cada Item al backend de su `custom_bookstore_id`, según `MEDUSA_BASE_URL_<TIENDA>`; El flujo 07 aplica la ruta por tienda. `MEDUSA_BASE_URL` conserva la consulta de operaciones históricas.
 - **n8n:** el flujo 03 sigue usando `MEDUSA_BASE_URL`.
 - **Monitorización:** distingue los backends por `OTEL_SERVICE_NAME`.
 - **Textos de la tienda:** el storefront los lee de `GET /store/ui-texts`.

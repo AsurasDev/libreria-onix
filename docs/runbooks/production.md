@@ -6,13 +6,13 @@ Proyecto Railway `6b86d28f-e338-4b4a-bb62-ee8489f183a8`, entorno `production`. E
 
 ## Servicios y comprobación posterior al despliegue
 
-| Servicio Railway | Carpeta | `/health` | `/version` |
+| Servicio | Fuente | `/health` | `/version` |
 |---|---|---|---|
-| `backend` | `apps/libreria/backend` | nativo de Medusa (`OK`) | `src/api/version/route.ts` |
-| `storefront` (Literaria) | `apps/libreria/frontends/literaria` | `src/app/health/route.ts` | `src/app/version/route.ts` |
-| `filosofica` | `apps/libreria/frontends/filosofica` | igual que Literaria | igual que Literaria |
-| `segundazo-libros` | `apps/libreria/frontends/segundazo` | igual que Literaria | igual que Literaria |
-| `ERPNext`, `Akeneo`, `n8n`, `Publisher-Enrichment`, `onix-sync` | ver mapa | no aplica | no aplica |
+| Medusa por tienda | `backend/Dockerfile` en libreria-backend | nativo de Medusa | revisión de la rama de la tienda |
+| Next.js por tienda | `frontends/<tienda>/Dockerfile` en libreria-frontends | ruta de aplicación | revisión de `develop` |
+| Entradas de dominio | `edge/Dockerfile` en libreria-frontends | comprueba el frontend de destino | revisión de la entrada |
+| Medusa histórico | despliegue conservado en el proyecto compartido | nativo de Medusa | revisión histórica |
+| ERPNext, Akeneo, Directus, n8n | proyecto compartido | según servicio | según servicio |
 
 `/version` devuelve solo `RAILWAY_GIT_COMMIT_SHA` y `RAILWAY_ENVIRONMENT_NAME`.
 
@@ -22,7 +22,7 @@ Railway llama al healthcheck solo durante el despliegue: si la versión nueva no
 
 | Servicio | `healthcheckPath` | Origen |
 |---|---|---|
-| Tiendas (`storefront`, `filosofica`, `segundazo-libros`) | `/`, timeout 300 s | `apps/libreria/railway.json` |
+| Frontends y entradas de dominio | `/`, timeout 300 s | configuración de cada servicio |
 | `backend` | configurado en el panel de Railway | no versionado |
 | `onix-sync` | `/health` | `apps/catalogo-libros/railway.json` |
 | `n8n` | `/healthz`, timeout 120 s | `apps/integraciones/n8n/railway.json` |
@@ -47,7 +47,7 @@ make verify-smoke BASE_URL=https://<dominio-de-la-tienda> EXPECTED_COMMIT=<sha>
 
 ## Backend por tienda
 
-Decisión en [ADR 0002](../adr/0002-un-backend-por-tienda.md). Mientras el backend actual no tenga `BOOKSTORE_ID`, funciona en modo compartido: las tres tiendas y `FILOSOFICA_/SEGUNDAZO_*` siguen como hoy.
+Cada canal activo tiene su propio Medusa y su rama de publicación. El Medusa histórico mantiene los pedidos, reservas y retornos anteriores. [ADR 0002](../adr/0002-un-backend-por-tienda.md)
 
 | Variable | Dónde | Uso |
 |---|---|---|
@@ -106,6 +106,11 @@ Medusa (`wishlist`, `search-insights`, `currency-equivalence`), el esquema ONIX 
 Nunca combines un paso destructivo con el cambio de código que lo necesita. Revertir un despliegue revierte código, **no datos**.
 
 ## Incidentes
+
+### HTTP 503 del flujo 07
+
+Correlaciona el código HTTP del webhook de n8n con el de `/admin/erpnext/snapshot` en el Medusa de destino. Ante un timeout de catálogos, comprueba la conectividad HTTPS autenticada con Directus y Akeneo desde ese Medusa. Revisa la progresión confirmada del ciclo ERPNext y el resultado de pedidos. El proceso retoma el último tramo confirmado. Mantén una sola instancia del proceso comercial y conserva su cursor durante la recuperación. Registra por tramo el número de respuestas y la latencia antes de cerrar el incidente.
+
 
 1. **Mitigar**: desactivar el flag o volver al despliegue anterior en Railway (Deployments → despliegue anterior → Rollback). Los datos no se revierten.
 2. **Confirmar**: `make verify-smoke BASE_URL=<url> EXPECTED_COMMIT=<sha revertido>`.

@@ -4,15 +4,16 @@ Cadena de catálogo editorial: los libros se describen en **ONIX for Books** den
 Directus, se proyectan a **Akeneo PIM** como productos, y de ahí llegan a una tienda
 **Medusa**. **n8n** orquesta. Todo corre en Railway.
 
-Este **monorepo contiene el código de todos los proyectos**. Los componentes se agrupan en `apps/`; las pruebas permanecen en `test/` y la documentación en `docs/`. CI, Make, hooks y documentación compartida viven en la raíz.
+Este repositorio contiene los servicios compartidos de catálogo, inventario e integración. La calidad conjunta ensambla las revisiones exactas de Medusa y de las tiendas declaradas en [test/quality/multirepo.json](test/quality/multirepo.json).
 
 La estructura detallada está en [docs/organizacion-proyecto.md](docs/organizacion-proyecto.md).
 
 ```bash
 git clone https://github.com/AsurasDev/libreria-onix.git
 cd libreria-onix
-make clone     # comprueba los proyectos incluidos; no descarga otros repositorios
-make qa-ci
+git fetch origin develop
+make clone BASE=origin/develop
+make qa-pr-check BASE=origin/develop
 ```
 
 ## Los proyectos
@@ -22,15 +23,15 @@ make qa-ci
 | [onix-directus](apps/catalogo-libros/) | Modelo ONIX, migraciones y sincronizador hacia Akeneo |
 | [onix-n8n](apps/integraciones/n8n/) | Orquestación del webhook Directus → Akeneo |
 | [akeneo-pim](apps/pim/) | Aplicación Akeneo PIM y extensiones ONIX |
-| [libreria-medusa](apps/libreria/) | Backend Medusa y tienda Next.js |
-| [medusa-payment-mercadopago](apps/libreria/mercadopago/) | Proveedor de pagos Checkout Pro |
+| [libreria-backend](https://github.com/AsurasDev/libreria-backend) | Medusa y proveedor MercadoPago Checkout Pro |
+| [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) | Aplicaciones de Literaria, Filosófica y Segundazo |
 | [erpnext-production](apps/inventario/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
 | [erpnext-local](apps/inventario/) | Configuración local, scripts y pruebas puras de ERPNext |
 | [publisher-enrichment](apps/enriquecimiento-editorial/) | Enriquecimiento editorial y extracción de recursos |
 
 [projects.json](projects.json) conserva las revisiones de origen de los proyectos importados. [docs/monorepo.md](docs/monorepo.md) documenta la migración y los límites con los entornos existentes.
 
-GitHub Actions hace un único checkout con su credencial automática. No necesita un token para leer otros repositorios. Los cambios entre aplicaciones se revisan en un solo PR.
+El gate local obtiene las revisiones fijadas con el acceso autenticado de GitHub. Cada repositorio conserva sus PR y la suite conjunta verifica los contratos de los tres.
 
 ## El flujo
 
@@ -73,7 +74,7 @@ es una convención de equipo: los campos de origen ONIX llevan prefijo `onix_`.
 ## Comandos
 
 ```bash
-make clone     # comprueba que el checkout incluye todos los proyectos
+make clone BASE=origin/develop # prepara las revisiones de comercio fijadas
 make test      # pruebas del modelo ONIX
 make status    # estado del proyecto Railway enlazado (solo lectura)
 make test-local # E2E local con Docker, sin Docker Compose
@@ -112,17 +113,10 @@ historial de Git. La suite Playwright local se conserva en `test/integracion/bro
 
 ## Calidad reproducible para cambios locales y PR
 
-La entrada actual es `make qa-up` + `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
+Para un PR, ejecuta `make qa-pr-check BASE=<rama-base>` desde este repositorio. Para recorrer QA manualmente, ejecuta `make clone BASE=<rama-base>` y entra en el ensamblaje de ese HEAD bajo `.local-quality/revisiones/`. Allí puedes ejecutar `make qa-up` y `make qa-test`, o `make qa-ci` para la validación rápida. La suite Docker incluye E2E con **Playwright Python**, contratos Python, comparación visual, rendimiento e integración real entre aplicaciones. `make qa-full` amplía el recorrido a ERPNext, n8n y Akeneo.
 
 Consulta [test/quality/README.md](test/quality/README.md) para elegir dos o varias aplicaciones, actualizar referencias visuales, instalar el hook `pre-push` y crear PR mediante `make pr`. El gate conserva recibos ligados a las fuentes; GitHub requiere activar el check obligatorio para bloquear una fusión desde la web.
 
-## Segundazo Libros
-
-[Segundazo Libros](apps/libreria/frontends/segundazo/configuracion/README.md) comparte inventario y bibliografía, con ejemplares usados identificados por SKU propio, condición y fotografías en ERPNext, integración n8n y tienda/canal independientes.
-
-[Filosófica y cargas por librería](apps/libreria/frontends/filosofica/configuracion/README.md) añade otra tienda de libros nuevos con la estrategia de Literaria, artículos y ofertas independientes y selección explícita del destino de las cargas de catálogo y existencias.
-
-
 ## Aplicaciones de tienda
 
-Los tres frontends tienen código fuente independiente dentro del mismo repositorio: `apps/libreria/frontends/literaria` (Literaria), `apps/libreria/frontends/segundazo` y `apps/libreria/frontends/filosofica`. Cada uno tiene sus propias rutas, componentes, estilos y Dockerfile. Ver [mapa y desarrollo de los frontends](apps/libreria/FRONTENDS.md).
+Literaria, Filosófica y Segundazo tienen proyectos independientes en Railway. Cada proyecto ejecuta su frontend, Medusa, PostgreSQL y Redis. El mapa describe los dominios y las ramas que publican por tienda. [Mapa de servicios](docs/system-map.md#proyectos-independientes)

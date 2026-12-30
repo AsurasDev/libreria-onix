@@ -1,12 +1,12 @@
 # 0002. Un backend Medusa por tienda
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-26
 - Issue: sin issue; plan aprobado por @AsurasDev en sesión
 
 ## Problem and constraints
 
-Un solo servicio `backend` (Medusa v2, `apps/libreria/backend`, con un Postgres y un Redis) sirve a Literaria, Filosófica y Segundazo, que se separan por canal de venta:
+Antes del traslado, un solo servicio Medusa atendía a Literaria, Filosófica y Segundazo por canal de venta.
 
 - **Literaria:** es el `default_sales_channel_id` del Store.
 - **Filosófica y Segundazo:** se configuran con `FILOSOFICA_/SEGUNDAZO_SALES_CHANNEL_ID`, `*_STOREFRONT_URL`, la metadata `bookstore_id` y un esquema de SKU propio.
@@ -18,7 +18,7 @@ Problemas:
 
 Restricciones:
 
-- El merge a `develop` despliega el backend actual. El cambio debe ser *expand and contract*: sin configuración nueva, el comportamiento es exactamente el de hoy.
+- La transición conserva la compatibilidad entre el servidor histórico y los destinos nuevos mediante *expand and contract*.
 - Revertir código no revierte datos.
 - Los agentes no tocan Railway ni producción.
 
@@ -39,7 +39,7 @@ Opción 3. Todos los backends despliegan el mismo código y cada uno elige su ti
 
 `src/lib/bookstore.ts` es el único módulo que conoce el modo:
 
-- **Sin `BOOKSTORE_ID` (modo compartido, el actual):** todo sigue como hoy.
+- **Sin `BOOKSTORE_ID` (modo compartido, histórico):** conserva pedidos y notificaciones anteriores.
 - **Con `BOOKSTORE_ID`:**
   - la tienda vende solo en el canal por defecto de su Store;
   - `FILOSOFICA_/SEGUNDAZO_*` y `LITERARIA_STOREFRONT_URL` dejan de leerse;
