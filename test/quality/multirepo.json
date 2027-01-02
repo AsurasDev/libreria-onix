@@ -4,7 +4,19 @@
     "tree": "740f9bf449fcff24ec5e9657f6c9b7a266cdf631"
   },
   "frontends": {
-    "sha": "822a20a41f21f072da6c566106dc2ea2bfdab4ae",
-    "tree": "24eaae58baaebb23a6ad04e2b4ca8f84d973b96b"
+    "sha": "caefe41f8f2d4125f90ddfd22babc7eabd621139",
+    "tree": "e81676ecddba753d9803c7a4b4492e1e43c74b11"
+  },
+  "filosofica": {
+    "sha": "678e5d725ea8b024353be688c2706c9cda3d7643",
+    "tree": "f9a97078c118ac749e17950b2168219f14158cfb"
+  },
+  "literaria": {
+    "sha": "1096288f14a7d0b7fc6a1584934803e3d7a3e33e",
+    "tree": "ff63672f0fae3987971d40917633583a3fdfdccb"
+  },
+  "segundazo": {
+    "sha": "44860ad3ee59b05cea77088f3543c7ed5249ce54",
+    "tree": "29e3bea4b35faca45b274ec332d2045064808478"
   }
 }

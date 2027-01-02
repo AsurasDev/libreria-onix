@@ -24,7 +24,10 @@ make qa-pr-check BASE=origin/develop
 | [onix-n8n](apps/integraciones/n8n/) | Orquestación del webhook Directus → Akeneo |
 | [akeneo-pim](apps/pim/) | Aplicación Akeneo PIM y extensiones ONIX |
 | [libreria-backend](https://github.com/AsurasDev/libreria-backend) | Medusa y proveedor MercadoPago Checkout Pro |
-| [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) | Aplicaciones de Literaria, Filosófica y Segundazo |
+| [libreria-frontend-literaria](https://github.com/AsurasDev/libreria-frontend-literaria) | Aplicación de Literaria |
+| [libreria-frontend-filosofica](https://github.com/AsurasDev/libreria-frontend-filosofica) | Aplicación de Filosófica |
+| [libreria-frontend-segundazo](https://github.com/AsurasDev/libreria-frontend-segundazo) | Aplicación de Segundazo |
+| [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) | Pasarelas e insumos de QA conjunto |
 | [erpnext-production](apps/inventario/) | Aplicación ERPNext, imagen y puente comercial usados también en QA |
 | [erpnext-local](apps/inventario/) | Configuración local, scripts y pruebas puras de ERPNext |
 | [publisher-enrichment](apps/enriquecimiento-editorial/) | Enriquecimiento editorial y extracción de recursos |

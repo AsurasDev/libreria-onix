@@ -1,4 +1,4 @@
-"""Build one disposable, deterministic Git checkout from three pinned local checkouts."""
+"""Build one disposable, deterministic Git checkout from pinned local checkouts."""
 import hashlib
 import io
 import json
@@ -15,8 +15,12 @@ REPOSITORIES = {'central': 'AsurasDev/libreria-onix', 'frontends': 'AsurasDev/li
                 'backend': 'AsurasDev/libreria-backend'}
 PREFIX = 'apps/libreria/'
 STORES = ('literaria', 'filosofica', 'segundazo')
+STORE_REPOSITORIES = {store: 'AsurasDev/libreria-frontend-' + store for store in STORES}
+STORE_ROOTS = tuple(f'frontends/{store}' for store in STORES)
+STORE_REPO_FILES = {'.dockerignore', '.gitignore', '.github/workflows/verify.yml',
+                    'LICENSE', 'Makefile', 'README.md', 'railway.json', 'package.json', 'package-lock.json'}
 ROOTS = {'frontends': ('package.json', 'package-lock.json', 'test/e2e', 'edge',
-                       *(f'frontends/{name}' for name in STORES)),
+                       *STORE_ROOTS),
          'backend': ('backend', 'mercadopago')}
 REQUIRED = {'central': {'projects.json'}, 'backend': {'backend/package.json', 'mercadopago/package.json'},
             'frontends': {'package.json', 'package-lock.json', *(f'frontends/{s}/package.json' for s in STORES)}}
@@ -89,11 +93,20 @@ def _clean(root, sha, files, blobs):
                  'Contenido o modo local distinto de la revisión')
 
 
-def mapped_path(role, name):
+def store_path(name):
+    return any(name.startswith(root + '/') for root in STORE_ROOTS)
+
+
+def mapped_path(role, name, *, split=False):
+    if role in STORE_REPOSITORIES:
+        return PREFIX + name if name.startswith(f'frontends/{role}/') else None
+    if split and role == 'frontends' and store_path(name):
+        return None
     # Preserve each repository's instructions alongside the central README.
     # The payment verifier resolves backend/ and mercadopago/ from its parent.
-    if name == 'README.md' and role in ('backend', 'frontends'):
-        return 'docs/repositorios/libreria-' + role + '/README.md'
+    if (name == 'README.md' and role in ('backend', 'frontends')
+            or role == 'frontends' and name == 'FRONTENDS.md'):
+        return f'docs/repositorios/libreria-{role}/{name}'
     if role == 'frontends' and name == 'Makefile':
         return PREFIX + 'frontends.mk'
     if role == 'backend' and name == 'comprobar-plugin.py':
@@ -106,11 +119,37 @@ def mapped_path(role, name):
     return PREFIX + name if role == owner else None
 
 
+def _check_workspace(layers, store_inputs, split):
+    for key in split:
+        directories = layers[key]
+        root = json.loads(directories[PREFIX + 'package.json'][1])
+        packages = json.loads(directories[PREFIX + 'package-lock.json'][1])['packages']
+        for store, (manifest, lock) in store_inputs[key].items():
+            workspace = f'frontends/{store}'
+            _require(manifest['workspaces'] == [workspace] and workspace in root['workspaces'],
+                     'Workspace incompatible: ' + store)
+            _require(all(manifest[k] == root[k] for k in ('packageManager', 'engines', 'overrides')),
+                     'Configuración npm incompatible: ' + store)
+            for name, entry in lock['packages'].items():
+                if name:
+                    _require(packages.get(name) == entry,
+                             'Actualizar lockfile de QA para ' + store + ': ' + name)
+
+
 def _sources(manifest):
-    _require(isinstance(manifest, dict) and manifest.keys() == REPOSITORIES.keys(), 'Se requieren tres orígenes')
+    _require(isinstance(manifest, dict), 'Manifiesto de orígenes inválido')
+    roles = manifest.keys() - REPOSITORIES.keys()
+    _require(REPOSITORIES.keys() <= manifest.keys() and roles in (set(), set(STORES)),
+             'Orígenes incompletos')
+    repos = {**REPOSITORIES, **(STORE_REPOSITORIES if roles else {})}
+    _require(all(isinstance(item, dict) for item in manifest.values()), 'Origen no autorizado')
+    introduced = {role for role in roles if manifest[role].get('base') is None}
+    _require(not introduced or introduced == roles, 'Traslado de tiendas incompleto')
+    split = {'sha'} if introduced else {'base', 'sha'} if roles else set()
     sources, layers = {}, {'base': {}, 'sha': {}}
+    store_inputs = {key: {} for key in layers}
     seen = set()
-    for role, repo in REPOSITORIES.items():
+    for role, repo in repos.items():
         item = manifest[role]
         _require(isinstance(item, dict) and set(item) == {'path','repository','base','sha'}
                  and item['repository'] == repo, 'Origen no autorizado')
@@ -124,17 +163,29 @@ def _sources(manifest):
                  .splitlines() == [b'remote.origin.url'], 'Origen ambiguo')
         _git(root, 'config', '--local', '--get-all', 'remote.origin.url', pattern)
         base, head = item['base'], item['sha']
-        _require(all(isinstance(s, str) and re.fullmatch('[0-9a-f]{40}', s) for s in (base, head)),
+        revisions = (head,) if role in introduced else (base, head)
+        _require(all(isinstance(s, str) and re.fullmatch('[0-9a-f]{40}', s) for s in revisions),
                  'Se requieren SHA completos')
-        _require(_git(root, 'cat-file', '-t', base) == b'commit\n', 'La base debe ser un commit')
-        _git(root, 'merge-base', '--is-ancestor', base, head)
-        trees = {key: _tree(root, item[key]) for key in layers}
+        if role not in introduced:
+            _require(_git(root, 'cat-file', '-t', base) == b'commit\n', 'La base debe ser un commit')
+            _git(root, 'merge-base', '--is-ancestor', base, head)
+        trees = {key: _tree(root, item[key]) if item[key] is not None else {} for key in layers}
         info = {'repository': repo, 'base': base, 'sha': head,
                 'changes': sorted(n for n in trees['sha'].keys() | trees['base'].keys()
                                   if trees['sha'].get(n) != trees['base'].get(n))}
         hashes = {}
         for key, tree in trees.items():
-            _require(REQUIRED[role] <= tree.keys(), 'Faltan entradas obligatorias de ' + role)
+            if item[key] is None:
+                continue
+            required = REQUIRED.get(role, {'package.json', 'package-lock.json', f'frontends/{role}/package.json'})
+            if role == 'frontends' and key in split:
+                required = {'package.json', 'package-lock.json', 'test/e2e/package.json', 'edge/Dockerfile'}
+                _require(not any(name.startswith('frontends/') for name in tree),
+                         'El repositorio de pasarelas todavía contiene tiendas')
+            if role in STORE_REPOSITORIES:
+                _require(not any(name.startswith('frontends/') and not name.startswith(f'frontends/{role}/')
+                                 for name in tree), 'Una tienda contiene fuentes de otra')
+            _require(required <= tree.keys(), 'Faltan entradas obligatorias de ' + role)
             info['base_tree' if key == 'base' else 'tree'] = _git(
                 root, 'rev-parse', item[key] + '^{tree}').decode().strip()
             files = {n: entry for n, entry in tree.items() if exportable(n)}
@@ -142,15 +193,19 @@ def _sources(manifest):
             if key == 'sha':
                 _clean(root, head, files, blobs)
             hashes[key] = {}
+            if role in STORE_REPOSITORIES:
+                store_inputs[key][role] = tuple(json.loads(blobs[files[name][1]])
+                                                for name in ('package.json', 'package-lock.json'))
             for name, (mode, oid) in files.items():
                 raw = blobs[oid]
                 hashes[key][name] = (mode, hashlib.sha256(raw).hexdigest())
-                target = mapped_path(role, name)
+                target = mapped_path(role, name, split=key in split)
                 if target:
                     _require(target not in layers[key], 'Colisión entre repositorios: ' + target)
                     layers[key][target] = (mode, raw)
         info['fingerprint'] = _digest([info, hashes])
         sources[role] = info
+    _check_workspace(layers, store_inputs, split)
     return sources, layers
 
 
@@ -225,7 +280,9 @@ PIN_FILE = 'test/quality/multirepo.json'
 
 
 def validate_pins(pins):
-    _require(isinstance(pins, dict) and set(pins) == {'frontends', 'backend'}, 'Faltan revisiones comerciales')
+    _require(isinstance(pins, dict) and set(pins) in ({'frontends', 'backend'},
+                                                       {'frontends', 'backend', *STORES}),
+             'Faltan revisiones comerciales')
     for entry in pins.values():
         _require(isinstance(entry, dict) and set(entry) == {'sha', 'tree'} and all(
             isinstance(v, str) and re.fullmatch('[0-9a-f]{40}', v) for v in entry.values()),
@@ -235,7 +292,7 @@ def validate_pins(pins):
 
 def pinned_checkout(parent, role, pin, previous):
     """Fetch only from the owner. A cached checkout must match both pinned objects."""
-    repo = REPOSITORIES[role]
+    repo = (REPOSITORIES | STORE_REPOSITORIES)[role]
     path = parent / (role + '-' + pin['sha'])
     if not path.exists():
         url = 'https://github.com/' + repo + '.git'
@@ -249,10 +306,10 @@ def pinned_checkout(parent, role, pin, previous):
             _git(tmp, 'checkout', '--detach', pin['sha'])
             Path(tmp).rename(path)
     _require(path.resolve() == path and (path/'.git').is_dir(), 'Checkout comercial inseguro')
-    for item in (pin, previous):
+    for item in (pin, previous) if previous else (pin,):
         _require(_git(path, 'rev-parse', item['sha'] + '^{tree}').decode().strip() == item['tree'],
                  'Árbol comercial distinto al fijado')
-    return dict(repository=repo, path=str(path), base=previous['sha'], sha=pin['sha'])
+    return dict(repository=repo, path=str(path), base=previous['sha'] if previous else None, sha=pin['sha'])
 
 
 def pinned_assembly(root, base):
@@ -264,8 +321,9 @@ def pinned_assembly(root, base):
     before = (validate_pins(json.loads(_git(root, 'show', ancestor + ':' + PIN_FILE)))
               if _git(root, 'ls-tree', ancestor, '--', PIN_FILE) else pins)
     manifest = {'central': dict(repository=REPOSITORIES['central'], path=str(root), base=ancestor, sha=head)}
-    for role in ('backend', 'frontends'):
-        manifest[role] = pinned_checkout(parent, role, pins[role], before[role])
+    _require(before.keys() <= pins.keys(), 'No se pueden retirar orígenes fijados')
+    for role, pin in pins.items():
+        manifest[role] = pinned_checkout(parent, role, pin, before.get(role))
     dest = parent / (ancestor + '-' + head)
     record = dest/'.local-quality/assembly.json'
     if dest.exists():

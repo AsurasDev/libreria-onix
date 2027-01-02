@@ -81,8 +81,8 @@
         },
         "frontend": {
           "serviceId": "ab1d9f91-aa5a-48da-ac3c-1472e68e203a",
-          "repository": "AsurasDev/libreria-frontends",
-          "branch": "develop",
+          "repository": "AsurasDev/libreria-frontend-filosofica",
+          "branch": "main",
           "rootDirectory": "/",
           "dockerfilePath": "frontends/filosofica/Dockerfile",
           "url": "https://frontend-production-4b6ae266.up.railway.app"
@@ -104,8 +104,8 @@
       "services": {
         "frontend": {
           "serviceId": "34ffc84e-e33a-4649-9362-f44327bd20ee",
-          "repository": "AsurasDev/libreria-frontends",
-          "branch": "develop",
+          "repository": "AsurasDev/libreria-frontend-segundazo",
+          "branch": "main",
           "rootDirectory": "/",
           "dockerfilePath": "frontends/segundazo/Dockerfile",
           "url": "https://frontend-production-ebc2d75a.up.railway.app"
@@ -144,8 +144,8 @@
         },
         "frontend": {
           "serviceId": "b757f02e-9045-4ada-8713-044c3c1c92e1",
-          "repository": "AsurasDev/libreria-frontends",
-          "branch": "develop",
+          "repository": "AsurasDev/libreria-frontend-literaria",
+          "branch": "main",
           "rootDirectory": "/",
           "dockerfilePath": "frontends/literaria/Dockerfile",
           "url": "https://frontend-production-21fd7456.up.railway.app"

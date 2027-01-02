@@ -2,16 +2,19 @@
 
 Entrada única desde `libreria-onix`. Requisitos: Docker con Compose v2.24 o posterior, Python 3.9+ y Make en el host; los navegadores, las dependencias Python y las aplicaciones se instalan en Docker. Para crear PR también se necesita GitHub CLI autenticado. La suite usa un proyecto Compose independiente, `literaria-quality`, puertos ligados a `127.0.0.1` (tienda HTTP 18000 y HTTPS 18443) y datos ficticios. No lee `.env` de producción ni modifica los volúmenes de los entornos heredados.
 
-## Ensayo local con tres repositorios
+## Ensayo local con los repositorios de las tiendas
 
-Durante la separación, el gate habitual del monorepo continúa vigente. Este ensayo añade una prueba del conjunto antes de publicar los nuevos repositorios. El recibo del conjunto no acredita un PR de otro árbol.
+El ensayo ejecuta el mismo gate sobre un checkout reproducible de las fuentes de cada tienda y de los servicios compartidos. El recibo del conjunto acredita ese árbol.
 
-Usar tres checkouts locales limpios. Guardar en `.local-quality/fuentes.json` un objeto JSON con exactamente tres entradas. Cada entrada tiene los campos `path` (ruta absoluta real del checkout), `repository` (identidad de la tabla), `base` y `sha` (identificadores completos de Git de 40 caracteres en minúsculas). La base debe ser antecesora de la revisión seleccionada. Un componente sin cambios usa el mismo SHA en ambos campos. La identidad se compara con el remoto local `origin`. La utilidad no necesita conectarse a GitHub ni acredita que una rama remota tenga esa revisión.
+Usar seis checkouts locales limpios. Guardar en `.local-quality/fuentes.json` un objeto JSON con las seis entradas de la tabla. Cada entrada tiene los campos `path` (ruta absoluta real del checkout), `repository` (identidad de la tabla), `base` y `sha` (identificadores completos de Git de 40 caracteres en minúsculas). La base debe ser antecesora de la revisión seleccionada. Un componente sin cambios usa el mismo SHA en ambos campos. La identidad se compara con el remoto local `origin`. La utilidad no necesita conectarse a GitHub ni acredita que una rama remota tenga esa revisión.
 
 | Entrada | Repositorio | Procedencia de las fuentes en el ensamblaje |
 | --- | --- | --- |
 | central | AsurasDev/libreria-onix | Raíz del sistema y política de impacto de la base. Se excluyen las copias sustituidas. |
-| frontends | AsurasDev/libreria-frontends | Los tres directorios bajo `frontends/`, `package.json`, `package-lock.json` y `test/e2e` van bajo `apps/libreria/`. El ensamblaje también incluye `edge/` y conserva el Makefile del repositorio independiente como `apps/libreria/frontends.mk`. |
+| frontends | AsurasDev/libreria-frontends | Las pasarelas `edge/`, los manifiestos npm de QA y `test/e2e/` van bajo `apps/libreria/`. Su Makefile se conserva como `apps/libreria/frontends.mk`. |
+| literaria | AsurasDev/libreria-frontend-literaria | `frontends/literaria/` va bajo `apps/libreria/`. |
+| filosofica | AsurasDev/libreria-frontend-filosofica | `frontends/filosofica/` va bajo `apps/libreria/`. |
+| segundazo | AsurasDev/libreria-frontend-segundazo | `frontends/segundazo/` va bajo `apps/libreria/`. |
 | backend | AsurasDev/libreria-backend | `backend/` y `mercadopago/` van bajo `apps/libreria/`. |
 
 Desde la raíz, elegir un destino nuevo dentro de `.local-quality`. Revisar primero el plan seleccionado e instalar en ese ensamblaje las dependencias de sus componentes, incluidas las de cobertura. Para el workspace npm, instalar las dependencias de Medusa con pnpm al final. Ejecutar la segunda y tercera orden desde la raíz original tras preparar el destino.
@@ -22,7 +25,7 @@ python3 test/quality/pr_gate.py joint-check --manifest .local-quality/fuentes.js
 python3 test/quality/pr_gate.py joint-verify --manifest .local-quality/fuentes.json --assembly .local-quality/ensayo
 ```
 
-`joint-prepare` crea dos commits reproducibles en un único Git local sin remotos. No copia archivos de entorno, credenciales conocidas ni artefactos generados. El plan incluye altas y bajas de los tres repositorios. Se rechazan cambios ocultos por otra fuente, rutas sin clasificar, entradas de compilación ausentes y copias de telemetría incompatibles.
+`joint-prepare` crea dos commits reproducibles en un único Git local sin remotos. No copia archivos de entorno, credenciales conocidas ni artefactos generados. El plan incluye las altas y bajas efectivas de los repositorios. Se rechazan cambios ocultos por otra fuente, rutas sin clasificar, entradas de compilación ausentes y copias de telemetría incompatibles.
 
 `joint-check` ejecuta `make qa-pr-check` sobre el ensamblaje y comprueba las fuentes antes y después. El resultado se guarda en `.local-quality/joint-receipt.json` dentro del destino. `joint-verify` vuelve a comprobar los SHA, árboles, huellas, el plan, la vigencia del recibo y las evidencias correspondientes de cobertura y JUnit. Un cambio de revisión requiere otro ensamblaje. Para un PR del monorepo se sigue usando el recibo de ese PR y el wrapper habitual.
 
@@ -324,7 +327,7 @@ La prueba de esta preparación forma parte de `make qa-full`; el gate mantiene t
 El archivo `test/quality/multirepo.json` fija para cada repositorio comercial el
 commit (`sha`) y el árbol Git (`tree`). El origen solo puede ser el repositorio
 correspondiente de AsurasDev. El primer uso requiere acceso de lectura de GitHub.
-Guarda los cambios en un commit antes de reunir las tres revisiones.
+Guarda los cambios en un commit antes de reunir las revisiones fijadas.
 
 Ejecuta desde la raíz, con la misma base en todos los comandos.
 
@@ -339,7 +342,13 @@ make pr BASE=origin/develop PR_ARGS="--draft --fill --base develop"
 El checkout de pruebas se crea bajo `.local-quality/revisiones/` para cada par
 base y cabecera. Allí se ejecutan las herramientas que necesitan los contextos
 de compilación y se comprueban las copias de telemetría. El recibo central
-incluye la identidad de los tres orígenes, la cobertura y el informe de casos
+incluye la identidad de los seis orígenes, la cobertura y el informe de casos
 del ensamblaje. Las comprobaciones previas al push y al PR verifican de nuevo
 los árboles, la vigencia y la cobertura del plan central. Si cambia un pin,
 el plan incluye también el diff del componente desde el pin de la base.
+
+El ensamblaje valida las versiones y los overrides de npm de cada tienda
+contra el lockfile del workspace de QA. Cuando cambien las dependencias de una
+tienda, actualiza también el lockfile conjunto en `libreria-frontends` con npm
+11 a partir del workspace ensamblado y fija ambas revisiones en el mismo PR
+central. Los checkouts históricos de tres repositorios siguen siendo reproducibles.

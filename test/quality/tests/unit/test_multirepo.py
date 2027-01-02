@@ -488,3 +488,57 @@ def test_pinned_adapter_validates_real_checkout_and_central_impact(tmp_path, mon
         gate.joint_plan(assembly,dest,[moved])
     with pytest.raises(RuntimeError):
         gate.pinned_command(base,'clone')
+
+
+def test_pinned_store_relocation_preserves_both_trees(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.syspath_prepend(str(ROOT/'test/quality'))
+    import pr_gate as gate
+    work = tmp_path/'.local-quality'
+    work.mkdir()
+    manifest_file, dest = build_case(work, {'central': ['test/quality/multirepo.py']})
+    manifest = json.loads(manifest_file.read_text())
+    shared = Path(manifest['frontends']['path'])
+    source = 'src/modules/common/components/card.ts'
+    npm = {'packageManager': 'npm@11', 'engines': {}, 'overrides': {}}
+    entries = {}
+    for store in qa.STORES:
+        directory = f'frontends/{store}'
+        entries[directory] = {'name': store}
+        entries['node_modules/' + store] = {'resolved': directory, 'link': True}
+        write(shared, directory + '/' + source, 'export const origin = "shared";')
+    write(shared, 'edge/Dockerfile', 'FROM scratch\n')
+    write(shared, 'test/e2e/package.json')
+    write(shared, 'package.json', json.dumps(dict(npm, workspaces=list(entries)[::2])))
+    write(shared, 'package-lock.json', json.dumps({'packages': entries}))
+    shared_base = commit(shared)
+    for store, repo in qa.STORE_REPOSITORIES.items():
+        directory = f'frontends/{store}'
+        qa._git(shared, 'rm', '-r', '--', directory)
+        path = work/store
+        qa._git(work, 'init', '--template=', str(path))
+        qa._git(path, 'remote', 'add', 'origin', 'https://github.com/' + repo + '.git')
+        write(path, directory + '/package.json', json.dumps(entries[directory]))
+        write(path, 'package.json', json.dumps(dict(npm, workspaces=[directory])))
+        write(path, 'package-lock.json', json.dumps({'packages': {directory: entries[directory]}}))
+        write(path, directory + '/' + source, f'export const origin = "{store}";')
+        manifest[store] = dict(path=str(path), repository=repo, base=None, sha=commit(path))
+    manifest['frontends'].update(base=shared_base, sha=commit(shared))
+    assembly = qa.materialize(manifest, dest)
+    plan = gate.joint_plan(assembly, dest)
+    for store in qa.STORES:
+        path = f'{qa.PREFIX}frontends/{store}/{source}'
+        assert path in plan['reasons']
+        assert qa._git(dest, 'show', assembly['base'] + ':' + path) == b'export const origin = "shared";'
+        assert (dest/path).read_text() == f'export const origin = "{store}";'
+    qa.verify(manifest, dest, assembly)
+
+    bad = copy.deepcopy(manifest)
+    path = Path(bad['literaria']['path'])
+    write(path, 'package-lock.json', json.dumps({'packages': {'frontends/literaria': {'version': 'wrong'}}}))
+    bad['literaria']['sha'] = commit(path)
+    with pytest.raises(RuntimeError, match='Actualizar lockfile de QA'):
+        qa.inspect_sources(bad)
+    bad.pop('filosofica')
+    with pytest.raises(RuntimeError, match='incompletos'):
+        qa.inspect_sources(bad)

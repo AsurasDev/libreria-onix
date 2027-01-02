@@ -4,7 +4,7 @@
 
 ## Proyectos independientes
 
-Los tres proyectos de producción usan [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) en `develop` desde la raíz y [libreria-backend](https://github.com/AsurasDev/libreria-backend) desde `/backend`. Cada proyecto incluye sus propios PostgreSQL y Redis. Las puertas de entrada del proyecto compartido conservan los dominios públicos y encaminan el tráfico de cada tienda a su frontend.
+Cada proyecto despliega `main` desde el repositorio de su tienda y una rama `release/<tienda>` de [libreria-backend](https://github.com/AsurasDev/libreria-backend) desde `/backend`. Cada proyecto incluye sus propios PostgreSQL y Redis. Las pasarelas de [libreria-frontends](https://github.com/AsurasDev/libreria-frontends) en el proyecto compartido conservan los dominios públicos y encaminan el tráfico de cada tienda a su frontend.
 
 | Proyecto | Rama de Medusa | Frontend | Medusa |
 | --- | --- | --- | --- |
