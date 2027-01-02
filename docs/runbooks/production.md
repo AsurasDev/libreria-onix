@@ -9,7 +9,7 @@ Proyecto Railway `6b86d28f-e338-4b4a-bb62-ee8489f183a8`, entorno `production`. E
 | Servicio | Fuente | `/health` | `/version` |
 |---|---|---|---|
 | Medusa por tienda | `backend/Dockerfile` en libreria-backend | nativo de Medusa | revisión de la rama de la tienda |
-| Next.js por tienda | `frontends/<tienda>/Dockerfile` en libreria-frontends | ruta de aplicación | revisión de `develop` |
+| Next.js por tienda | `frontends/<tienda>/Dockerfile` en `libreria-frontend-<tienda>` | `/health` | revisión de `main` |
 | Entradas de dominio | `edge/Dockerfile` en libreria-frontends | comprueba el frontend de destino | revisión de la entrada |
 | Medusa histórico | despliegue conservado en el proyecto compartido | nativo de Medusa | revisión histórica |
 | ERPNext, Akeneo, Directus, n8n | proyecto compartido | según servicio | según servicio |

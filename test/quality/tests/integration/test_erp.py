@@ -204,8 +204,12 @@ def test_erp_prices_and_inventory_reach_both_bookstores_through_n8n(
         assert medusa.json('/admin/inventory-items', params={'sku': lit['sku']})['inventory_items'] == []
         erp.json('/api/resource/Item/' + lit['code'], method='PUT', json={'custom_commerce_lead_days': 1})
 
+        def channel_visible(product):
+            # The product can be visible before Medusa exposes its channel link.
+            assert product['sales_channels'], 'Medusa aún no expone el canal de venta del producto'
+
         for book, same_store, other_store in ((filos, filosofica, store), (lit, store, filosofica)):
-            product = wait_for(lambda: products(book), lambda row: None, timeout=120)
+            product = wait_for(lambda: products(book), channel_visible, timeout=120)
             book['product'] = product
             assert product['metadata']['bookstore_id'] == book['bookstore']
             assert product['metadata']['directus_book_id'] == book['source']

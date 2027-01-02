@@ -283,8 +283,11 @@ def joint_plan(assembly, root, transferred=()):
     for path in json.loads((root/'projects.json').read_text())['required_build_inputs']:
         if '/telemetry/' in path and (root/path).read_bytes() != (root/'apps/monitoring/agent'/Path(path).name).read_bytes():
             raise RuntimeError('Copia de telemetría incompatible: ' + path)
-    paths = set()
-    for role, source in assembly['sources'].items():
+    paths, relocated = set(), set()
+    sources = assembly['sources']
+    split = all(store in sources for store in multirepo.STORES)
+    migrating = split and all(sources[store]['base'] is None for store in multirepo.STORES)
+    for role, source in sources.items():
         for name in source['changes']:
             if role == 'central' and name in transferred:
                 # Only the trusted central base can attest a complete relocation.
@@ -292,18 +295,29 @@ def joint_plan(assembly, root, transferred=()):
                 if multirepo.exportable(name) and not (root/name).is_file():
                     raise RuntimeError('Falta archivo trasladado: ' + name)
                 continue
-            target = multirepo.mapped_path(role, name)
+            if role in multirepo.STORE_REPOSITORIES and name in multirepo.STORE_REPO_FILES:
+                # These files configure the standalone repo. Its npm versions are
+                # verified against the integration workspace at assembly time.
+                continue
+            if migrating and role == 'frontends' and multirepo.store_path(name):
+                relocated.add(multirepo.PREFIX + name)
+                continue
+            target = multirepo.mapped_path(role, name, split=split)
             if not target or not multirepo.exportable(name):
                 raise RuntimeError(f'Cambio sin representar en el ensamblaje de {role}: {name}')
-            paths.add(target)
+            if migrating and role in multirepo.STORE_REPOSITORIES:
+                relocated.add(target)
+            else:
+                paths.add(target)
     base = assembly['base']
     policy = subprocess.check_output(['git','show',base+':.agent-workflow/test_scope.py'], cwd=root)
     command = [sys.executable,'-','--root',str(root),'--base',base,'--head',assembly['head'],'--plan']
     plan = json.loads(subprocess.check_output(command, input=policy, cwd=root))
     if plan.get('version') != 2 or plan.get('mode') not in {'review-only','component','integration'}:
         raise RuntimeError('Impacto conjunto bloqueado: ' + ', '.join(plan.get('reasons', [])))
-    if not paths or sorted(paths) != plan.get('reasons'):
-        raise RuntimeError('El plan no cubre los cambios de los tres orígenes')
+    reasons = set(plan.get('reasons', []))
+    if not reasons or paths | (relocated & reasons) != reasons:
+        raise RuntimeError('El plan no cubre los cambios de los orígenes')
     return {**plan,'policy_revision':base}
 
 
