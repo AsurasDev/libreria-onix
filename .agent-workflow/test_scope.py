@@ -495,6 +495,11 @@ def plan_paths(paths, read=None):
             if owner in STORES:
                 pacts.add(owner)
             continue
+        if owner in STORES and rel == 'Dockerfile':
+            apps.add('medusa')
+            routes.add('checkout' if owner == 'literaria' else 'store-api')
+            pacts.add(owner)
+            continue
         # The Pact runner executes this exact consumer file for each storefront.
         if owner in STORES and (rel.startswith(('src/', 'tests/integration/'))
                                 or rel == 'tests/pact/consumer/catalog.test.mjs'):

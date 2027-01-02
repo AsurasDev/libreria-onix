@@ -951,3 +951,14 @@ def test_relocated_unit_contracts_select_their_store_and_pact(path):
     assert plan['components'] == [f'apps/libreria/frontends/{store}']
     assert plan['pacts'] == [store]
     assert plan['scenarios'] == []
+
+
+@pytest.mark.parametrize('store,route', [
+    ('literaria', 'checkout'), ('filosofica', 'store-api'), ('segundazo', 'store-api'),
+])
+def test_dedicated_store_dockerfile_selects_deployed_contract(store, route):
+    plan = policy.plan_paths([f'apps/libreria/frontends/{store}/Dockerfile'])
+    assert plan['mode'] == 'integration'
+    assert set(plan['components']) == {f'apps/libreria/frontends/{store}', 'apps/libreria/backend'}
+    assert plan['routes'] == [route]
+    assert plan['pacts'] == [store]
