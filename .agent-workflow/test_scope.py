@@ -86,7 +86,9 @@ COMPONENTS = {
 }
 INTERNAL = {
     **{name: ('src/modules/common/components/**', 'src/lib/hooks/use-toggle-state.tsx', 'src/styles/**',
-              'tests/unit/*.test.mjs') for name in STORES},
+              'tests/unit/*.test.mjs', 'tests/support/shared/unit/*.test.mjs',
+              'tests/support/shared/support/load.mjs', 'tests/support/shared/filosofica/*.test.mjs',
+              'tests/support/shared/segundazo/*.test.mjs') for name in STORES},
     # railway.json is the service's Railway config (watch paths, healthcheck); the
     # gate's images do not read it, so it reruns only the owner's own checks.
     'medusa': ('src/admin/**', 'tests/unit/**/*.unit.spec.ts', 'railway.json'),
@@ -492,6 +494,11 @@ def plan_paths(paths, read=None):
         if any(fnmatch.fnmatchcase(rel, pattern) for pattern in INTERNAL.get(owner, ())):
             if owner in STORES:
                 pacts.add(owner)
+            continue
+        if owner in STORES and rel == 'Dockerfile':
+            apps.add('medusa')
+            routes.add('checkout' if owner == 'literaria' else 'store-api')
+            pacts.add(owner)
             continue
         # The Pact runner executes this exact consumer file for each storefront.
         if owner in STORES and (rel.startswith(('src/', 'tests/integration/'))

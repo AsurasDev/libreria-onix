@@ -936,3 +936,29 @@ def test_wishlist_browser_changes_require_all_journeys_and_native_contracts(suit
 
 def test_unclassified_wishlist_browser_suite_still_blocks():
     assert policy.plan_paths(['test/quality/tests/e2e/test_wishlist_browser_new.py'])['mode'] == 'blocked'
+
+
+@pytest.mark.parametrize('path', [
+    'tests/support/shared/unit/account.test.mjs',
+    'tests/support/shared/support/load.mjs',
+    'tests/support/shared/filosofica/checkout.test.mjs',
+    'tests/support/shared/segundazo/catalog.test.mjs',
+])
+def test_relocated_unit_contracts_select_their_store_and_pact(path):
+    store = 'filosofica'
+    plan = policy.plan_paths([f'apps/libreria/frontends/{store}/{path}'])
+    assert plan['mode'] == 'component'
+    assert plan['components'] == [f'apps/libreria/frontends/{store}']
+    assert plan['pacts'] == [store]
+    assert plan['scenarios'] == []
+
+
+@pytest.mark.parametrize('store,route', [
+    ('literaria', 'checkout'), ('filosofica', 'store-api'), ('segundazo', 'store-api'),
+])
+def test_dedicated_store_dockerfile_selects_deployed_contract(store, route):
+    plan = policy.plan_paths([f'apps/libreria/frontends/{store}/Dockerfile'])
+    assert plan['mode'] == 'integration'
+    assert set(plan['components']) == {f'apps/libreria/frontends/{store}', 'apps/libreria/backend'}
+    assert plan['routes'] == [route]
+    assert plan['pacts'] == [store]
